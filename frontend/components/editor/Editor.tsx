@@ -9,6 +9,7 @@ import RenderPanel from "./RenderPanel";
 import SilenceCutBar from "./SilenceCutBar";
 import TimelineView, { type ClipAnalysis } from "./TimelineView";
 import TrackBar from "./TrackBar";
+import TranscriptPanel, { type TranscriptSource } from "./TranscriptPanel";
 import VersionHistory from "./VersionHistory";
 
 import {
@@ -35,12 +36,15 @@ import {
   placeClips,
   sliderToZoom,
   timelineSpeech,
+  timelineTranscript,
+  type TranscriptSegmentLike,
   ZOOM_STEP,
   zoomToSlider,
 } from "@/lib/timeline-math";
 import { isTerminal, useJobEvents } from "@/lib/use-job-events";
 
 type Toast = { kind: "error" | "info"; text: string } | null;
+type AssetTranscript = { segments: TranscriptSegmentLike[]; language: string | null; model: string };
 
 export default function Editor({ projectId }: { projectId: string }) {
   const [project, setProject] = useState<Project | null>(null);
@@ -60,6 +64,8 @@ export default function Editor({ projectId }: { projectId: string }) {
   const [silenceOpen, setSilenceOpen] = useState(false);
   const [previewCuts, setPreviewCuts] = useState<{ start_ms: number; end_ms: number }[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [transcripts, setTranscripts] = useState<Map<string, AssetTranscript | null>>(new Map());
+  const [sideTab, setSideTab] = useState<"clip" | "transcript">("clip");
 
   const videoA = useRef<HTMLVideoElement>(null);
   const videoB = useRef<HTMLVideoElement>(null);
@@ -84,9 +90,14 @@ export default function Editor({ projectId }: { projectId: string }) {
         api.GET("/api/jobs", { params: { query: { project_id: projectId, kind: "render", limit: 20 } } }),
         api.GET("/api/jobs", { params: { query: { kind: "ingest_asset", limit: 100 } } }),
         api.GET("/api/jobs", { params: { query: { kind: "analyze_asset", limit: 100 } } }),
+        api.GET("/api/jobs", { params: { query: { kind: "transcribe_asset", limit: 100 } } }),
       ]).then(
-        ([mine, ingest, analyze]) =>
-          new Map([...(ingest.data ?? []), ...(analyze.data ?? []), ...(mine.data ?? [])].map((j) => [j.id, j])),
+        ([mine, ingest, analyze, transcribe]) =>
+          new Map(
+            [...(ingest.data ?? []), ...(analyze.data ?? []), ...(transcribe.data ?? []), ...(mine.data ?? [])].map(
+              (j) => [j.id, j],
+            ),
+          ),
       ),
     [projectId],
   );
@@ -107,6 +118,19 @@ export default function Editor({ projectId }: { projectId: string }) {
               ]
             : null,
         ),
+    [],
+  );
+
+  const fetchTranscript = useCallback(
+    (assetId: string) =>
+      api
+        .GET("/api/assets/{asset_id}/transcript", { params: { path: { asset_id: assetId } } })
+        .then(({ data }): [string, AssetTranscript | null] => [
+          assetId,
+          data?.transcript && data.params
+            ? { segments: data.transcript.segments, language: data.transcript.language, model: data.params.model }
+            : null,
+        ]),
     [],
   );
 
@@ -143,8 +167,12 @@ export default function Editor({ projectId }: { projectId: string }) {
           void loadAssets(); // poster now available
           void fetchAnalysis(job.asset_id).then((r) => r && setAnalyses((m) => new Map(m).set(r[0], r[1])));
         }
+        if (job.kind === "transcribe_asset" && job.status === "succeeded" && job.asset_id) {
+          void loadAssets();
+          void fetchTranscript(job.asset_id).then(([id, t]) => setTranscripts((m) => new Map(m).set(id, t)));
+        }
       },
-      [projectId, loadAssets, fetchAnalysis],
+      [projectId, loadAssets, fetchAnalysis, fetchTranscript],
     ),
   );
 
@@ -167,6 +195,20 @@ export default function Editor({ projectId }: { projectId: string }) {
       setAnalyses(new Map(rs.filter((r): r is [string, ClipAnalysis] => r !== null))),
     );
   }, [assetKey, fetchAnalysis]);
+  // transcripts of the assets on the main track that have audio
+  const spokenKey = [
+    ...new Set((timeline?.main.clips ?? []).map((c) => c.asset_id).filter((id) => timeline?.assets?.[id]?.has_audio)),
+  ]
+    .sort()
+    .join(",");
+  useEffect(() => {
+    const ids = spokenKey ? spokenKey.split(",") : [];
+    Promise.all(ids.map(fetchTranscript)).then((rs) => setTranscripts(new Map(rs)));
+  }, [spokenKey, fetchTranscript]);
+  const transcriptLines = useMemo(
+    () => timelineTranscript(placed, (id) => transcripts.get(id)?.segments),
+    [placed, transcripts],
+  );
   const pendingSpeech = timeline
     ? Object.entries(timeline.assets ?? {})
         .filter(([id, ref]) => ref.has_audio && !analyses.get(id)?.speech)
@@ -185,6 +227,27 @@ export default function Editor({ projectId }: { projectId: string }) {
   );
   const ingestJobs = useMemo(() => latestJobs("ingest_asset"), [latestJobs]);
   const analyzeJobs = useMemo(() => latestJobs("analyze_asset"), [latestJobs]);
+  const transcribeJobs = useMemo(() => latestJobs("transcribe_asset"), [latestJobs]);
+  const transcriptSources: TranscriptSource[] = (spokenKey ? spokenKey.split(",") : []).map((id) => {
+    const t = transcripts.get(id);
+    return {
+      assetId: id,
+      name: assetMap.get(id)?.original_name ?? id,
+      language: t === undefined || t === null ? undefined : t.language,
+      model: t?.model,
+      job: transcribeJobs.get(id),
+    };
+  });
+  const transcribe = useCallback(
+    (assetId: string, language: string | null | undefined) =>
+      void api
+        .POST("/api/assets/{asset_id}/transcribe", {
+          params: { path: { asset_id: assetId } },
+          body: language === undefined ? undefined : { language },
+        })
+        .then(({ error }) => (error ? notify(errorMessage(error)) : void loadJobs())),
+    [notify, loadJobs],
+  );
   const renderJobs = useMemo(
     () =>
       [...jobs.values()]
@@ -479,7 +542,25 @@ export default function Editor({ projectId }: { projectId: string }) {
       </section>
 
       <div className="panel side" style={{ padding: 0, display: "flex", flexDirection: "column" }}>
-        {timeline && (
+        <div className="side-tabs">
+          <button className={sideTab === "clip" ? "active" : ""} onClick={() => setSideTab("clip")}>
+            Clip &amp; render
+          </button>
+          <button className={sideTab === "transcript" ? "active" : ""} onClick={() => setSideTab("transcript")}>
+            Lời thoại
+          </button>
+        </div>
+        {sideTab === "transcript" && (
+          <TranscriptPanel
+            lines={transcriptLines}
+            sources={transcriptSources}
+            playheadMs={playhead}
+            playing={playing}
+            onSeek={seek}
+            onTranscribe={transcribe}
+          />
+        )}
+        {sideTab === "clip" && timeline && (
           <Inspector
             timeline={timeline}
             selected={selected}
@@ -489,7 +570,7 @@ export default function Editor({ projectId }: { projectId: string }) {
             run={run}
           />
         )}
-        <div style={{ padding: "0 10px 10px" }}>
+        <div style={{ padding: "0 10px 10px", display: sideTab === "clip" ? undefined : "none" }}>
           {state && (
             <RenderPanel
               projectId={projectId}

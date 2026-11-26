@@ -160,6 +160,11 @@ function AssetCard({ a, p, children }: { a: Asset; p: Props; children: React.Rea
         </div>
       )}
       {a.status === "ready" && <AnalysisStatus job={p.analyzeJobs.get(a.id)} onRun={() => p.onAnalyze(a.id)} />}
+      {a.has_transcript && (
+        <div className="muted" style={{ fontSize: 12 }} title="Xem ở tab Lời thoại khi clip nằm trên timeline">
+          ✎ đã chép lời
+        </div>
+      )}
       <div className="row" style={{ marginTop: 6 }}>
         {children}
       </div>

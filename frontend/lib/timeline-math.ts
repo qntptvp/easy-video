@@ -243,3 +243,92 @@ export function itemStart(item: ItemPlacement, placed: readonly PlacedClip[]): n
   }
   return item.start_ms ?? 0;
 }
+
+// ---------------------------------------------------------------- transcript
+
+export type TranscriptWordLike = { start_ms: number; end_ms: number; text: string };
+export type TranscriptSegmentLike = {
+  start_ms: number;
+  end_ms: number;
+  text: string;
+  words: readonly TranscriptWordLike[];
+};
+
+/** A word placed on the timeline (ms). */
+export type TimelineWord = { text: string; start: number; end: number };
+
+/** Part of one transcript segment that is still on the timeline, inside one clip. */
+export type TranscriptLine = {
+  key: string;
+  clipId: string;
+  start: number;
+  end: number;
+  words: TimelineWord[];
+  /** Something was cut out right before this line (source jumps at the clip boundary). */
+  cutBefore: boolean;
+};
+
+/**
+ * Transcript (source time, per asset) → lines in timeline order, keeping only the words still
+ * on the timeline. A word is kept when its midpoint lies inside the clip's source range.
+ * A segment without word timings is treated as one word.
+ */
+export function timelineTranscript(
+  placed: readonly PlacedClip[],
+  segmentsByAsset: (assetId: string) => readonly TranscriptSegmentLike[] | undefined,
+): TranscriptLine[] {
+  const out: TranscriptLine[] = [];
+  let prev: ClipLike | undefined;
+  for (const p of placed) {
+    const { in_ms, out_ms } = p.clip;
+    const jump = prev !== undefined && (prev.asset_id !== p.clip.asset_id || prev.out_ms !== in_ms);
+    let first = true;
+    const segs = segmentsByAsset(p.clip.asset_id) ?? [];
+    segs.forEach((seg, si) => {
+      if (seg.end_ms <= in_ms || seg.start_ms >= out_ms) return;
+      const src = seg.words.length ? seg.words : [{ start_ms: seg.start_ms, end_ms: seg.end_ms, text: seg.text }];
+      const words: TimelineWord[] = [];
+      for (const w of src) {
+        const mid = (w.start_ms + w.end_ms) / 2;
+        if (mid < in_ms || mid >= out_ms) continue;
+        words.push({
+          text: w.text,
+          start: p.start + Math.max(w.start_ms, in_ms) - in_ms,
+          end: p.start + Math.min(w.end_ms, out_ms) - in_ms,
+        });
+      }
+      if (!words.length) return;
+      out.push({
+        key: `${p.clip.id}:${si}`,
+        clipId: p.clip.id,
+        start: words[0].start,
+        end: words[words.length - 1].end,
+        words,
+        cutBefore: first && jump,
+      });
+      first = false;
+    });
+    prev = p.clip;
+  }
+  return out;
+}
+
+/** Index of the line being spoken at `ms` (or the last one before it); -1 before the first. */
+export function lineAt(lines: readonly TranscriptLine[], ms: number): number {
+  let lo = 0;
+  let hi = lines.length - 1;
+  let ans = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (lines[mid].start <= ms) {
+      ans = mid;
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
+  return ans;
+}
+
+/** Lower-case and strip diacritics, so "chao" finds "Chào" (Vietnamese đ → d too). */
+export function foldText(s: string): string {
+  return s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
+}

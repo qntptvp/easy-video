@@ -24,6 +24,9 @@ import {
   zoomToSlider,
   ZOOM_MAX,
   ZOOM_MIN,
+  timelineTranscript,
+  lineAt,
+  foldText,
 } from "./timeline-math";
 
 const clips = [
@@ -199,5 +202,57 @@ describe("itemStart", () => {
   it("resolves anchors through the clip position", () => {
     expect(itemStart({ anchor: { clip_id: "clp_b", offset_ms: 500 } }, p)).toBe(4500);
     expect(itemStart({ start_ms: 1234 }, p)).toBe(1234);
+  });
+});
+
+describe("timelineTranscript", () => {
+  const w = (start_ms: number, end_ms: number, text: string) => ({ start_ms, end_ms, text });
+  // asset A: two sentences; the first straddles the cut between clip a (A 0..4000) and clip c (A 6000..)
+  const A = [
+    {
+      start_ms: 3000,
+      end_ms: 6800,
+      text: "một hai ba bốn",
+      words: [w(3000, 3500, " một"), w(3500, 3900, " hai"), w(4000, 5900, " ba"), w(6000, 6800, " bốn")],
+    },
+    { start_ms: 7000, end_ms: 8000, text: "năm", words: [] },
+    { start_ms: 12000, end_ms: 13000, text: "ngoài clip", words: [w(12000, 13000, " ngoài")] },
+  ];
+  const segs = (id: string) => (id === "ast_A" ? A : undefined);
+
+  it("keeps only words still on the timeline, in timeline time", () => {
+    const lines = timelineTranscript(placeClips(clips), segs);
+    // clip a at 0: "một hai" ; clip b (asset B): nothing ; clip c at 6000 (A from 6000): "bốn", "năm"
+    expect(lines.map((l) => l.words.map((x) => x.text.trim()).join(" "))).toEqual(["một hai", "bốn", "năm"]);
+    expect(lines[0]).toMatchObject({ clipId: "clp_a", start: 3000, end: 3900, cutBefore: false });
+    expect(lines[1]).toMatchObject({ clipId: "clp_c", start: 6000, end: 6800, cutBefore: true });
+    expect(lines[2]).toMatchObject({ start: 7000, end: 8000, cutBefore: false }); // no word timings → one word
+  });
+
+  it("a split (contiguous source) is not a cut", () => {
+    const split = [
+      { id: "clp_1", asset_id: "ast_A", in_ms: 0, out_ms: 3700 },
+      { id: "clp_2", asset_id: "ast_A", in_ms: 3700, out_ms: 9000 },
+    ];
+    const lines = timelineTranscript(placeClips(split), segs);
+    expect(lines.map((l) => [l.clipId, l.words.length, l.cutBefore])).toEqual([
+      ["clp_1", 1, false], // " một" (midpoint 3250); " hai" midpoint 3700 belongs to clip 2
+      ["clp_2", 3, false],
+      ["clp_2", 1, false],
+    ]);
+    expect(lines[1].start).toBe(3700); // " hai" starts at 3500 in source but clip 2 starts at 3700
+  });
+
+  it("finds the current line", () => {
+    const lines = timelineTranscript(placeClips(clips), segs);
+    expect(lineAt(lines, 0)).toBe(-1);
+    expect(lineAt(lines, 3200)).toBe(0);
+    expect(lineAt(lines, 5000)).toBe(0); // between lines: the last one started
+    expect(lineAt(lines, 7500)).toBe(2);
+    expect(lineAt([], 100)).toBe(-1);
+  });
+
+  it("folds Vietnamese text for search", () => {
+    expect(foldText("Chào các bạn, ĐƯỜNG đi")).toBe("chao cac ban, duong di");
   });
 });

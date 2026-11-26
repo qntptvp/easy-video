@@ -1011,6 +1011,109 @@
         }
       }
     },
+    "/api/assets/{asset_id}/transcript": {
+      "get": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Get Transcript",
+        "description": "Speech-to-text in SOURCE time of the asset. `transcript` is null until transcribed.",
+        "operationId": "get_transcript",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{asset_id}/transcribe": {
+      "post": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Transcribe Asset",
+        "description": "(Re-)run speech-to-text (faster-whisper, gpu queue). Replaces the stored transcript.",
+        "operationId": "transcribe_asset",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TranscribeIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/assets/{asset_id}/hide": {
       "post": {
         "tags": [
@@ -1679,6 +1782,11 @@
           "has_thumbnails": {
             "type": "boolean",
             "title": "Has Thumbnails",
+            "default": false
+          },
+          "has_transcript": {
+            "type": "boolean",
+            "title": "Has Transcript",
             "default": false
           },
           "hidden": {
@@ -3249,6 +3357,215 @@
         ],
         "title": "TrackItem",
         "description": "A piece of media on a secondary track.\n\nExactly one placement:\n- `start_ms`: ABSOLUTE timeline position (music). Edits of the main track never move it.\n- `anchor`: attached to a main-track clip (b-roll, sound effects). It follows that clip\n  when the main track is cut, split, trimmed or reordered.\nWhatever extends past the end of the main track is not rendered."
+      },
+      "TranscribeIn": {
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 8,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "description": "Force a language (e.g. 'vi'); null = auto-detect. Omit: WHISPER_LANGUAGE."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "TranscribeIn"
+      },
+      "TranscriptAnalysis": {
+        "properties": {
+          "duration_ms": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Duration Ms"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "description": "Detected (or forced) language; null if no speech"
+          },
+          "language_prob": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language Prob"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/TranscriptSegment"
+            },
+            "type": "array",
+            "title": "Segments"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "duration_ms",
+          "language",
+          "segments"
+        ],
+        "title": "TranscriptAnalysis",
+        "description": "Speech-to-text of one asset (faster-whisper), in SOURCE time.\n\nSegments are sorted by start; every time is inside [0, duration_ms] and start < end."
+      },
+      "TranscriptOut": {
+        "properties": {
+          "transcript": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TranscriptAnalysis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "params": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TranscriptParams"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "transcript",
+          "params"
+        ],
+        "title": "TranscriptOut"
+      },
+      "TranscriptParams": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "device": {
+            "type": "string",
+            "title": "Device"
+          },
+          "compute_type": {
+            "type": "string",
+            "title": "Compute Type"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "description": "Forced language; null = auto-detect"
+          },
+          "beam_size": {
+            "type": "integer",
+            "title": "Beam Size",
+            "default": 5
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "model",
+          "device",
+          "compute_type"
+        ],
+        "title": "TranscriptParams",
+        "description": "How a transcript was made (stored with it, so a re-run with other settings is visible)."
+      },
+      "TranscriptSegment": {
+        "properties": {
+          "start_ms": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Start Ms"
+          },
+          "end_ms": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "End Ms"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "words": {
+            "items": {
+              "$ref": "#/components/schemas/TranscriptWord"
+            },
+            "type": "array",
+            "title": "Words"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start_ms",
+          "end_ms",
+          "text",
+          "words"
+        ],
+        "title": "TranscriptSegment"
+      },
+      "TranscriptWord": {
+        "properties": {
+          "start_ms": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Start Ms"
+          },
+          "end_ms": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "End Ms"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "As produced by Whisper, usually with a leading space"
+          },
+          "prob": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Prob"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start_ms",
+          "end_ms",
+          "text",
+          "prob"
+        ],
+        "title": "TranscriptWord"
       },
       "TrimClip": {
         "properties": {

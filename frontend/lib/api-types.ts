@@ -316,6 +316,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assets/{asset_id}/transcript": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Transcript
+         * @description Speech-to-text in SOURCE time of the asset. `transcript` is null until transcribed.
+         */
+        get: operations["get_transcript"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assets/{asset_id}/transcribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transcribe Asset
+         * @description (Re-)run speech-to-text (faster-whisper, gpu queue). Replaces the stored transcript.
+         */
+        post: operations["transcribe_asset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assets/{asset_id}/hide": {
         parameters: {
             query?: never;
@@ -608,6 +648,11 @@ export interface components {
              * @default false
              */
             has_thumbnails: boolean;
+            /**
+             * Has Transcript
+             * @default false
+             */
+            has_transcript: boolean;
             /**
              * Hidden
              * @default false
@@ -1275,6 +1320,85 @@ export interface components {
              * @default 0
              */
             fade_out_ms: number;
+        };
+        /** TranscribeIn */
+        TranscribeIn: {
+            /**
+             * Language
+             * @description Force a language (e.g. 'vi'); null = auto-detect. Omit: WHISPER_LANGUAGE.
+             */
+            language?: string | null;
+        };
+        /**
+         * TranscriptAnalysis
+         * @description Speech-to-text of one asset (faster-whisper), in SOURCE time.
+         *
+         *     Segments are sorted by start; every time is inside [0, duration_ms] and start < end.
+         */
+        TranscriptAnalysis: {
+            /** Duration Ms */
+            duration_ms: number;
+            /**
+             * Language
+             * @description Detected (or forced) language; null if no speech
+             */
+            language: string | null;
+            /** Language Prob */
+            language_prob?: number | null;
+            /** Segments */
+            segments: components["schemas"]["TranscriptSegment"][];
+        };
+        /** TranscriptOut */
+        TranscriptOut: {
+            transcript: components["schemas"]["TranscriptAnalysis"] | null;
+            params: components["schemas"]["TranscriptParams"] | null;
+        };
+        /**
+         * TranscriptParams
+         * @description How a transcript was made (stored with it, so a re-run with other settings is visible).
+         */
+        TranscriptParams: {
+            /** Model */
+            model: string;
+            /** Device */
+            device: string;
+            /** Compute Type */
+            compute_type: string;
+            /**
+             * Language
+             * @description Forced language; null = auto-detect
+             */
+            language?: string | null;
+            /**
+             * Beam Size
+             * @default 5
+             */
+            beam_size: number;
+        };
+        /** TranscriptSegment */
+        TranscriptSegment: {
+            /** Start Ms */
+            start_ms: number;
+            /** End Ms */
+            end_ms: number;
+            /** Text */
+            text: string;
+            /** Words */
+            words: components["schemas"]["TranscriptWord"][];
+        };
+        /** TranscriptWord */
+        TranscriptWord: {
+            /** Start Ms */
+            start_ms: number;
+            /** End Ms */
+            end_ms: number;
+            /**
+             * Text
+             * @description As produced by Whisper, usually with a leading space
+             */
+            text: string;
+            /** Prob */
+            prob: number;
         };
         /**
          * TrimClip
@@ -2046,6 +2170,72 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_transcript: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscriptOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transcribe_asset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TranscribeIn"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {
