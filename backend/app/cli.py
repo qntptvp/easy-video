@@ -4,6 +4,8 @@ export-openapi [PATH]   write the OpenAPI schema (default: ../frontend/openapi.j
 clean [--renders]       delete intermediate files (data/tmp, data/derived) and re-queue
                         proxy generation; --renders also deletes rendered MP4s.
                         Original media in data/originals is never touched.
+analyze-missing         queue local analysis (speech/scenes) for ready assets that have
+                        none yet (e.g. imported before phase 2)
 """
 
 import argparse
@@ -47,6 +49,24 @@ async def clean(renders: bool) -> None:
     print(f"re-queued proxy generation for {len(assets)} asset(s); run the cpu worker")
 
 
+async def analyze_missing() -> None:
+    from app.db import get_sessionmaker
+    from app.jobs.queue import new_job
+    from app.models import Asset, AssetAnalysis
+
+    async with get_sessionmaker()() as session:
+        analysed = select(AssetAnalysis.asset_id)
+        assets = list(
+            await session.scalars(
+                select(Asset).where(Asset.status == "ready", Asset.id.not_in(analysed))
+            )
+        )
+        for a in assets:
+            session.add(new_job("analyze_asset", {"asset_id": a.id}, asset_id=a.id))
+        await session.commit()
+    print(f"queued analysis for {len(assets)} asset(s); run the cpu worker")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -54,11 +74,14 @@ def main() -> None:
     p_api.add_argument("path", nargs="?", default=str(REPO_ROOT / "frontend" / "openapi.json"))
     p_clean = sub.add_parser("clean")
     p_clean.add_argument("--renders", action="store_true")
+    sub.add_parser("analyze-missing")
     args = parser.parse_args()
     if args.cmd == "export-openapi":
         export_openapi(Path(args.path))
     elif args.cmd == "clean":
         asyncio.run(clean(args.renders))
+    elif args.cmd == "analyze-missing":
+        asyncio.run(analyze_missing())
 
 
 if __name__ == "__main__":

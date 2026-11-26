@@ -25,7 +25,8 @@ Ghi chú: `import faster_whisper` nạp PyAV; trên Windows việc nạp DLL c�
 
 - **Không phải operation mới.** Hàm thuần `app/operations/planners.py::plan_silence_cuts` biến timeline + dữ liệu lời nói + quy tắc (`min_silence_ms`, `padding_ms`) thành danh sách `cut_range` (thứ tự giảm dần), rồi áp dụng **một lượt = một version** qua `timeline_service.apply_ops`. Hoàn tác một bước; lịch sử ghi rõ từng đoạn cắt. Agent (giai đoạn 3) dùng đúng planner này.
 - `padding_ms` chừa lại sát lời nói; mép clip không có lời nói bên đó thì không chừa.
-- Clip không có lời nói nào bị bỏ cả clip. Clip từ asset **không có tiếng** (b-roll) không bao giờ bị đụng.
+- Clip nằm trọn trong một quãng nghỉ bị bỏ cả clip.
+- Asset **không có luồng âm thanh**, hoặc có âm thanh nhưng **không có câu nói nào** (máy quay tắt mic → im lặng tuyệt đối, chỉ có nhạc, b-roll tiếng môi trường) thì **không bao giờ bị đụng** — đó không phải cảnh nói. (Phát hiện khi thử với file thật của người dùng: luồng AAC −91 dB suốt 10 s, 2026-11-26.)
 - `POST /api/projects/{id}/timeline/silence-cut` có `dry_run` để xem trước; thiếu phân tích → 422 `analysis_missing`.
 
 ## Còn lại của giai đoạn 2

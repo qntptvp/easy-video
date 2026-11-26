@@ -116,7 +116,11 @@ function AnalysisStatus({ job, onRun }: { job: Job | undefined; onRun: () => voi
   else if (job.status === "running") text = `${job.message ?? "đang phân tích"} ${Math.round(job.progress * 100)}%`;
   else if (job.status === "succeeded")
     text = [
-      r?.speech_segments != null ? `${r.speech_segments} đoạn lời nói` : "không có tiếng",
+      r?.speech_segments == null
+        ? "không có tiếng"
+        : r.speech_segments === 0
+          ? "không có lời nói — tự cắt sẽ bỏ qua file này"
+          : `${r.speech_segments} đoạn lời nói`,
       r?.scene_cuts != null ? `${r.scene_cuts} chuyển cảnh` : null,
     ]
       .filter(Boolean)

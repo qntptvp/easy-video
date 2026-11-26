@@ -167,6 +167,7 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1   [-Prod]
 #                           cd frontend; pnpm lint; pnpm typecheck; pnpm format:check
 # sinh lại type TS từ API:  cd frontend; pnpm gen:api    (sau mỗi lần đổi schema/API backend)
 # dọn file trung gian:      cd backend; uv run python -m app.cli clean [--renders]
+# phân tích bù file cũ:     cd backend; uv run python -m app.cli analyze-missing
 ```
 
 ## 12. Không làm

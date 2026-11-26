@@ -42,8 +42,9 @@ def plan_silence_cuts(
     """Cut ranges (timeline ms) removing pauses >= rule.min_silence_ms.
 
     `rule.padding_ms` of silence is kept next to speech (not at clip edges that have
-    no speech on that side). Clips with no speech at all are removed entirely.
-    Clips whose asset has NO audio stream (e.g. b-roll) are never touched.
+    no speech on that side). A clip that falls entirely inside a pause is removed.
+    Clips are never touched when their asset has no audio stream, or contains no speech
+    at all (silent track, music, ambient b-roll): those are not talking footage.
     Returned in DESCENDING order so they can be applied one after another without
     shifting the positions of the remaining ranges.
 
@@ -56,6 +57,8 @@ def plan_silence_cuts(
         if not tl.assets[c.asset_id].has_audio:
             continue
         speech = speech_by_asset[c.asset_id]
+        if not speech:
+            continue
         for a, b, before, after in _silences_in(c.in_ms, c.out_ms, speech):
             if b - a < rule.min_silence_ms:
                 continue

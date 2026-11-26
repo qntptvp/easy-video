@@ -61,12 +61,18 @@ def test_clip_offsets_and_multiple_clips() -> None:
     assert spans(out) == [(1000, 3000), (7000, 8100), (11_900, 12_500)]
 
 
-def test_clip_without_speech_is_removed() -> None:
-    t = tl((A, 0, 900), (B, 0, 2000))
+def test_clip_inside_a_pause_is_removed() -> None:
+    t = tl((A, 8200, 11_800), (A, 1000, 3000))  # first clip lies entirely in a pause
     out = apply_operations(
-        t, plan_silence_cuts(t, {A: SPEECH[A], B: []}, RULE), OpContext(new_id=sequential_ids())
+        t, plan_silence_cuts(t, SPEECH, RULE), OpContext(new_id=sequential_ids())
     )
-    assert out.main.clips == ()
+    assert spans(out) == [(1000, 3000)]
+
+
+def test_asset_without_any_speech_is_untouched() -> None:
+    # e.g. camera with the mic off (digital silence), music or ambient b-roll
+    t = tl((B, 0, 2000), (A, 1000, 3000))
+    assert plan_silence_cuts(t, {A: SPEECH[A], B: []}, RULE) == []
 
 
 def test_missing_analysis_raises() -> None:
