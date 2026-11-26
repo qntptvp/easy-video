@@ -7,9 +7,9 @@ fully visible in the history and undoable in one step.
 
 from collections.abc import Mapping, Sequence
 
-from app.schemas.analysis import FillerRule, SilenceRule, TranscriptAnalysis
-from app.schemas.operations import CutRange
-from app.schemas.timeline import Timeline
+from app.schemas.analysis import CaptionRule, FillerRule, SilenceRule, TranscriptAnalysis
+from app.schemas.operations import AddCaption, ClearCaptions, CutRange, Operation
+from app.schemas.timeline import CaptionWord, Timeline
 
 Segments = Sequence[tuple[int, int]]
 
@@ -119,3 +119,73 @@ def plan_filler_cuts(
                 )
     ranges.sort(key=lambda r: r.start_ms, reverse=True)
     return ranges
+
+
+def plan_captions_from_transcript(
+    tl: Timeline,
+    transcript_by_asset: Mapping[str, TranscriptAnalysis],
+    rule: CaptionRule,
+) -> list[Operation]:
+    """Captions for the words still on the timeline: [clear_captions] + add_caption ops.
+
+    Words are taken in timeline order (a word counts when its midpoint is inside a clip).
+    A caption ends at a pause >= rule.gap_ms, after a sentence end (. ? ! …), before it would
+    exceed rule.max_chars / rule.max_ms, and wherever the source jumps (a cut). Short
+    captions are held up to rule.min_ms when the next one leaves room. Each caption keeps
+    its word timings, so later cuts can remove words from it.
+    """
+    words: list[tuple[int, int, str, bool]] = []  # (start, end, text, source jumps before)
+    prev = None
+    for p in tl.placed():
+        c = p.clip
+        jump = prev is not None and (prev.asset_id != c.asset_id or prev.out_ms != c.in_ms)
+        prev = c
+        tr = transcript_by_asset.get(c.asset_id)
+        if tr is None:
+            continue
+        first = True
+        for seg in tr.segments:
+            for w in seg.words:
+                text = w.text.strip()
+                mid = (w.start_ms + w.end_ms) // 2
+                if not text or not (c.in_ms <= mid < c.out_ms):
+                    continue
+                s = p.start_ms + max(w.start_ms, c.in_ms) - c.in_ms
+                e = p.start_ms + min(w.end_ms, c.out_ms) - c.in_ms
+                words.append((s, max(e, s + 1), text, jump and first))
+                first = False
+
+    groups: list[list[tuple[int, int, str, bool]]] = []
+    for wd in words:
+        cur = groups[-1] if groups else None
+        if cur is not None:
+            chars = sum(len(x[2]) + 1 for x in cur) + len(wd[2])
+            last = cur[-1]
+            if not (
+                wd[3]
+                or wd[0] - last[1] >= rule.gap_ms
+                or last[2][-1] in ".?!…"
+                or chars > rule.max_chars
+                or wd[1] - cur[0][0] > rule.max_ms
+            ):
+                cur.append(wd)
+                continue
+        groups.append([wd])
+
+    total = tl.duration_ms
+    ops: list[Operation] = [ClearCaptions()] if tl.captions.items else []
+    for k, g in enumerate(groups):
+        start, end = g[0][0], g[-1][1]
+        limit = groups[k + 1][0][0] if k + 1 < len(groups) else total
+        end = min(max(end, start + rule.min_ms), max(limit, end))
+        end = min(end, total)
+        if end <= start:
+            continue
+        cw = tuple(
+            CaptionWord(offset_ms=s - start, duration_ms=max(1, min(e, end) - s), text=t)
+            for s, e, t, _ in g
+            if s < end
+        )
+        text = " ".join(x[2] for x in g)[:500]
+        ops.append(AddCaption(at_ms=start, duration_ms=end - start, text=text, words=cw))
+    return ops

@@ -24,6 +24,7 @@ from app.media.ffmpeg import (
     run_ffmpeg,
 )
 from app.render.audio import MixTrack, SourceAudio, collect_mix, timeline_speech
+from app.render.captions import caption_events, to_ass
 from app.render.plan import (
     Encoder,
     RenderSource,
@@ -33,6 +34,7 @@ from app.render.plan import (
     collect_overlays,
     concat_list,
     frame_boundaries,
+    pass_offset_ms,
     sample_boundaries,
 )
 from app.schemas.timeline import Timeline
@@ -76,6 +78,21 @@ class RenderOutcome:
     chunks: int  # 1 = single pass
 
 
+def _write_subtitles(tl: Timeline, path: Path, clips: range | None = None) -> Path | None:
+    """ASS file for the captions of one render pass, or None when nothing is burnt in."""
+    if tl.captions.muted:
+        return None
+    events = caption_events(tl)
+    if not events:
+        return None
+    o = tl.output
+    path.write_text(
+        to_ass(events, tl.captions.style, o.width, o.height, pass_offset_ms(tl, clips)),
+        encoding="utf-8",
+    )
+    return path
+
+
 def _scaled(on_progress: ProgressFn | None, lo: float, hi: float) -> ProgressFn | None:
     if on_progress is None:
         return None
@@ -98,9 +115,11 @@ async def _single_pass(
     mix: Sequence[MixTrack],
 ) -> int:
     script = work_dir / f"{part.stem}.filtergraph.txt"
+    subs = _write_subtitles(tl, work_dir / f"{part.stem}.captions.ass")
     plan = build_render_plan(
-        tl, sources, part, script, encoder, mix=mix, overlays=collect_overlays(tl, sources)
-    )
+        tl, sources, part, script, encoder, mix=mix, overlays=collect_overlays(tl, sources),
+        subtitles=subs,
+    )  # fmt: skip
     script.write_text(plan.filter_script, encoding="utf-8")
     try:
         await run_ffmpeg(
@@ -112,6 +131,8 @@ async def _single_pass(
         )
     finally:
         script.unlink(missing_ok=True)
+        if subs is not None:
+            subs.unlink(missing_ok=True)
     return 1
 
 
@@ -143,9 +164,11 @@ async def _chunked(
             continue
         chunk_part = chunk.with_name(chunk.stem + ".part.mov")
         script = chunk_dir / f"chunk_{k:04d}.filtergraph.txt"
+        subs = _write_subtitles(tl, chunk_dir / f"chunk_{k:04d}.captions.ass", r)
         plan = build_render_plan(
-            tl, sources, chunk_part, script, encoder, clips=r, kind="chunk", overlays=overlays
-        )
+            tl, sources, chunk_part, script, encoder, clips=r, kind="chunk", overlays=overlays,
+            subtitles=subs,
+        )  # fmt: skip
         script.write_text(plan.filter_script, encoding="utf-8")
         try:
             await run_ffmpeg(
@@ -160,6 +183,8 @@ async def _chunked(
             raise
         finally:
             script.unlink(missing_ok=True)
+            if subs is not None:
+                subs.unlink(missing_ok=True)
         os.replace(chunk_part, chunk)
 
     list_path = chunk_dir / "concat.txt"

@@ -13,6 +13,11 @@ ErrorCode = Literal[
     "no_audio",
     "no_video",
     "too_many_tracks",
+    "caption_not_found",
+    "caption_overlap",
+    "no_word_timings",
+    "not_between_words",
+    "no_next_caption",
     "no_op",
     "invalid_result",
 ]

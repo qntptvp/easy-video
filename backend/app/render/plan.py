@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Literal
 
 from app.render.audio import MixTrack, mix_graph
+from app.render.captions import ass_filter
 from app.schemas.timeline import Timeline
 
 AUDIO_RATE = 48_000
@@ -130,6 +131,14 @@ def collect_overlays(tl: Timeline, sources: dict[str, RenderSource]) -> list[Ove
     return out
 
 
+def pass_offset_ms(tl: Timeline, clips: range | None) -> int:
+    """Timeline time (ms) at which a render pass over `clips` starts (exact frame start)."""
+    if not clips:
+        return 0
+    f0 = frame_boundaries(tl)[clips.start]
+    return _round_div(f0 * tl.output.fps.den * 1000, tl.output.fps.num)
+
+
 def chunk_ranges(n_clips: int, max_per_chunk: int) -> list[range]:
     """Split clip indexes 0..n-1 into consecutive ranges of at most `max_per_chunk`."""
     if max_per_chunk < 1:
@@ -148,6 +157,7 @@ def build_render_plan(
     kind: OutputKind = "final",
     mix: Sequence[MixTrack] = (),
     overlays: Sequence[Overlay] = (),
+    subtitles: Path | None = None,
 ) -> RenderPlan:
     """Plan an ffmpeg run for `clips` (default: all) of the main track.
 
@@ -157,6 +167,7 @@ def build_render_plan(
     kind="final": H.264 + AAC in MP4 (the deliverable).
     kind="chunk": H.264 + PCM in MOV (intermediate; audio is encoded once at the concat step,
     so chunk joins have no AAC priming gaps).
+    `subtitles`: ASS file burnt in last, with times relative to this pass (see pass_offset_ms).
     """
     if not tl.main.clips:
         raise RenderPlanError("timeline is empty")
@@ -219,7 +230,8 @@ def build_render_plan(
     active = [(a, b, o) for a, b, o in active if b > a]
 
     cat_a = "maina" if mix else "outa"
-    cat_v = "catv" if active else "outv"
+    vout = "subin" if subtitles is not None else "outv"  # last label before captions
+    cat_v = "catv" if active else vout
     graph.append(f"{''.join(pairs)}concat=n={len(pairs)}:v=1:a=1[{cat_v}][{cat_a}]")
     base = cat_v
     for n_ov, (a, b, o) in enumerate(active):
@@ -235,12 +247,14 @@ def build_render_plan(
             f"fps={rate},tpad=stop=-1:stop_mode=clone,trim=end_frame={n},"
             f"setpts=PTS-STARTPTS+{a - f0}/({rate})/TB,format=yuv420p[ov{n_ov}]"
         )
-        out_v = "outv" if n_ov == len(active) - 1 else f"base{n_ov}"
+        out_v = vout if n_ov == len(active) - 1 else f"base{n_ov}"
         graph.append(
             f"[{base}][ov{n_ov}]overlay=eof_action=pass:"
             f"enable='between(n,{a - f0},{b - f0 - 1})'[{out_v}]"
         )
         base = out_v
+    if subtitles is not None:
+        graph.append(f"[{vout}]{ass_filter(subtitles)}[outv]")
     if mix:
         mix_inputs, mix_filters = mix_graph(mix, len(idx) + len(active), cat_a, samples[-1], "outa")
         inputs += mix_inputs

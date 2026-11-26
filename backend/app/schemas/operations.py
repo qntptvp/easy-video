@@ -7,7 +7,19 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.timeline import AssetId, ClipId, Ducking, ItemId, Rational, TrackId, VolumeDb
+from app.schemas.timeline import (
+    MAX_CAPTION_CHARS,
+    AssetId,
+    CaptionId,
+    CaptionStyle,
+    CaptionWord,
+    ClipId,
+    Ducking,
+    ItemId,
+    Rational,
+    TrackId,
+    VolumeDb,
+)
 
 
 class _Op(BaseModel):
@@ -202,6 +214,84 @@ class SetItemAudio(_Op):
         return self
 
 
+# ---------------------------------------------------------------- captions (v3)
+
+
+class AddCaption(_Op):
+    """Add a subtitle line at timeline time `at_ms` (anchored to the clip under it)."""
+
+    op: Literal["add_caption"] = "add_caption"
+    at_ms: int = Field(ge=0)
+    duration_ms: int = Field(gt=0, le=60_000)
+    text: str = Field(min_length=1, max_length=MAX_CAPTION_CHARS)
+    words: tuple[CaptionWord, ...] = Field(
+        default=(), description="Word timings relative to the caption start (from a transcript)"
+    )
+
+
+class SetCaption(_Op):
+    """Edit a caption. New `text` drops the word timings (they no longer match)."""
+
+    op: Literal["set_caption"] = "set_caption"
+    caption_id: CaptionId
+    text: str | None = Field(default=None, min_length=1, max_length=MAX_CAPTION_CHARS)
+    duration_ms: int | None = Field(default=None, gt=0, le=60_000)
+
+    @model_validator(mode="after")
+    def _something(self) -> Self:
+        if self.text is None and self.duration_ms is None:
+            raise ValueError("set_caption needs text and/or duration_ms")
+        return self
+
+
+class MoveCaption(_Op):
+    """Move a caption to timeline time `at_ms` (re-anchored to the clip under it)."""
+
+    op: Literal["move_caption"] = "move_caption"
+    caption_id: CaptionId
+    at_ms: int = Field(ge=0)
+
+
+class DeleteCaption(_Op):
+    op: Literal["delete_caption"] = "delete_caption"
+    caption_id: CaptionId
+
+
+class SplitCaption(_Op):
+    """Split a caption with word timings at timeline time `at_ms` (between two words)."""
+
+    op: Literal["split_caption"] = "split_caption"
+    caption_id: CaptionId
+    at_ms: int = Field(gt=0)
+
+
+class MergeCaptions(_Op):
+    """Merge a caption with the next one."""
+
+    op: Literal["merge_captions"] = "merge_captions"
+    caption_id: CaptionId
+
+
+class SetCaptionTrack(_Op):
+    """Caption look (whole style) and/or whether captions are burnt into renders."""
+
+    op: Literal["set_caption_track"] = "set_caption_track"
+    style: CaptionStyle | None = None
+    muted: bool | None = None
+
+    @model_validator(mode="after")
+    def _something(self) -> Self:
+        if self.style is None and self.muted is None:
+            raise ValueError("set_caption_track needs style and/or muted")
+        return self
+
+
+class ClearCaptions(_Op):
+    """Remove every caption (style and settings stay)."""
+
+    op: Literal["clear_captions"] = "clear_captions"
+
+
 Operation = Annotated[
     InsertClip
     | CutRange
@@ -218,7 +308,15 @@ Operation = Annotated[
     | MoveItem
     | TrimItem
     | DeleteItem
-    | SetItemAudio,
+    | SetItemAudio
+    | AddCaption
+    | SetCaption
+    | MoveCaption
+    | DeleteCaption
+    | SplitCaption
+    | MergeCaptions
+    | SetCaptionTrack
+    | ClearCaptions,
     Field(discriminator="op"),
 ]
 

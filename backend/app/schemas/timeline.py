@@ -1,4 +1,4 @@
-"""Timeline schema v1 — see docs/timeline-schema.md.
+"""Timeline schema v3 — see docs/timeline-schema.md.
 
 All times are integer milliseconds. The main track is magnetic: a clip's
 position on the timeline is the sum of the durations of the clips before it.
@@ -9,12 +9,15 @@ from typing import Annotated, Final, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-SCHEMA_VERSION: Final = 2
+SCHEMA_VERSION: Final = 3
 
 AssetId = Annotated[str, Field(pattern=r"^ast_[A-Za-z0-9]{4,32}$")]
 ClipId = Annotated[str, Field(pattern=r"^clp_[A-Za-z0-9]{4,32}$")]
 TrackId = Annotated[str, Field(pattern=r"^trk_[A-Za-z0-9]{4,32}$")]
 ItemId = Annotated[str, Field(pattern=r"^itm_[A-Za-z0-9]{4,32}$")]
+CaptionId = Annotated[str, Field(pattern=r"^cap_[A-Za-z0-9]{4,32}$")]
+HexColor = Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]
+MAX_CAPTION_CHARS: Final = 500
 VolumeDb = Annotated[float, Field(ge=-60, le=12)]  # 0 = unchanged
 MAX_TRACKS: Final = 8
 
@@ -148,6 +151,62 @@ class Track(_Frozen):
     items: tuple[TrackItem, ...] = ()
 
 
+class CaptionWord(_Frozen):
+    """Timing of one word, relative to the start of its caption (from the transcript)."""
+
+    offset_ms: int = Field(ge=0)
+    duration_ms: int = Field(gt=0)
+    text: str = Field(min_length=1, max_length=100)
+
+
+class Caption(_Frozen):
+    """One subtitle line, always anchored to a main-track clip (follows it on edits).
+
+    When the main track is cut under a caption, the caption gets shorter; with `words`
+    the words that were cut away are removed from `text` too (see cut_range).
+    """
+
+    id: CaptionId
+    anchor: Anchor
+    duration_ms: int = Field(gt=0)
+    text: str = Field(min_length=1, max_length=MAX_CAPTION_CHARS)
+    words: tuple[CaptionWord, ...] = ()
+
+    @model_validator(mode="after")
+    def _words_inside(self) -> Self:
+        prev = 0
+        for w in self.words:
+            if w.offset_ms < prev or w.offset_ms + w.duration_ms > self.duration_ms:
+                raise ValueError("caption words must be sorted and inside the caption")
+            prev = w.offset_ms
+        return self
+
+
+class CaptionStyle(_Frozen):
+    """Look of all captions (a parameterised template, decision 0006 §4).
+
+    Sizes are for a 1080-pixel-high frame and scaled to the output height.
+    """
+
+    font: str = Field(default="Arial", min_length=1, max_length=64, pattern=r"^[\w .\-]+$")
+    size: int = Field(default=48, ge=12, le=200)
+    bold: bool = False
+    color: HexColor = "#FFFFFF"
+    outline_color: HexColor = "#000000"
+    outline: int = Field(default=3, ge=0, le=12)
+    box: bool = Field(default=False, description="Semi-transparent box behind the text")
+    position: Literal["bottom", "middle", "top"] = "bottom"
+    margin_v: int = Field(default=60, ge=0, le=500)
+
+
+class Captions(_Frozen):
+    """The subtitle track. `muted`: not burnt into renders (SRT export still works)."""
+
+    muted: bool = False
+    style: CaptionStyle = CaptionStyle()
+    items: tuple[Caption, ...] = ()
+
+
 class PlacedClip(_Frozen):
     """A clip together with its derived timeline position (not persisted)."""
 
@@ -158,11 +217,12 @@ class PlacedClip(_Frozen):
 
 
 class Timeline(_Frozen):
-    schema_version: Literal[2] = 2
+    schema_version: Literal[3] = 3
     output: OutputSettings = DEFAULT_OUTPUT
     assets: dict[AssetId, AssetRef] = Field(default_factory=dict)
     main: MainTrack = MainTrack()
     tracks: tuple[Track, ...] = Field(default=(), max_length=MAX_TRACKS)
+    captions: Captions = Captions()
 
     @model_validator(mode="after")
     def _invariants(self) -> Self:
@@ -218,6 +278,20 @@ class Timeline(_Frozen):
                     raise ValueError(f"items are not sorted by start in track {track.id}")
                 prev_start = start
                 used.add(item.asset_id)
+        prev_start = 0
+        for cap in self.captions.items:
+            if cap.id in seen:
+                raise ValueError(f"duplicate caption id {cap.id}")
+            seen.add(cap.id)
+            host = clip_pos.get(cap.anchor.clip_id)
+            if host is None:
+                raise ValueError(f"caption {cap.id} is anchored to a missing clip")
+            if cap.anchor.offset_ms >= host.clip.duration_ms:
+                raise ValueError(f"caption {cap.id}: anchor offset is outside its clip")
+            start = host.start_ms + cap.anchor.offset_ms
+            if start < prev_start:
+                raise ValueError("captions are not sorted by start")
+            prev_start = start
         unused = set(self.assets) - used
         if unused:
             raise ValueError(f"unused assets in timeline: {sorted(unused)}")
@@ -235,6 +309,12 @@ class Timeline(_Frozen):
             if p.clip.id == item.anchor.clip_id:
                 return p.start_ms + item.anchor.offset_ms
         raise KeyError(item.anchor.clip_id)
+
+    def caption_start_ms(self, cap: Caption) -> int:
+        for p in self.placed():
+            if p.clip.id == cap.anchor.clip_id:
+                return p.start_ms + cap.anchor.offset_ms
+        raise KeyError(cap.anchor.clip_id)
 
     def placed(self) -> Iterator[PlacedClip]:
         t = 0

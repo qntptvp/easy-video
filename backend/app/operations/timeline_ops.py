@@ -12,20 +12,28 @@ from pydantic import ValidationError
 from app.operations.context import OpContext
 from app.operations.errors import OperationError
 from app.schemas.operations import (
+    AddCaption,
     AddItem,
     AddTrack,
+    ClearCaptions,
     CutRange,
+    DeleteCaption,
     DeleteClip,
     DeleteItem,
     InsertClip,
+    MergeCaptions,
+    MoveCaption,
     MoveClip,
     MoveItem,
     Operation,
     RemoveTrack,
+    SetCaption,
+    SetCaptionTrack,
     SetClipVolume,
     SetItemAudio,
     SetOutput,
     SetTrack,
+    SplitCaption,
     SplitClip,
     TrimClip,
     TrimItem,
@@ -34,6 +42,9 @@ from app.schemas.timeline import (
     MAX_TRACKS,
     Anchor,
     AssetRef,
+    Caption,
+    Captions,
+    CaptionWord,
     Clip,
     MainTrack,
     OutputSettings,
@@ -92,6 +103,69 @@ def _follow(
     return tuple(out)
 
 
+def _follow_captions(captions: Captions, clips: Sequence[Clip], remap: Remap | None) -> Captions:
+    """Captions follow their clip like anchored items (see `_follow`)."""
+    starts = _starts(clips)
+    items: list[Caption] = []
+    for cap in captions.items:
+        anchor = remap(cap.anchor) if remap else cap.anchor
+        if anchor is None or anchor.clip_id not in starts:
+            continue
+        offset = min(anchor.offset_ms, starts[anchor.clip_id][1].duration_ms - 1)
+        if (anchor.clip_id, offset) != (cap.anchor.clip_id, cap.anchor.offset_ms):
+            cap = cap.model_copy(
+                update={"anchor": Anchor(clip_id=anchor.clip_id, offset_ms=offset)}
+            )
+        items.append(cap)
+    items.sort(key=lambda c: starts[c.anchor.clip_id][0] + c.anchor.offset_ms)
+    return captions.model_copy(update={"items": tuple(items)})
+
+
+def _cut_captions(tl: Timeline, a: int, b: int, captions: Captions | None = None) -> Captions:
+    """Shorten captions for the removal of timeline range [a, b) (OLD timeline coordinates).
+
+    A caption entirely inside the range is deleted. One that overlaps it gets shorter; its
+    words inside the range (by midpoint) are dropped and `text` is rebuilt from the rest.
+    A caption whose words were all cut is deleted. Anchors are moved by the op's remap.
+    """
+    caps = captions if captions is not None else tl.captions
+    starts = _starts(tl.main.clips)
+    removed = b - a
+
+    def pos(t: int) -> int:  # old timeline time (outside the cut) -> new timeline time
+        return t if t < a else (a if t < b else t - removed)
+
+    out: list[Caption] = []
+    for cap in caps.items:
+        s = starts[cap.anchor.clip_id][0] + cap.anchor.offset_ms
+        e = s + cap.duration_ms
+        if e <= a or s >= b:
+            out.append(cap)
+            continue
+        overlap = min(e, b) - max(s, a)
+        if overlap >= cap.duration_ms:
+            continue
+        new_s, new_dur = pos(s), cap.duration_ms - overlap
+        if not cap.words:
+            out.append(cap.model_copy(update={"duration_ms": new_dur}))
+            continue
+        words: list[CaptionWord] = []
+        for w in cap.words:
+            ws, we = s + w.offset_ms, s + w.offset_ms + w.duration_ms
+            if a <= (ws + we) // 2 < b:
+                continue
+            off = pos(ws) - new_s
+            dur = max(1, min(pos(we) - pos(ws), new_dur - off))
+            if 0 <= off < new_dur:
+                words.append(CaptionWord(offset_ms=off, duration_ms=dur, text=w.text))
+        if not words:
+            continue
+        text = " ".join(w.text.strip() for w in words if w.text.strip())
+        out.append(cap.model_copy(update={"duration_ms": new_dur, "words": tuple(words),
+                                          "text": text or cap.text}))  # fmt: skip
+    return caps.model_copy(update={"items": tuple(out)})
+
+
 def _rebuild(
     tl: Timeline,
     clips: Sequence[Clip],
@@ -100,6 +174,8 @@ def _rebuild(
     extra_assets: Mapping[str, AssetRef] | None = None,
     tracks: Sequence[Track] | None = None,
     remap: Remap | None = None,
+    captions: Captions | None = None,
+    caption_remap: Remap | None = None,
 ) -> Timeline:
     """Build the new timeline, pruning unused assets, and validate all invariants.
 
@@ -108,6 +184,9 @@ def _rebuild(
     """
     pool = {**tl.assets, **(extra_assets or {})}
     new_tracks = _follow(tracks if tracks is not None else tl.tracks, clips, remap)
+    new_captions = _follow_captions(
+        captions if captions is not None else tl.captions, clips, caption_remap or remap
+    )
     used = {c.asset_id for c in clips} | {i.asset_id for t in new_tracks for i in t.items}
     try:
         return Timeline(
@@ -115,6 +194,7 @@ def _rebuild(
             assets={k: v for k, v in pool.items() if k in used},
             main=MainTrack(clips=tuple(clips)),
             tracks=new_tracks,
+            captions=new_captions,
         )
     except ValidationError as e:
         msg = "; ".join(err["msg"] for err in e.errors())
@@ -285,7 +365,7 @@ def cut_range(tl: Timeline, op: CutRange, ctx: OpContext) -> Timeline:
             return Anchor(clip_id=clips[-1].id, offset_ms=clips[-1].duration_ms - 1)
         return None
 
-    return _rebuild(tl, clips, remap=remap)
+    return _rebuild(tl, clips, remap=remap, captions=_cut_captions(tl, op.start_ms, op.end_ms))
 
 
 def split_clip(tl: Timeline, op: SplitClip, ctx: OpContext) -> Timeline:
@@ -311,9 +391,25 @@ def split_clip(tl: Timeline, op: SplitClip, ctx: OpContext) -> Timeline:
 def delete_clip(tl: Timeline, op: DeleteClip, ctx: OpContext) -> Timeline:
     index = _find(tl, op.clip_id)
     clips = list(tl.main.clips)
+    span = next(p for p in tl.placed() if p.index == index)
     del clips[index]
+
+    def caption_remap(a: Anchor) -> Anchor | None:
+        # a caption that outlives the deleted clip continues at the cut point
+        if a.clip_id != op.clip_id:
+            return a
+        if index < len(clips):
+            return Anchor(clip_id=clips[index].id, offset_ms=0)
+        return None
+
     # items attached to the deleted clip go with it (same version, so undo restores them)
-    return _rebuild(tl, clips, remap=lambda a: None if a.clip_id == op.clip_id else a)
+    return _rebuild(
+        tl,
+        clips,
+        remap=lambda a: None if a.clip_id == op.clip_id else a,
+        captions=_cut_captions(tl, span.start_ms, span.end_ms),
+        caption_remap=caption_remap,
+    )
 
 
 def move_clip(tl: Timeline, op: MoveClip, ctx: OpContext) -> Timeline:
@@ -352,7 +448,14 @@ def trim_clip(tl: Timeline, op: TrimClip, ctx: OpContext) -> Timeline:
             return a
         return Anchor(clip_id=a.clip_id, offset_ms=max(0, a.offset_ms - shift))
 
-    return _rebuild(tl, clips, remap=remap)
+    # shortened clip: captions over the removed part get shorter (tail first, then head)
+    start = next(p.start_ms for p in tl.placed() if p.index == index)
+    caps = tl.captions
+    if out_ms < clip.out_ms:
+        caps = _cut_captions(tl, start + out_ms - clip.in_ms, start + clip.duration_ms, caps)
+    if in_ms > clip.in_ms:
+        caps = _cut_captions(tl, start, start + in_ms - clip.in_ms, caps)
+    return _rebuild(tl, clips, remap=remap, captions=caps)
 
 
 def set_output(tl: Timeline, op: SetOutput, ctx: OpContext) -> Timeline:
@@ -570,6 +673,174 @@ def set_item_audio(tl: Timeline, op: SetItemAudio, ctx: OpContext) -> Timeline:
     return _update_item(tl, op.item_id, update)
 
 
+# ---------------------------------------------------------------- captions (v3)
+
+
+def _caption_pos(tl: Timeline, caption_id: str) -> int:
+    for i, c in enumerate(tl.captions.items):
+        if c.id == caption_id:
+            return i
+    raise OperationError(
+        "caption_not_found", f"caption {caption_id} not found", details={"caption_id": caption_id}
+    )
+
+
+def _anchor_at(tl: Timeline, at_ms: int) -> Anchor:
+    placement = _placement(tl, at_ms, anchored=True)
+    anchor = placement["anchor"]
+    assert isinstance(anchor, Anchor)
+    return anchor
+
+
+def _with_captions(tl: Timeline, items: Sequence[Caption]) -> Timeline:
+    """Timeline with these captions (sorted). Caption operations refuse overlaps."""
+    starts = _starts(tl.main.clips)
+
+    def st(c: Caption) -> int:
+        return starts[c.anchor.clip_id][0] + c.anchor.offset_ms
+
+    ordered = sorted(items, key=st)
+    for x, y in itertools.pairwise(ordered):
+        if st(y) < st(x) + x.duration_ms:
+            raise OperationError(
+                "caption_overlap",
+                f"captions {x.id} and {y.id} would overlap",
+                details={"captions": [x.id, y.id]},
+            )
+    caps = tl.captions.model_copy(update={"items": tuple(ordered)})
+    return _rebuild(tl, tl.main.clips, captions=caps)
+
+
+def _new_caption(**fields: object) -> Caption:
+    try:
+        return Caption.model_validate(fields)
+    except ValidationError as e:
+        msg = "; ".join(err["msg"] for err in e.errors())
+        raise OperationError("invalid_result", f"invalid caption: {msg}") from None
+
+
+def add_caption(tl: Timeline, op: AddCaption, ctx: OpContext) -> Timeline:
+    cap = _new_caption(id=ctx.new_id("cap"), anchor=_anchor_at(tl, op.at_ms),
+                       duration_ms=op.duration_ms, text=op.text, words=op.words)  # fmt: skip
+    return _with_captions(tl, [*tl.captions.items, cap])
+
+
+def set_caption(tl: Timeline, op: SetCaption, ctx: OpContext) -> Timeline:
+    i = _caption_pos(tl, op.caption_id)
+    old = tl.captions.items[i]
+    dur = op.duration_ms if op.duration_ms is not None else old.duration_ms
+    words: tuple[CaptionWord, ...]
+    if op.text is not None and op.text != old.text:
+        text, words = op.text, ()
+    else:
+        text = old.text
+        words = tuple(w for w in old.words if w.offset_ms + w.duration_ms <= dur)
+    new = _new_caption(**{**old.model_dump(), "duration_ms": dur, "text": text, "words": words})
+    if new == old:
+        raise OperationError("no_op", f"caption {op.caption_id} unchanged")
+    items = list(tl.captions.items)
+    items[i] = new
+    return _with_captions(tl, items)
+
+
+def move_caption(tl: Timeline, op: MoveCaption, ctx: OpContext) -> Timeline:
+    i = _caption_pos(tl, op.caption_id)
+    old = tl.captions.items[i]
+    if tl.caption_start_ms(old) == op.at_ms:
+        raise OperationError("no_op", f"caption {old.id} is already there")
+    items = list(tl.captions.items)
+    items[i] = old.model_copy(update={"anchor": _anchor_at(tl, op.at_ms)})
+    return _with_captions(tl, items)
+
+
+def delete_caption(tl: Timeline, op: DeleteCaption, ctx: OpContext) -> Timeline:
+    i = _caption_pos(tl, op.caption_id)
+    return _with_captions(tl, [c for k, c in enumerate(tl.captions.items) if k != i])
+
+
+def split_caption(tl: Timeline, op: SplitCaption, ctx: OpContext) -> Timeline:
+    i = _caption_pos(tl, op.caption_id)
+    cap = tl.captions.items[i]
+    rel = op.at_ms - tl.caption_start_ms(cap)
+    if not 0 < rel < cap.duration_ms:
+        raise OperationError(
+            "range_out_of_bounds",
+            f"time {op.at_ms} ms is not inside caption {cap.id}",
+            details={"caption_id": cap.id, "at_ms": op.at_ms},
+        )
+    if not cap.words:
+        raise OperationError(
+            "no_word_timings",
+            f"caption {cap.id} has no word timings (edited by hand): edit its text instead",
+            details={"caption_id": cap.id},
+        )
+    left = [w for w in cap.words if w.offset_ms + w.duration_ms // 2 < rel]
+    right = [w for w in cap.words if w.offset_ms + w.duration_ms // 2 >= rel]
+    if not left or not right:
+        raise OperationError(
+            "not_between_words",
+            f"splitting caption {cap.id} at {op.at_ms} ms would leave one side without words",
+            details={"caption_id": cap.id, "at_ms": op.at_ms},
+        )
+
+    def join(ws: Sequence[CaptionWord]) -> str:
+        return " ".join(w.text.strip() for w in ws if w.text.strip()) or "…"
+
+    a = cap.model_copy(update={"duration_ms": rel, "words": tuple(
+        w.model_copy(update={"duration_ms": min(w.duration_ms, rel - w.offset_ms)})
+        if w.offset_ms < rel else w for w in left), "text": join(left)})  # fmt: skip
+    right_dur = cap.duration_ms - rel
+
+    def shifted(w: CaptionWord) -> CaptionWord:
+        off = max(0, w.offset_ms - rel)
+        return CaptionWord(
+            offset_ms=off, duration_ms=max(1, min(w.duration_ms, right_dur - off)), text=w.text
+        )
+
+    b = _new_caption(
+        id=ctx.new_id("cap"), anchor=_anchor_at(tl, op.at_ms), duration_ms=right_dur,
+        text=join(right), words=tuple(shifted(w) for w in right),
+    )  # fmt: skip
+    items = list(tl.captions.items)
+    items[i : i + 1] = [a, b]
+    return _with_captions(tl, items)
+
+
+def merge_captions(tl: Timeline, op: MergeCaptions, ctx: OpContext) -> Timeline:
+    i = _caption_pos(tl, op.caption_id)
+    if i + 1 >= len(tl.captions.items):
+        raise OperationError(
+            "no_next_caption", f"caption {op.caption_id} is the last one",
+            details={"caption_id": op.caption_id},
+        )  # fmt: skip
+    a, b = tl.captions.items[i], tl.captions.items[i + 1]
+    gap = tl.caption_start_ms(b) - tl.caption_start_ms(a)
+    merged = _new_caption(
+        id=a.id, anchor=a.anchor, duration_ms=gap + b.duration_ms,
+        text=f"{a.text} {b.text}"[:500],
+        words=(*a.words, *(w.model_copy(update={"offset_ms": w.offset_ms + gap})
+                           for w in b.words)) if a.words and b.words else (),
+    )  # fmt: skip
+    items = list(tl.captions.items)
+    items[i : i + 2] = [merged]
+    return _with_captions(tl, items)
+
+
+def set_caption_track(tl: Timeline, op: SetCaptionTrack, ctx: OpContext) -> Timeline:
+    update: dict[str, object] = {}
+    if op.style is not None:
+        update["style"] = op.style
+    if op.muted is not None:
+        update["muted"] = op.muted
+    return _rebuild(tl, tl.main.clips, captions=tl.captions.model_copy(update=update))
+
+
+def clear_captions(tl: Timeline, op: ClearCaptions, ctx: OpContext) -> Timeline:
+    if not tl.captions.items:
+        raise OperationError("no_op", "there are no captions")
+    return _rebuild(tl, tl.main.clips, captions=tl.captions.model_copy(update={"items": ()}))
+
+
 # ---------------------------------------------------------------- dispatch
 
 _HANDLERS: dict[type, Callable[[Timeline, Operation, OpContext], Timeline]] = {
@@ -589,6 +860,14 @@ _HANDLERS: dict[type, Callable[[Timeline, Operation, OpContext], Timeline]] = {
     TrimItem: trim_item,  # type: ignore[dict-item]
     DeleteItem: delete_item,  # type: ignore[dict-item]
     SetItemAudio: set_item_audio,  # type: ignore[dict-item]
+    AddCaption: add_caption,  # type: ignore[dict-item]
+    SetCaption: set_caption,  # type: ignore[dict-item]
+    MoveCaption: move_caption,  # type: ignore[dict-item]
+    DeleteCaption: delete_caption,  # type: ignore[dict-item]
+    SplitCaption: split_caption,  # type: ignore[dict-item]
+    MergeCaptions: merge_captions,  # type: ignore[dict-item]
+    SetCaptionTrack: set_caption_track,  # type: ignore[dict-item]
+    ClearCaptions: clear_captions,  # type: ignore[dict-item]
 }
 
 

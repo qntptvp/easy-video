@@ -109,6 +109,17 @@ class FillerRule(_M):
     )  # fmt: skip
 
 
+class CaptionRule(_M):
+    """How captions are cut from the transcript."""
+
+    max_chars: int = Field(default=42, ge=10, le=200, description="Characters per caption")
+    max_ms: int = Field(default=5000, ge=1000, le=15_000, description="Longest caption")
+    gap_ms: int = Field(default=600, ge=100, le=5000, description="A pause this long ends one")
+    min_ms: int = Field(
+        default=800, ge=200, le=5000, description="Short captions stay this long (if room)"
+    )
+
+
 class SilenceRule(_M):
     """How the automatic silence cut decides what to remove."""
 

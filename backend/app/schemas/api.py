@@ -7,6 +7,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.analysis import (
+    CaptionRule,
     FillerRule,
     SceneAnalysis,
     SilenceRule,
@@ -164,6 +165,19 @@ class TranscriptMissingOut(BaseModel):
     code: Literal["transcript_missing"] = "transcript_missing"
     message: str
     asset_ids: list[str]
+
+
+class CaptionsFromTranscriptIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    base_version: int = Field(ge=1)
+    rule: CaptionRule = CaptionRule()
+    dry_run: bool = Field(default=False, description="Only count the captions that would be made")
+
+
+class CaptionsFromTranscriptOut(BaseModel):
+    captions: int
+    replaced: int = Field(description="Captions that existed before (removed by this)")
+    state: TimelineStateOut | None = Field(default=None, description="New timeline (not dry_run)")
 
 
 class SilenceCutOut(BaseModel):

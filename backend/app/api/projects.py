@@ -2,7 +2,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,6 +12,8 @@ from app.models import Job, Project, TimelineVersion
 from app.operations import OperationError
 from app.schemas.api import (
     AnalysisMissingOut,
+    CaptionsFromTranscriptIn,
+    CaptionsFromTranscriptOut,
     ConflictOut,
     FillerCutIn,
     JobOut,
@@ -28,7 +30,7 @@ from app.schemas.api import (
     VersionOut,
 )
 from app.schemas.operations import OperationBatch
-from app.services import filler_cut, silence_cut
+from app.services import captions, filler_cut, silence_cut
 from app.services import timeline_service as ts
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -248,7 +250,7 @@ async def silence_cut_route(
 async def filler_cut_route(
     project_id: uuid.UUID, body: FillerCutIn, session: Session
 ) -> SilenceCutOut | JSONResponse:
-    """Remove filler words ("ừ", "ờ"...) using the transcripts of the assets on the main track.
+    """Remove filler words ("á»«", "á»"...) using the transcripts of the assets on the main track.
 
     One new version of ordinary `cut_range` operations (undo reverts all of it).
     `dry_run` only returns the plan.
@@ -273,3 +275,69 @@ async def filler_cut_route(
         return JSONResponse(status_code=422, content={"detail": e.to_dict()})
     removed = sum(r.end_ms - r.start_ms for r in ranges)
     return SilenceCutOut(ranges=ranges, removed_ms=removed, state=state)
+
+
+# ---------------------------------------------------------------- captions
+
+
+@router.post(
+    "/{project_id}/timeline/captions-from-transcript",
+    response_model=CaptionsFromTranscriptOut,
+    responses={
+        409: {"model": ConflictOut},
+        422: {"model": TranscriptMissingOut | OperationErrorOut},
+    },
+)
+async def captions_from_transcript_route(
+    project_id: uuid.UUID, body: CaptionsFromTranscriptIn, session: Session
+) -> CaptionsFromTranscriptOut | JSONResponse:
+    """Replace all captions with ones cut from the transcripts of the words on the timeline.
+
+    One new version (`clear_captions` + `add_caption` operations; undo restores the old ones).
+    """
+    try:
+        tl = await ts.get_version(session, project_id, body.base_version)
+        if tl is None:
+            raise HTTPException(404, "project or version not found")
+        replaced = len(tl.captions.items)
+        if body.dry_run:
+            ops = await captions.plan(session, project_id, body.base_version, body.rule)
+            count, state = sum(1 for o in ops if o.op == "add_caption"), None
+        else:
+            count, st = await captions.apply(session, project_id, body.base_version, body.rule)
+            state = _out(st)
+    except ts.ProjectNotFound:
+        raise HTTPException(404, "project or version not found") from None
+    except ts.VersionConflict as e:
+        return _conflict(e)
+    except filler_cut.TranscriptMissing as e:
+        out = TranscriptMissingOut(message=str(e), asset_ids=e.asset_ids)
+        return JSONResponse(status_code=422, content={"detail": out.model_dump()})
+    except OperationError as e:
+        return JSONResponse(status_code=422, content={"detail": e.to_dict()})
+    return CaptionsFromTranscriptOut(captions=count, replaced=replaced, state=state)
+
+
+@router.get(
+    "/{project_id}/captions.srt",
+    response_class=PlainTextResponse,
+    responses={200: {"content": {"application/x-subrip": {}}}},
+)
+async def captions_srt(
+    project_id: uuid.UUID, session: Session, version: int | None = None
+) -> PlainTextResponse:
+    """Captions of a version (default: head) as an SRT file, in timeline time."""
+    project = await session.get(Project, project_id)
+    if project is None:
+        raise HTTPException(404, "project not found")
+    v = version if version is not None else project.head_version
+    try:
+        text = await captions.srt(session, project_id, v)
+    except ts.ProjectNotFound:
+        raise HTTPException(404, "version not found") from None
+    name = f"captions-v{v}.srt"
+    return PlainTextResponse(
+        text,
+        media_type="application/x-subrip; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )

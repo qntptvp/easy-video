@@ -65,7 +65,7 @@ async def test_create_project_has_empty_v1(client: httpx.AsyncClient) -> None:
     body = r.json()
     assert body["version"] == 1 and body["duration_ms"] == 0
     assert not body["can_undo"] and not body["can_redo"]
-    assert body["timeline"]["schema_version"] == 2
+    assert body["timeline"]["schema_version"] == 3
     assert (await client.get("/api/projects")).json()[0]["name"] == "Demo"
 
 

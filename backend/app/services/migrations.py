@@ -24,7 +24,12 @@ def _v1_to_v2(data: Json) -> Json:
     return data
 
 
-MIGRATIONS: dict[int, Callable[[Json], Json]] = {1: _v1_to_v2}
+def _v2_to_v3(data: Json) -> Json:
+    """v3 adds the caption track (`captions`), which has a default: nothing to convert."""
+    return data
+
+
+MIGRATIONS: dict[int, Callable[[Json], Json]] = {1: _v1_to_v2, 2: _v2_to_v3}
 
 
 class UnsupportedSchemaVersion(Exception):
