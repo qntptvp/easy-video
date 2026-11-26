@@ -31,6 +31,20 @@ os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 
 POLL_S = 2.0  # how often progress/cancel are checked while the model runs
 
+# Filler sounds. A run of >= FILLER_RUN of them in a row is a known Whisper hallucination over
+# silence/noise ("ừ ừ ừ à à à …") and is dropped. Single fillers in real speech are kept.
+FILLERS = frozenset(
+    {"ừ", "ừm", "ờ", "ờm", "ơ", "ư", "à", "a", "á", "ạ", "ả", "ã", "hừm", "hử", "ồ",
+     "um", "uh", "uhm", "hmm", "mm", "ah", "oh", "eh"}
+)  # fmt: skip
+FILLER_RUN = 4
+# Decoding options against hallucinations (decision 0007): don't let one bad segment steer the
+# next, and skip silent stretches the model would otherwise fill with invented text.
+DECODE_OPTIONS: dict[str, Any] = {
+    "condition_on_previous_text": False,
+    "hallucination_silence_threshold": 2.0,
+}
+
 
 class TranscriptionCancelled(Exception):
     pass
@@ -159,6 +173,36 @@ def convert_segment(seg: Any, duration_ms: int) -> TranscriptSegment | None:
     return TranscriptSegment(start_ms=s, end_ms=e, text=text, words=words)
 
 
+def norm_word(text: str) -> str:
+    return text.strip().strip(".,!?…;:\"'()-–—").lower()
+
+
+def drop_filler_runs(seg: TranscriptSegment, min_run: int = FILLER_RUN) -> TranscriptSegment | None:
+    """Remove runs of >= min_run consecutive filler words; None if nothing real is left."""
+    words = seg.words
+    if len(words) < min_run:
+        return seg
+    keep = [True] * len(words)
+    i = 0
+    while i < len(words):
+        j = i
+        while j < len(words) and norm_word(words[j].text) in FILLERS:
+            j += 1
+        if j - i >= min_run:
+            for k in range(i, j):
+                keep[k] = False
+        i = max(j, i + 1)
+    if all(keep):
+        return seg
+    kept = [w for w, k in zip(words, keep, strict=True) if k]
+    text = "".join(w.text for w in kept).strip()
+    if not kept or not any(norm_word(w.text) not in FILLERS for w in kept):
+        return None
+    return TranscriptSegment(
+        start_ms=kept[0].start_ms, end_ms=max(w.end_ms for w in kept), text=text, words=kept
+    )
+
+
 # ------------------------------------------------------------------ running
 
 
@@ -209,12 +253,15 @@ def _transcribe_sync(
         beam_size=params.beam_size,
         word_timestamps=True,
         vad_filter=True,  # skips non-speech: faster, and fewer hallucinations in silence
+        **DECODE_OPTIONS,
     )
     out: list[TranscriptSegment] = []
     for seg in segments:  # lazy generator: the model runs while we iterate
         if stop.is_set():
             raise TranscriptionCancelled()
         c = convert_segment(seg, duration_ms)
+        if c is not None:
+            c = drop_filler_runs(c)
         if c is not None:
             out.append(c)
         state.progress = min(1.0, max(state.progress, _ms(seg.end) / duration_ms))

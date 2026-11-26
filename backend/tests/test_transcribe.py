@@ -78,6 +78,33 @@ def test_transcript_schema_rejects_bad_segments() -> None:
         TranscriptAnalysis(duration_ms=1000, language=None, segments=[{**seg, "end_ms": 0}])  # type: ignore[list-item]
 
 
+def test_filler_runs_are_dropped() -> None:
+    words = [_w(0, 0.4, " Xin"), _w(0.4, 0.8, " cảm"), _w(0.8, 1.2, " ơn")]
+    fill = ["ừ", "ừ", "à", "à", "à", "a"]
+    junk = [_w(1.2 + i * 0.2, 1.4 + i * 0.2, f" {t}") for i, t in enumerate(fill)]
+    c = tr.convert_segment(_seg(0, 2.6, "Xin cảm ơn ừ ừ à à à a", words + junk), 10_000)
+    assert c is not None
+    d = tr.drop_filler_runs(c)
+    assert d is not None
+    assert d.text == "Xin cảm ơn" and (d.start_ms, d.end_ms) == (0, 1200) and len(d.words) == 3
+
+
+def test_short_filler_and_real_speech_are_kept() -> None:
+    w = [_w(0, 0.3, " Ừ,"), _w(0.3, 0.6, " ngon"), _w(0.6, 0.9, " à"), _w(0.9, 1.2, " à")]
+    c = tr.convert_segment(_seg(0, 1.2, "Ừ, ngon à à", w), 5000)
+    assert c is not None and tr.drop_filler_runs(c) is c  # runs of < 4 are real speech
+    only = [_w(i * 0.2, i * 0.2 + 0.2, " ừ.") for i in range(5)]
+    c = tr.convert_segment(_seg(0, 1, "ừ. ừ. ừ. ừ. ừ.", only), 5000)
+    assert c is not None and tr.drop_filler_runs(c) is None
+
+
+def test_decode_options_are_passed() -> None:
+    model = FakeModel()
+    asyncio.run(tr.run_transcription(model, np.zeros(16_000, dtype=np.float32), PARAMS, 1000))
+    assert model.calls[0]["condition_on_previous_text"] is False
+    assert model.calls[0]["hallucination_silence_threshold"] == 2.0
+
+
 # ------------------------------------------------------------------ settings / device
 
 
