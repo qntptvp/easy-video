@@ -1,6 +1,7 @@
 # Đề xuất schema timeline — giai đoạn 1
 
-> Trạng thái: **BẢN ĐỀ XUẤT, CHỜ DUYỆT.** Chưa có code nào dựa trên tài liệu này.
+> Trạng thái: **v1 — ĐÃ DUYỆT** (2026-11-26, `docs/decisions/0001`), đang dùng.
+> Đề xuất tiếp theo (track phụ, chờ duyệt): `docs/timeline-schema-v2-proposal.md`.
 > Khảo sát hệ cũ: `docs/legacy-notes.md`.
 
 ## 1. Mục tiêu
