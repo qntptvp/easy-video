@@ -16,13 +16,27 @@ from app.analysis.proxy import build_proxy_args
 from app.analysis.scenes import detect_scenes
 from app.analysis.speech import detect_speech
 from app.analysis.thumbnails import make_thumbnails
+from app.analysis.transcribe import (
+    TranscriptionUnavailable,
+    decode_audio,
+    load_model,
+    resolve_runtime,
+    run_transcription,
+)
 from app.config import Settings
 from app.jobs.queue import new_job
 from app.media.ffmpeg import CancelFn, FFmpegError, ProgressFn, run_ffmpeg
-from app.models import Asset, AssetAnalysis
+from app.models import Asset, AssetAnalysis, Job
 from app.render.plan import RenderSource
 from app.render.runner import render_timeline
-from app.schemas.analysis import SceneParams, SpeechAnalysis, SpeechParams, ThumbnailParams
+from app.schemas.analysis import (
+    SceneParams,
+    SpeechAnalysis,
+    SpeechParams,
+    ThumbnailParams,
+    TranscriptAnalysis,
+    TranscriptParams,
+)
 from app.services.timeline_service import get_version
 
 
@@ -214,18 +228,117 @@ async def analyze_asset(ctx: JobContext) -> dict[str, Any]:
         results["scenes"] = (scp.model_dump(), scenes.model_dump(mode="json"))
 
     async with ctx.sessionmaker() as session:
+        if await session.get(Asset, asset_id) is None:
+            raise PermanentJobError(f"asset {asset_id} was deleted during analysis")
         for kind, (params, data) in results.items():
-            row = await session.get(AssetAnalysis, (asset_id, kind))
-            if row is None:
-                session.add(AssetAnalysis(asset_id=asset_id, kind=kind, params=params, data=data))
-            else:
-                row.params, row.data = params, data
+            await save_analysis(session, asset_id, kind, params, data)
+        has_speech = "speech" in results and bool(results["speech"][1]["segments"])
+        if s.transcribe_auto and has_speech and await needs_transcript(session, asset_id):
+            # low priority (8 > default 5): a render the user asked for runs first on the gpu
+            session.add(
+                new_job("transcribe_asset", {"asset_id": asset_id}, asset_id=asset_id, priority=8)
+            )
         await session.commit()
     return {
         "asset_id": asset_id,
         "speech_segments": len(results["speech"][1]["segments"]) if "speech" in results else None,
         "scene_cuts": len(results["scenes"][1]["cuts_ms"]) if "scenes" in results else None,
         "thumbnails": results["thumbnails"][1]["count"] if "thumbnails" in results else None,
+    }
+
+
+async def save_analysis(
+    session: AsyncSession, asset_id: str, kind: str, params: dict[str, Any], data: dict[str, Any]
+) -> None:
+    row = await session.get(AssetAnalysis, (asset_id, kind))
+    if row is None:
+        session.add(AssetAnalysis(asset_id=asset_id, kind=kind, params=params, data=data))
+    else:
+        row.params, row.data = params, data
+
+
+ACTIVE = ("queued", "running", "waiting_quota")
+
+
+async def needs_transcript(session: AsyncSession, asset_id: str) -> bool:
+    """No transcript yet and none on the way (re-running analysis must not re-transcribe)."""
+    if await session.get(AssetAnalysis, (asset_id, "transcript")) is not None:
+        return False
+    active = await session.scalar(
+        select(Job.id).where(
+            Job.kind == "transcribe_asset", Job.asset_id == asset_id, Job.status.in_(ACTIVE)
+        )
+    )
+    return active is None
+
+
+# ------------------------------------------------------------------ transcribe_asset
+
+
+async def transcribe_asset(ctx: JobContext) -> dict[str, Any]:
+    """Speech-to-text (faster-whisper) of one asset. Re-running replaces the transcript.
+
+    payload: asset_id, language? (overrides WHISPER_LANGUAGE; absent = use the setting).
+    """
+    s = ctx.settings
+    asset_id: str = ctx.payload["asset_id"]
+    language: str | None = ctx.payload.get("language", s.whisper_language) or None
+    async with ctx.sessionmaker() as session:
+        asset = await session.get(Asset, asset_id)
+        if asset is None or asset.status != "ready" or not asset.probe:
+            raise PermanentJobError(f"asset {asset_id} is not ready")
+        probe = ProbeResult.model_validate(asset.probe)
+        src = from_data(s, asset.original_path)
+        speech_row = await session.get(AssetAnalysis, (asset_id, "speech"))
+    if probe.audio_stream is None:
+        raise PermanentJobError(f"asset {asset_id} has no audio")
+    duration = probe.ref.duration_ms
+    try:
+        rt = resolve_runtime(
+            s.whisper_device, s.whisper_model, s.whisper_cpu_model, s.whisper_compute_type
+        )
+    except TranscriptionUnavailable as e:
+        raise PermanentJobError(str(e)) from e
+    params = TranscriptParams(
+        model=rt.model, device=rt.device, compute_type=rt.compute_type,
+        language=language, beam_size=s.whisper_beam_size,
+    )  # fmt: skip
+
+    no_speech = (
+        speech_row is not None and not SpeechAnalysis.model_validate(speech_row.data).segments
+    )
+    if no_speech:  # VAD found nothing: don't load the model at all
+        result = TranscriptAnalysis(duration_ms=duration, language=None, segments=[])
+    else:
+        work = s.tmp_dir / "transcribe" / str(ctx.job_id)
+        audio = await decode_audio(
+            s.ffmpeg_bin, src, probe.audio_stream, duration, work,
+            on_progress=ctx.progress_fn(0.0, 0.04, "decoding audio"),
+            should_cancel=ctx.is_cancelled,
+        )  # fmt: skip
+        await ctx.progress(0.05, f"loading {rt.model} on {rt.device} (first run downloads it)")
+        model = await load_model(rt, s.models_dir)
+        result = await run_transcription(
+            model, audio, params, duration,
+            on_progress=ctx.progress_fn(0.1, 0.99, f"transcribing ({rt.model}, {rt.device})"),
+            should_cancel=ctx.is_cancelled,
+        )  # fmt: skip
+
+    async with ctx.sessionmaker() as session:
+        if await session.get(Asset, asset_id) is None:
+            raise PermanentJobError(f"asset {asset_id} was deleted during transcription")
+        await save_analysis(
+            session, asset_id, "transcript", params.model_dump(), result.model_dump(mode="json")
+        )
+        await session.commit()
+    return {
+        "asset_id": asset_id,
+        "model": rt.model,
+        "device": rt.device,
+        "language": result.language,
+        "segments": len(result.segments),
+        "words": sum(len(x.words) for x in result.segments),
+        "skipped_no_speech": no_speech,
     }
 
 
@@ -242,6 +355,7 @@ HANDLERS: dict[str, Handler] = {
     "ingest_asset": Handler(ingest_asset, ingest_asset_failed),
     "analyze_asset": Handler(analyze_asset),
     "render": Handler(render),
+    "transcribe_asset": Handler(transcribe_asset),
 }
 
 

@@ -17,13 +17,21 @@ from app.jobs.handlers import from_data, rel_to_data
 from app.jobs.queue import new_job
 from app.models import Asset, AssetAnalysis, Job, Project, TimelineVersion
 from app.operations import random_id
-from app.schemas.analysis import SceneAnalysis, SpeechAnalysis, ThumbnailSheet
+from app.schemas.analysis import (
+    SceneAnalysis,
+    SpeechAnalysis,
+    ThumbnailSheet,
+    TranscriptAnalysis,
+    TranscriptParams,
+)
 from app.schemas.api import (
     AssetAnalysisOut,
     AssetOut,
     AssetUsageOut,
     AssetUsageProject,
     JobOut,
+    TranscribeIn,
+    TranscriptOut,
 )
 
 router = APIRouter(prefix="/api/assets", tags=["assets"])
@@ -32,7 +40,9 @@ Session = Annotated[AsyncSession, Depends(get_session)]
 _EXT = re.compile(r"^\.[a-z0-9]{1,10}$")
 
 
-def asset_out(a: Asset, has_thumbnails: bool = False) -> AssetOut:
+def asset_out(a: Asset, kinds: set[str] | None = None) -> AssetOut:
+    """`kinds`: analysis kinds stored for this asset."""
+    kinds = kinds or set()
     ref = ProbeResult.model_validate(a.probe).ref if a.probe else None
     return AssetOut(
         id=a.id,
@@ -42,21 +52,24 @@ def asset_out(a: Asset, has_thumbnails: bool = False) -> AssetOut:
         error=a.error,
         ref=ref,
         has_proxy=a.proxy_path is not None,
-        has_thumbnails=has_thumbnails,
+        has_thumbnails="thumbnails" in kinds,
+        has_transcript="transcript" in kinds,
         hidden=a.hidden_at is not None,
         created_at=a.created_at,
     )
 
 
-async def _with_thumbs(session: AsyncSession, ids: list[str]) -> set[str]:
-    if not ids:
-        return set()
-    rows = await session.scalars(
-        select(AssetAnalysis.asset_id).where(
-            AssetAnalysis.asset_id.in_(ids), AssetAnalysis.kind == "thumbnails"
+async def _analysis_kinds(session: AsyncSession, ids: list[str]) -> dict[str, set[str]]:
+    out: dict[str, set[str]] = {}
+    if ids:
+        rows = await session.execute(
+            select(AssetAnalysis.asset_id, AssetAnalysis.kind).where(
+                AssetAnalysis.asset_id.in_(ids)
+            )
         )
-    )
-    return set(rows)
+        for asset_id, kind in rows:
+            out.setdefault(asset_id, set()).add(kind)
+    return out
 
 
 async def _get(session: AsyncSession, asset_id: str) -> Asset:
@@ -77,8 +90,8 @@ async def list_assets(
     elif hidden == "only":
         stmt = stmt.where(Asset.hidden_at.is_not(None))
     rows = list(await session.scalars(stmt))
-    thumbs = await _with_thumbs(session, [a.id for a in rows])
-    return [asset_out(a, a.id in thumbs) for a in rows]
+    kinds = await _analysis_kinds(session, [a.id for a in rows])
+    return [asset_out(a, kinds.get(a.id)) for a in rows]
 
 
 @router.post(
@@ -142,7 +155,7 @@ async def upload_asset(
 @router.get("/{asset_id}", response_model=AssetOut)
 async def get_asset(asset_id: str, session: Session) -> AssetOut:
     a = await _get(session, asset_id)
-    return asset_out(a, asset_id in await _with_thumbs(session, [asset_id]))
+    return asset_out(a, (await _analysis_kinds(session, [asset_id])).get(asset_id))
 
 
 def _file(rel: str | None, what: str) -> FileResponse:
@@ -211,6 +224,39 @@ async def analyze_asset(asset_id: str, session: Session) -> Job:
     if a.status != "ready":
         raise HTTPException(409, "asset is not ready yet")
     job = new_job("analyze_asset", {"asset_id": asset_id}, asset_id=asset_id)
+    session.add(job)
+    await session.commit()
+    await session.refresh(job)
+    return job
+
+
+@router.get("/{asset_id}/transcript", response_model=TranscriptOut)
+async def get_transcript(asset_id: str, session: Session) -> TranscriptOut:
+    """Speech-to-text in SOURCE time of the asset. `transcript` is null until transcribed."""
+    await _get(session, asset_id)
+    row = await session.get(AssetAnalysis, (asset_id, "transcript"))
+    if row is None:
+        return TranscriptOut(transcript=None, params=None)
+    return TranscriptOut(
+        transcript=TranscriptAnalysis.model_validate(row.data),
+        params=TranscriptParams.model_validate(row.params),
+    )
+
+
+@router.post("/{asset_id}/transcribe", response_model=JobOut, status_code=202)
+async def transcribe_asset(
+    asset_id: str, session: Session, body: TranscribeIn | None = None
+) -> Job:
+    """(Re-)run speech-to-text (faster-whisper, gpu queue). Replaces the stored transcript."""
+    a = await _get(session, asset_id)
+    if a.status != "ready" or not a.probe:
+        raise HTTPException(409, "asset is not ready yet")
+    if ProbeResult.model_validate(a.probe).audio_stream is None:
+        raise HTTPException(422, "asset has no audio")
+    payload: dict[str, object] = {"asset_id": asset_id}
+    if body is not None and "language" in body.model_fields_set:
+        payload["language"] = body.language
+    job = new_job("transcribe_asset", payload, asset_id=asset_id)
     session.add(job)
     await session.commit()
     await session.refresh(job)

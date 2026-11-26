@@ -18,6 +18,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.analysis.transcribe import TranscriptionCancelled
 from app.config import Settings, get_settings
 from app.db import get_engine, get_sessionmaker
 from app.jobs import queue as q
@@ -106,7 +107,7 @@ async def run_job(job: Job, settings: Settings, sm: async_sessionmaker[AsyncSess
             finished_at=q.now(),
         )
         logger.info("job %s succeeded", job_id)
-    except (FFmpegCancelled, JobCancelled):
+    except (FFmpegCancelled, JobCancelled, TranscriptionCancelled):
         await _update_job(sm, job_id, status="cancelled", message="cancelled", finished_at=q.now())
         logger.info("job %s cancelled", job_id)
     except Exception as e:

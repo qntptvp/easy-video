@@ -1,11 +1,14 @@
 """Maintenance commands.  uv run python -m app.cli <command>
 
 export-openapi [PATH]   write the OpenAPI schema (default: ../frontend/openapi.json)
-clean [--renders]       delete intermediate files (data/tmp, data/derived) and re-queue
-                        proxy generation; --renders also deletes rendered MP4s.
+clean [--renders] [--models]
+                        delete intermediate files (data/tmp, data/derived) and re-queue
+                        proxy generation; --renders also deletes rendered MP4s,
+                        --models the downloaded Whisper models (data/models).
                         Original media in data/originals is never touched.
 analyze-missing         queue local analysis (speech/scenes) for ready assets that have
-                        none yet (e.g. imported before phase 2)
+                        none yet (e.g. imported before phase 2), and transcription for
+                        assets with speech but no transcript
 """
 
 import argparse
@@ -28,13 +31,14 @@ def export_openapi(path: Path) -> None:
     print(f"wrote {path}")
 
 
-async def clean(renders: bool) -> None:
+async def clean(renders: bool, models: bool = False) -> None:
     from app.db import get_sessionmaker
     from app.jobs.queue import new_job
     from app.models import Asset
 
     s = get_settings()
     targets = [s.tmp_dir, s.derived_dir] + ([s.renders_dir] if renders else [])
+    targets += [s.models_dir] if models else []
     for d in targets:
         if d.exists():
             shutil.rmtree(d)
@@ -51,6 +55,7 @@ async def clean(renders: bool) -> None:
 
 async def analyze_missing() -> None:
     from app.db import get_sessionmaker
+    from app.jobs.handlers import needs_transcript
     from app.jobs.queue import new_job
     from app.models import Asset, AssetAnalysis
 
@@ -69,8 +74,22 @@ async def analyze_missing() -> None:
                 assets.append(a)
         for a in assets:
             session.add(new_job("analyze_asset", {"asset_id": a.id}, asset_id=a.id))
+        # already analysed, speech found, no transcript (analysis queued above chains its own)
+        queued = {a.id for a in assets}
+        to_transcribe = []
+        speech = await session.scalars(select(AssetAnalysis).where(AssetAnalysis.kind == "speech"))
+        for row in list(speech):
+            if (
+                row.asset_id not in queued
+                and row.data.get("segments")
+                and await needs_transcript(session, row.asset_id)
+            ):
+                to_transcribe.append(row.asset_id)
+        for aid in to_transcribe:
+            session.add(new_job("transcribe_asset", {"asset_id": aid}, asset_id=aid, priority=8))
         await session.commit()
     print(f"queued analysis for {len(assets)} asset(s); run the cpu worker")
+    print(f"queued transcription for {len(to_transcribe)} asset(s); run the gpu worker")
 
 
 def main() -> None:
@@ -80,12 +99,13 @@ def main() -> None:
     p_api.add_argument("path", nargs="?", default=str(REPO_ROOT / "frontend" / "openapi.json"))
     p_clean = sub.add_parser("clean")
     p_clean.add_argument("--renders", action="store_true")
+    p_clean.add_argument("--models", action="store_true")
     sub.add_parser("analyze-missing")
     args = parser.parse_args()
     if args.cmd == "export-openapi":
         export_openapi(Path(args.path))
     elif args.cmd == "clean":
-        asyncio.run(clean(args.renders))
+        asyncio.run(clean(args.renders, args.models))
     elif args.cmd == "analyze-missing":
         asyncio.run(analyze_missing())
 

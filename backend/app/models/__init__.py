@@ -130,7 +130,7 @@ class Job(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
-ANALYSIS_KINDS = ("speech", "scenes", "thumbnails")
+ANALYSIS_KINDS = ("speech", "scenes", "thumbnails", "transcript")
 
 
 class AssetAnalysis(Base):

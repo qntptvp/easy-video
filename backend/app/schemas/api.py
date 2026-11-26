@@ -6,7 +6,14 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.schemas.analysis import SceneAnalysis, SilenceRule, SpeechAnalysis, ThumbnailSheet
+from app.schemas.analysis import (
+    SceneAnalysis,
+    SilenceRule,
+    SpeechAnalysis,
+    ThumbnailSheet,
+    TranscriptAnalysis,
+    TranscriptParams,
+)
 from app.schemas.operations import CutRange
 from app.schemas.timeline import AssetRef, OutputSettings, Timeline
 
@@ -63,6 +70,7 @@ class AssetOut(BaseModel):
     ref: AssetRef | None
     has_proxy: bool
     has_thumbnails: bool = False
+    has_transcript: bool = False
     hidden: bool = False
     created_at: datetime
 
@@ -120,6 +128,21 @@ class AssetAnalysisOut(BaseModel):
     speech: SpeechAnalysis | None
     scenes: SceneAnalysis | None
     thumbnails: ThumbnailSheet | None = None
+
+
+class TranscriptOut(BaseModel):
+    transcript: TranscriptAnalysis | None
+    params: TranscriptParams | None
+
+
+class TranscribeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    language: str | None = Field(
+        default=None,
+        min_length=2,
+        max_length=8,
+        description="Force a language (e.g. 'vi'); null = auto-detect. Omit: WHISPER_LANGUAGE.",
+    )
 
 
 class SilenceCutIn(BaseModel):

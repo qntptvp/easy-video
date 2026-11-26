@@ -44,6 +44,54 @@ class SceneAnalysis(_M):
     cuts_ms: list[int]
 
 
+class TranscriptParams(_M):
+    """How a transcript was made (stored with it, so a re-run with other settings is visible)."""
+
+    model: str
+    device: str
+    compute_type: str
+    language: str | None = Field(default=None, description="Forced language; null = auto-detect")
+    beam_size: int = 5
+
+
+class TranscriptWord(_M):
+    start_ms: int = Field(ge=0)
+    end_ms: int = Field(gt=0)
+    text: str = Field(description="As produced by Whisper, usually with a leading space")
+    prob: float = Field(ge=0, le=1)
+
+
+class TranscriptSegment(_M):
+    start_ms: int = Field(ge=0)
+    end_ms: int = Field(gt=0)
+    text: str
+    words: list[TranscriptWord]
+
+
+class TranscriptAnalysis(_M):
+    """Speech-to-text of one asset (faster-whisper), in SOURCE time.
+
+    Segments are sorted by start; every time is inside [0, duration_ms] and start < end.
+    """
+
+    duration_ms: int = Field(gt=0)
+    language: str | None = Field(description="Detected (or forced) language; null if no speech")
+    language_prob: float | None = None
+    segments: list[TranscriptSegment]
+
+    @model_validator(mode="after")
+    def _in_range(self) -> Self:
+        prev = 0
+        for seg in self.segments:
+            if not (prev <= seg.start_ms < seg.end_ms <= self.duration_ms):
+                raise ValueError("transcript segments must be sorted and inside the asset")
+            prev = seg.start_ms
+            for w in seg.words:
+                if not (w.start_ms < w.end_ms <= self.duration_ms):
+                    raise ValueError("transcript words must be inside the asset")
+        return self
+
+
 class SilenceRule(_M):
     """How the automatic silence cut decides what to remove."""
 
