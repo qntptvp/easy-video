@@ -6,6 +6,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.analysis import SceneAnalysis, SilenceRule, SpeechAnalysis
+from app.schemas.operations import CutRange
 from app.schemas.timeline import AssetRef, OutputSettings, Timeline
 
 
@@ -108,3 +110,31 @@ class ConflictOut(BaseModel):
 
 class ErrorOut(BaseModel):
     detail: Any
+
+
+class AssetAnalysisOut(BaseModel):
+    """Local analysis results, in SOURCE time of the asset. null = not analysed (yet)."""
+
+    speech: SpeechAnalysis | None
+    scenes: SceneAnalysis | None
+
+
+class SilenceCutIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    base_version: int = Field(ge=1)
+    rule: SilenceRule = SilenceRule()
+    dry_run: bool = Field(default=False, description="Only return the ranges that would be cut")
+
+
+class SilenceCutOut(BaseModel):
+    ranges: list[CutRange]
+    removed_ms: int
+    state: TimelineStateOut | None = Field(
+        default=None, description="New timeline (not for dry_run)"
+    )
+
+
+class AnalysisMissingOut(BaseModel):
+    code: Literal["analysis_missing"] = "analysis_missing"
+    message: str
+    asset_ids: list[str]

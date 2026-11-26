@@ -149,6 +149,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/timeline/silence-cut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Silence Cut Route
+         * @description Remove pauses longer than `rule.min_silence_ms`, keeping `rule.padding_ms` next to speech.
+         *
+         *     Uses the speech analysis of every asset in the timeline. The cut is one new version made of
+         *     ordinary `cut_range` operations (undo reverts all of it). `dry_run` only returns the plan.
+         */
+        post: operations["silence_cut_route"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assets": {
         parameters: {
             query?: never;
@@ -203,6 +226,43 @@ export interface paths {
         get: operations["get_proxy"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assets/{asset_id}/analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Analysis */
+        get: operations["get_analysis"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assets/{asset_id}/analyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Analyze Asset
+         * @description (Re-)run local analysis: speech/silence (Silero VAD) and scene changes.
+         */
+        post: operations["analyze_asset"];
         delete?: never;
         options?: never;
         head?: never;
@@ -338,6 +398,27 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AnalysisMissingOut */
+        AnalysisMissingOut: {
+            /**
+             * Code
+             * @default analysis_missing
+             * @constant
+             */
+            code: "analysis_missing";
+            /** Message */
+            message: string;
+            /** Asset Ids */
+            asset_ids: string[];
+        };
+        /**
+         * AssetAnalysisOut
+         * @description Local analysis results, in SOURCE time of the asset. null = not analysed (yet).
+         */
+        AssetAnalysisOut: {
+            speech: components["schemas"]["SpeechAnalysis"] | null;
+            scenes: components["schemas"]["SceneAnalysis"] | null;
+        };
         /** AssetOut */
         AssetOut: {
             /** Id */
@@ -631,6 +712,14 @@ export interface components {
             version?: number | null;
         };
         /**
+         * SceneAnalysis
+         * @description Source times where a new shot starts.
+         */
+        SceneAnalysis: {
+            /** Cuts Ms */
+            cuts_ms: number[];
+        };
+        /**
          * SetOutput
          * @description Change output resolution and/or frame rate.
          */
@@ -645,6 +734,64 @@ export interface components {
             /** Height */
             height?: number | null;
             fps?: components["schemas"]["Rational"] | null;
+        };
+        /** SilenceCutIn */
+        SilenceCutIn: {
+            /** Base Version */
+            base_version: number;
+            /**
+             * @default {
+             *       "min_silence_ms": 600,
+             *       "padding_ms": 150
+             *     }
+             */
+            rule: components["schemas"]["SilenceRule"];
+            /**
+             * Dry Run
+             * @description Only return the ranges that would be cut
+             * @default false
+             */
+            dry_run: boolean;
+        };
+        /** SilenceCutOut */
+        SilenceCutOut: {
+            /** Ranges */
+            ranges: components["schemas"]["CutRange"][];
+            /** Removed Ms */
+            removed_ms: number;
+            /** @description New timeline (not for dry_run) */
+            state?: components["schemas"]["TimelineStateOut"] | null;
+        };
+        /**
+         * SilenceRule
+         * @description How the automatic silence cut decides what to remove.
+         */
+        SilenceRule: {
+            /**
+             * Min Silence Ms
+             * @description Only longer pauses
+             * @default 600
+             */
+            min_silence_ms: number;
+            /**
+             * Padding Ms
+             * @description Silence kept next to speech on each side
+             * @default 150
+             */
+            padding_ms: number;
+        };
+        /**
+         * SpeechAnalysis
+         * @description Speech segments [start_ms, end_ms), sorted and non-overlapping.
+         */
+        SpeechAnalysis: {
+            /** Duration Ms */
+            duration_ms: number;
+            /** Segments */
+            segments: [
+                number,
+                number
+            ][];
         };
         /**
          * SplitClip
@@ -1148,6 +1295,50 @@ export interface operations {
             };
         };
     };
+    silence_cut_route: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SilenceCutIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SilenceCutOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConflictOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisMissingOut"] | components["schemas"]["OperationErrorOut"];
+                };
+            };
+        };
+    };
     list_assets: {
         parameters: {
             query?: never;
@@ -1252,6 +1443,68 @@ export interface operations {
                 };
                 content: {
                     "video/mp4": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_analysis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetAnalysisOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    analyze_asset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
                 };
             };
             /** @description Validation Error */

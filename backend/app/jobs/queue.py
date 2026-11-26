@@ -15,6 +15,7 @@ TERMINAL = ("succeeded", "failed", "cancelled")
 # Which queue each job kind runs on.
 KIND_QUEUE: dict[str, Queue] = {
     "ingest_asset": "cpu",
+    "analyze_asset": "cpu",
     "render": "gpu",
 }
 

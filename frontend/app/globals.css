@@ -371,3 +371,38 @@ select {
 .tl-handle:hover {
   background: rgba(255, 255, 255, 0.35);
 }
+
+/* local analysis overlays */
+.tl-silence {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.tl-scene {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px dashed rgba(255, 255, 255, 0.7);
+  pointer-events: none;
+}
+
+.tl-cut-preview {
+  position: absolute;
+  top: 40px;
+  height: 90px;
+  background: repeating-linear-gradient(45deg, rgba(255, 93, 93, 0.55) 0 6px, rgba(255, 93, 93, 0.2) 6px 12px);
+  border: 1px solid var(--danger);
+  pointer-events: none;
+}
+
+.tl-legend {
+  display: inline-block;
+  width: 12px;
+  height: 10px;
+  vertical-align: middle;
+  margin-right: 4px;
+}

@@ -8,6 +8,8 @@ import { formatMs } from "@/lib/timeline-math";
 type Props = {
   assets: Asset[];
   ingestJobs: Map<string, Job>; // asset_id -> latest ingest job
+  analyzeJobs: Map<string, Job>; // asset_id -> latest analysis job
+  onAnalyze: (assetId: string) => void;
   onUploaded: () => void;
   onAppend: (assetId: string) => void;
   onInsertAtPlayhead: (assetId: string) => void;
@@ -98,9 +100,35 @@ export default function AssetPanel(p: Props) {
                 <button onClick={() => p.onInsertAtPlayhead(a.id)}>+ Tại playhead</button>
               </div>
             )}
+            {a.status === "ready" && <AnalysisStatus job={p.analyzeJobs.get(a.id)} onRun={() => p.onAnalyze(a.id)} />}
           </div>
         );
       })}
     </aside>
+  );
+}
+
+function AnalysisStatus({ job, onRun }: { job: Job | undefined; onRun: () => void }) {
+  const r = job?.result as { speech_segments?: number | null; scene_cuts?: number | null } | null | undefined;
+  let text: string;
+  if (!job) text = "chưa phân tích";
+  else if (job.status === "queued") text = "chờ phân tích…";
+  else if (job.status === "running") text = `${job.message ?? "đang phân tích"} ${Math.round(job.progress * 100)}%`;
+  else if (job.status === "succeeded")
+    text = [
+      r?.speech_segments != null ? `${r.speech_segments} đoạn lời nói` : "không có tiếng",
+      r?.scene_cuts != null ? `${r.scene_cuts} chuyển cảnh` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  else text = `phân tích lỗi: ${job.error?.slice(-120) ?? job.status}`;
+  const busy = job?.status === "queued" || job?.status === "running";
+  return (
+    <div className="row muted" style={{ marginTop: 4, fontSize: 12 }}>
+      <span style={{ flex: 1 }}>{text}</span>
+      <button disabled={busy} onClick={onRun} title="Chạy lại tìm lời nói/khoảng lặng và chuyển cảnh">
+        ↻
+      </button>
+    </div>
   );
 }

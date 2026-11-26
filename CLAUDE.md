@@ -75,7 +75,7 @@ Trạng thái job: `queued`, `running`, `succeeded`, `failed`, `waiting_quota`, 
 | Quản lý gói | uv |
 | CSDL | Postgres (chạy bằng Docker Compose) |
 | Hàng đợi | Bảng `jobs` trong Postgres, chưa dùng Redis |
-| Media | FFmpeg, faster-whisper, Silero VAD, PySceneDetect |
+| Media | FFmpeg, faster-whisper; Silero VAD dùng bản ONNX có sẵn trong faster-whisper (không torch); chuyển cảnh bằng bộ lọc `scene` của FFmpeg (không PySceneDetect/OpenCV) — xem `docs/decisions/0005-local-analysis.md` |
 | Frontend | Next.js (App Router), TypeScript, pnpm |
 | Kiểu dữ liệu dùng chung | Sinh type TypeScript từ OpenAPI của backend, không viết tay hai lần |
 | Kiểm thử | pytest (backend), vitest (frontend) |
@@ -124,8 +124,8 @@ docker-compose.yml
 
 | Giai đoạn | Nội dung | Trạng thái |
 |---|---|---|
-| 1. Nền tảng | Schema timeline, operations, API, hệ thống job, render, giao diện dựng tay tối thiểu | **Đang làm** |
-| 2. Phân tích local | Transcribe, khoảng lặng, chuyển cảnh, nút tự cắt khoảng lặng theo quy tắc | Chưa |
+| 1. Nền tảng | Schema timeline, operations, API, hệ thống job, render, giao diện dựng tay tối thiểu | Xong (2026-11-26, chờ kiểm chứng trên máy chính) |
+| 2. Phân tích local | Transcribe, khoảng lặng, chuyển cảnh, nút tự cắt khoảng lặng theo quy tắc | **Đang làm** — khoảng lặng, chuyển cảnh, tự cắt: xong; transcribe (GPU): làm trên máy chính |
 | 3. Agent | Claude Agent SDK (Python), tool bọc quanh `operations`, hook để validate và ghi log | Chưa |
 | 4. YouTube | Upload, hẹn lịch, bình luận, có bước duyệt | Chưa |
 

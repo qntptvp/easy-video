@@ -127,3 +127,21 @@ class Job(Base):
     )
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+ANALYSIS_KINDS = ("speech", "scenes")
+
+
+class AssetAnalysis(Base):
+    """Result of a local analysis of one asset, in SOURCE time (independent of any timeline)."""
+
+    __tablename__ = "asset_analyses"
+    __table_args__ = (CheckConstraint(_in("kind", ANALYSIS_KINDS), name="ck_asset_analyses_kind"),)
+
+    asset_id: Mapped[str] = mapped_column(
+        String(40), ForeignKey("assets.id", ondelete="CASCADE"), primary_key=True
+    )
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)
+    params: Mapped[dict[str, Any]]
+    data: Mapped[dict[str, Any]]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

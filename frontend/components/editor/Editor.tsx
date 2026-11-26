@@ -6,7 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AssetPanel from "./AssetPanel";
 import Inspector from "./Inspector";
 import RenderPanel from "./RenderPanel";
-import TimelineView from "./TimelineView";
+import SilenceCutBar from "./SilenceCutBar";
+import TimelineView, { type ClipAnalysis } from "./TimelineView";
 import VersionHistory from "./VersionHistory";
 
 import {
@@ -38,6 +39,9 @@ export default function Editor({ projectId }: { projectId: string }) {
   const [pxPerSec, setPxPerSec] = useState(60);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<Toast>(null);
+  const [analyses, setAnalyses] = useState<Map<string, ClipAnalysis>>(new Map());
+  const [silenceOpen, setSilenceOpen] = useState(false);
+  const [previewCuts, setPreviewCuts] = useState<{ start_ms: number; end_ms: number }[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const videoA = useRef<HTMLVideoElement>(null);
@@ -61,8 +65,30 @@ export default function Editor({ projectId }: { projectId: string }) {
       Promise.all([
         api.GET("/api/jobs", { params: { query: { project_id: projectId, kind: "render", limit: 20 } } }),
         api.GET("/api/jobs", { params: { query: { kind: "ingest_asset", limit: 100 } } }),
-      ]).then(([mine, ingest]) => new Map([...(ingest.data ?? []), ...(mine.data ?? [])].map((j) => [j.id, j]))),
+        api.GET("/api/jobs", { params: { query: { kind: "analyze_asset", limit: 100 } } }),
+      ]).then(
+        ([mine, ingest, analyze]) =>
+          new Map([...(ingest.data ?? []), ...(analyze.data ?? []), ...(mine.data ?? [])].map((j) => [j.id, j])),
+      ),
     [projectId],
+  );
+
+  const fetchAnalysis = useCallback(
+    (assetId: string) =>
+      api
+        .GET("/api/assets/{asset_id}/analysis", { params: { path: { asset_id: assetId } } })
+        .then(({ data }): [string, ClipAnalysis] | null =>
+          data
+            ? [
+                assetId,
+                {
+                  speech: data.speech?.segments as [number, number][] | undefined,
+                  scenes: data.scenes?.cuts_ms,
+                },
+              ]
+            : null,
+        ),
+    [],
   );
 
   const loadTimeline = useCallback(
@@ -88,8 +114,11 @@ export default function Editor({ projectId }: { projectId: string }) {
         if (job.kind === "render" && job.project_id !== projectId) return;
         setJobs((m) => new Map(m).set(job.id, job));
         if (job.kind === "ingest_asset" && isTerminal(job)) void loadAssets();
+        if (job.kind === "analyze_asset" && job.status === "succeeded" && job.asset_id) {
+          void fetchAnalysis(job.asset_id).then((r) => r && setAnalyses((m) => new Map(m).set(r[0], r[1])));
+        }
       },
-      [projectId, loadAssets],
+      [projectId, loadAssets, fetchAnalysis],
     ),
   );
 
@@ -102,13 +131,34 @@ export default function Editor({ projectId }: { projectId: string }) {
   const selected = placed.find((p) => p.clip.id === selectedId);
   const frame = timeline ? frameMs(timeline.output.fps) : 1000 / 30;
 
-  const ingestJobs = useMemo(() => {
-    const m = new Map<string, Job>();
-    for (const j of [...jobs.values()].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
-      if (j.kind === "ingest_asset" && j.asset_id) m.set(j.asset_id, j);
-    }
-    return m;
-  }, [jobs]);
+  // analysis (speech/silence, scene cuts) of every asset used in the timeline
+  const assetKey = Object.keys(timeline?.assets ?? {})
+    .sort()
+    .join(",");
+  useEffect(() => {
+    const ids = assetKey ? assetKey.split(",") : [];
+    Promise.all(ids.map(fetchAnalysis)).then((rs) =>
+      setAnalyses(new Map(rs.filter((r): r is [string, ClipAnalysis] => r !== null))),
+    );
+  }, [assetKey, fetchAnalysis]);
+  const pendingSpeech = timeline
+    ? Object.entries(timeline.assets ?? {})
+        .filter(([id, ref]) => ref.has_audio && !analyses.get(id)?.speech)
+        .map(([id]) => id)
+    : [];
+
+  const latestJobs = useCallback(
+    (kind: string) => {
+      const m = new Map<string, Job>();
+      for (const j of [...jobs.values()].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+        if (j.kind === kind && j.asset_id) m.set(j.asset_id, j);
+      }
+      return m;
+    },
+    [jobs],
+  );
+  const ingestJobs = useMemo(() => latestJobs("ingest_asset"), [latestJobs]);
+  const analyzeJobs = useMemo(() => latestJobs("analyze_asset"), [latestJobs]);
   const renderJobs = useMemo(
     () =>
       [...jobs.values()]
@@ -292,6 +342,12 @@ export default function Editor({ projectId }: { projectId: string }) {
       <AssetPanel
         assets={assets}
         ingestJobs={ingestJobs}
+        analyzeJobs={analyzeJobs}
+        onAnalyze={(id) =>
+          void api
+            .POST("/api/assets/{asset_id}/analyze", { params: { path: { asset_id: id } } })
+            .then(({ error }) => (error ? notify(errorMessage(error)) : void loadJobs()))
+        }
         onUploaded={() => {
           void loadAssets();
           void loadJobs();
@@ -382,6 +438,9 @@ export default function Editor({ projectId }: { projectId: string }) {
           >
             Xoá clip
           </button>
+          <button onClick={() => setSilenceOpen((o) => !o)} disabled={!placed.length}>
+            Tự cắt khoảng lặng…
+          </button>
           <span style={{ flex: 1 }} />
           <label className="row muted">
             Zoom
@@ -394,6 +453,20 @@ export default function Editor({ projectId }: { projectId: string }) {
             />
           </label>
         </div>
+        {silenceOpen && state && (
+          <SilenceCutBar
+            projectId={projectId}
+            version={state.version}
+            pending={pendingSpeech}
+            onPreview={setPreviewCuts}
+            onApplied={(st) => {
+              setState(st);
+              notify("Đã cắt khoảng lặng — Ctrl+Z để hoàn tác cả lượt.", "info");
+            }}
+            onError={notify}
+            onClose={() => setSilenceOpen(false)}
+          />
+        )}
         <TimelineView
           placed={placed}
           durationMs={duration}
@@ -408,6 +481,8 @@ export default function Editor({ projectId }: { projectId: string }) {
           onMove={(clipId, toIndex) => void run([{ op: "move_clip", clip_id: clipId, to_index: toIndex }])}
           onTrim={(clipId, r) => void run([{ op: "trim_clip", clip_id: clipId, in_ms: r.in_ms, out_ms: r.out_ms }])}
           minClipMs={Math.ceil(frame)}
+          analyses={analyses}
+          previewCuts={previewCuts}
         />
       </section>
 

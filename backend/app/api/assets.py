@@ -12,9 +12,10 @@ from app.config import get_settings
 from app.db import get_session
 from app.jobs.handlers import from_data, rel_to_data
 from app.jobs.queue import new_job
-from app.models import Asset
+from app.models import Asset, AssetAnalysis, Job
 from app.operations import random_id
-from app.schemas.api import AssetOut
+from app.schemas.analysis import SceneAnalysis, SpeechAnalysis
+from app.schemas.api import AssetAnalysisOut, AssetOut, JobOut
 
 router = APIRouter(prefix="/api/assets", tags=["assets"])
 Session = Annotated[AsyncSession, Depends(get_session)]
@@ -122,3 +123,30 @@ async def get_proxy(asset_id: str, session: Session) -> FileResponse:
     if not path.is_file():
         raise HTTPException(404, "proxy file missing")
     return FileResponse(path, media_type="video/mp4")
+
+
+@router.get("/{asset_id}/analysis", response_model=AssetAnalysisOut)
+async def get_analysis(asset_id: str, session: Session) -> AssetAnalysisOut:
+    if await session.get(Asset, asset_id) is None:
+        raise HTTPException(404, "asset not found")
+    speech = await session.get(AssetAnalysis, (asset_id, "speech"))
+    scenes = await session.get(AssetAnalysis, (asset_id, "scenes"))
+    return AssetAnalysisOut(
+        speech=SpeechAnalysis.model_validate(speech.data) if speech else None,
+        scenes=SceneAnalysis.model_validate(scenes.data) if scenes else None,
+    )
+
+
+@router.post("/{asset_id}/analyze", response_model=JobOut, status_code=202)
+async def analyze_asset(asset_id: str, session: Session) -> Job:
+    """(Re-)run local analysis: speech/silence (Silero VAD) and scene changes."""
+    a = await session.get(Asset, asset_id)
+    if a is None:
+        raise HTTPException(404, "asset not found")
+    if a.status != "ready":
+        raise HTTPException(409, "asset is not ready yet")
+    job = new_job("analyze_asset", {"asset_id": asset_id}, asset_id=asset_id)
+    session.add(job)
+    await session.commit()
+    await session.refresh(job)
+    return job

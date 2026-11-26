@@ -6,8 +6,10 @@ import type { Asset } from "@/lib/api";
 import {
   assetColor,
   clamp,
+  cutOffsets,
   formatMs,
   placeWithOverride,
+  silentOffsets,
   trimRange,
   type PlacedClip,
   type TrimSide,
@@ -27,7 +29,13 @@ type Props = {
   onMove: (clipId: string, toIndex: number) => void;
   onTrim: (clipId: string, range: { in_ms: number; out_ms: number }) => void;
   minClipMs: number;
+  /** per asset, in source ms: speech segments and scene cuts (from local analysis) */
+  analyses: Map<string, ClipAnalysis>;
+  /** timeline ranges an automatic cut would remove (dry-run preview) */
+  previewCuts: { start_ms: number; end_ms: number }[];
 };
+
+export type ClipAnalysis = { speech?: [number, number][]; scenes?: number[] };
 
 type TrimDrag = { clipId: string; side: TrimSide; startX: number; deltaMs: number };
 
@@ -193,6 +201,25 @@ export default function TimelineView(p: Props) {
                   p.onSeek(msAtEvent(e));
                 }}
               >
+                {(() => {
+                  const an = p.analyses.get(pc.clip.asset_id);
+                  return (
+                    <>
+                      {an?.speech &&
+                        silentOffsets(pc.clip, an.speech).map(([a, b]) => (
+                          <div
+                            key={`s${a}`}
+                            className="tl-silence"
+                            style={{ left: a * pxPerMs, width: (b - a) * pxPerMs }}
+                          />
+                        ))}
+                      {an?.scenes &&
+                        cutOffsets(pc.clip, an.scenes).map((t) => (
+                          <div key={`c${t}`} className="tl-scene" style={{ left: t * pxPerMs }} />
+                        ))}
+                    </>
+                  );
+                })()}
                 {handle(pc, "in")}
                 <div>{asset?.original_name ?? pc.clip.asset_id}</div>
                 <div style={{ opacity: 0.8 }}>{formatMs(pc.end - pc.start)}</div>
@@ -205,6 +232,13 @@ export default function TimelineView(p: Props) {
         {markLo !== null && markHi !== null && (
           <div className="tl-mark" style={{ left: markLo * pxPerMs, width: (markHi - markLo) * pxPerMs }} />
         )}
+        {p.previewCuts.map((r) => (
+          <div
+            key={`p${r.start_ms}`}
+            className="tl-cut-preview"
+            style={{ left: r.start_ms * pxPerMs, width: (r.end_ms - r.start_ms) * pxPerMs }}
+          />
+        ))}
         <div className="tl-playhead" style={{ left: p.playheadMs * pxPerMs }} />
       </div>
     </div>

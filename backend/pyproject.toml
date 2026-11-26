@@ -12,6 +12,7 @@ dependencies = [
     "asyncpg>=0.32",
     "alembic>=1.20",
     "python-multipart>=0.0.20",
+    "faster-whisper>=1.2",
 ]
 
 [dependency-groups]
@@ -51,3 +52,7 @@ python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
 exclude = ["alembic/"]
+
+[[tool.mypy.overrides]]
+module = ["faster_whisper.*"]
+ignore_missing_imports = true

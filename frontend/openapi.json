@@ -552,6 +552,78 @@
         }
       }
     },
+    "/api/projects/{project_id}/timeline/silence-cut": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Silence Cut Route",
+        "description": "Remove pauses longer than `rule.min_silence_ms`, keeping `rule.padding_ms` next to speech.\n\nUses the speech analysis of every asset in the timeline. The cut is one new version made of\nordinary `cut_range` operations (undo reverts all of it). `dry_run` only returns the plan.",
+        "operationId": "silence_cut_route",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SilenceCutIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SilenceCutOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AnalysisMissingOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OperationErrorOut"
+                    }
+                  ],
+                  "title": "Response 422 Silence Cut Route"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
     "/api/assets": {
       "get": {
         "tags": [
@@ -697,6 +769,91 @@
             "description": "Successful Response",
             "content": {
               "video/mp4": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{asset_id}/analysis": {
+      "get": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Get Analysis",
+        "operationId": "get_analysis",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetAnalysisOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{asset_id}/analyze": {
+      "post": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Analyze Asset",
+        "description": "(Re-)run local analysis: speech/silence (Silero VAD) and scene changes.",
+        "operationId": "analyze_asset",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
             }
           },
           "422": {
@@ -1009,6 +1166,64 @@
   },
   "components": {
     "schemas": {
+      "AnalysisMissingOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "analysis_missing",
+            "title": "Code",
+            "default": "analysis_missing"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "asset_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Asset Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message",
+          "asset_ids"
+        ],
+        "title": "AnalysisMissingOut"
+      },
+      "AssetAnalysisOut": {
+        "properties": {
+          "speech": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpeechAnalysis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scenes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SceneAnalysis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "speech",
+          "scenes"
+        ],
+        "title": "AssetAnalysisOut",
+        "description": "Local analysis results, in SOURCE time of the asset. null = not analysed (yet)."
+      },
       "AssetOut": {
         "properties": {
           "id": {
@@ -1773,6 +1988,24 @@
         "type": "object",
         "title": "RenderCreate"
       },
+      "SceneAnalysis": {
+        "properties": {
+          "cuts_ms": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Cuts Ms"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cuts_ms"
+        ],
+        "title": "SceneAnalysis",
+        "description": "Source times where a new shot starts."
+      },
       "SetOutput": {
         "properties": {
           "op": {
@@ -1824,6 +2057,124 @@
         "type": "object",
         "title": "SetOutput",
         "description": "Change output resolution and/or frame rate."
+      },
+      "SilenceCutIn": {
+        "properties": {
+          "base_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Base Version"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/SilenceRule",
+            "default": {
+              "min_silence_ms": 600,
+              "padding_ms": 150
+            }
+          },
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run",
+            "description": "Only return the ranges that would be cut",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "base_version"
+        ],
+        "title": "SilenceCutIn"
+      },
+      "SilenceCutOut": {
+        "properties": {
+          "ranges": {
+            "items": {
+              "$ref": "#/components/schemas/CutRange"
+            },
+            "type": "array",
+            "title": "Ranges"
+          },
+          "removed_ms": {
+            "type": "integer",
+            "title": "Removed Ms"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimelineStateOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "New timeline (not for dry_run)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ranges",
+          "removed_ms"
+        ],
+        "title": "SilenceCutOut"
+      },
+      "SilenceRule": {
+        "properties": {
+          "min_silence_ms": {
+            "type": "integer",
+            "maximum": 60000.0,
+            "minimum": 100.0,
+            "title": "Min Silence Ms",
+            "description": "Only longer pauses",
+            "default": 600
+          },
+          "padding_ms": {
+            "type": "integer",
+            "maximum": 5000.0,
+            "minimum": 0.0,
+            "title": "Padding Ms",
+            "description": "Silence kept next to speech on each side",
+            "default": 150
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SilenceRule",
+        "description": "How the automatic silence cut decides what to remove."
+      },
+      "SpeechAnalysis": {
+        "properties": {
+          "duration_ms": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Duration Ms"
+          },
+          "segments": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Segments"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "duration_ms",
+          "segments"
+        ],
+        "title": "SpeechAnalysis",
+        "description": "Speech segments [start_ms, end_ms), sorted and non-overlapping."
       },
       "SplitClip": {
         "properties": {

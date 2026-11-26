@@ -94,3 +94,27 @@ export function placeWithOverride<C extends ClipLike>(
 ): PlacedClip<C>[] {
   return placeClips(clips.map((c) => (c.id === clipId ? { ...c, ...range } : c)));
 }
+
+/**
+ * Silent parts of a clip's source range, given the asset's speech segments
+ * ([start_ms, end_ms) in source time, sorted). Returned as offsets inside the clip.
+ */
+export function silentOffsets(clip: ClipLike, speech: readonly (readonly [number, number])[]): [number, number][] {
+  const out: [number, number][] = [];
+  let cursor = clip.in_ms;
+  for (const [s0, e0] of speech) {
+    if (e0 <= clip.in_ms) continue;
+    if (s0 >= clip.out_ms) break;
+    const s = Math.max(s0, clip.in_ms);
+    const e = Math.min(e0, clip.out_ms);
+    if (s > cursor) out.push([cursor - clip.in_ms, s - clip.in_ms]);
+    cursor = Math.max(cursor, e);
+  }
+  if (cursor < clip.out_ms) out.push([cursor - clip.in_ms, clip.out_ms - clip.in_ms]);
+  return out;
+}
+
+/** Scene cuts (source ms) that fall strictly inside the clip, as offsets inside the clip. */
+export function cutOffsets(clip: ClipLike, cuts: readonly number[]): number[] {
+  return cuts.filter((t) => t > clip.in_ms && t < clip.out_ms).map((t) => t - clip.in_ms);
+}

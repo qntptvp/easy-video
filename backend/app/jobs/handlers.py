@@ -13,11 +13,15 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.analysis.probe import ProbeError, ProbeResult, probe_file
 from app.analysis.proxy import build_proxy_args
+from app.analysis.scenes import detect_scenes
+from app.analysis.speech import detect_speech
 from app.config import Settings
+from app.jobs.queue import new_job
 from app.media.ffmpeg import CancelFn, FFmpegError, ProgressFn, run_ffmpeg
-from app.models import Asset
+from app.models import Asset, AssetAnalysis
 from app.render.plan import RenderSource
 from app.render.runner import render_timeline
+from app.schemas.analysis import SceneParams, SpeechParams
 from app.services.timeline_service import get_version
 
 
@@ -92,6 +96,8 @@ async def ingest_asset(ctx: JobContext) -> dict[str, Any]:
         asset.proxy_path = rel_to_data(s, proxy)
         asset.status = "ready"
         asset.error = None
+        # phase 2: local analysis (speech/silence, scene changes) runs as its own cpu job
+        session.add(new_job("analyze_asset", {"asset_id": asset_id}, asset_id=asset_id))
         await session.commit()
     return {"asset_id": asset_id, "duration_ms": probe.ref.duration_ms}
 
@@ -154,6 +160,55 @@ async def render(ctx: JobContext) -> dict[str, Any]:
     }
 
 
+# ------------------------------------------------------------------ analyze_asset
+
+
+async def analyze_asset(ctx: JobContext) -> dict[str, Any]:
+    """Speech segments (Silero VAD) and scene changes for one asset. Re-running replaces them."""
+    s = ctx.settings
+    asset_id: str = ctx.payload["asset_id"]
+    async with ctx.sessionmaker() as session:
+        asset = await session.get(Asset, asset_id)
+        if asset is None or asset.status != "ready" or not asset.probe:
+            raise PermanentJobError(f"asset {asset_id} is not ready")
+        probe = ProbeResult.model_validate(asset.probe)
+        src = from_data(s, asset.original_path)
+        proxy = from_data(s, asset.proxy_path) if asset.proxy_path else None
+
+    results: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
+    if probe.audio_stream is not None:
+        sp = SpeechParams()
+        speech = await detect_speech(
+            s.ffmpeg_bin, src, probe.audio_stream, probe.ref.duration_ms,
+            s.tmp_dir / "analyze" / str(ctx.job_id), sp,
+            on_progress=ctx.progress_fn(0.0, 0.8, "detecting speech"),
+            should_cancel=ctx.is_cancelled,
+        )  # fmt: skip
+        results["speech"] = (sp.model_dump(), speech.model_dump(mode="json"))
+    if probe.video_stream is not None:
+        await ctx.progress(0.85, "detecting scene changes")
+        scp = SceneParams()
+        if proxy is not None and proxy.is_file():
+            scenes = await detect_scenes(s.ffmpeg_bin, proxy, 0, scp)  # proxy: video is stream 0
+        else:
+            scenes = await detect_scenes(s.ffmpeg_bin, src, probe.video_stream, scp)
+        results["scenes"] = (scp.model_dump(), scenes.model_dump(mode="json"))
+
+    async with ctx.sessionmaker() as session:
+        for kind, (params, data) in results.items():
+            row = await session.get(AssetAnalysis, (asset_id, kind))
+            if row is None:
+                session.add(AssetAnalysis(asset_id=asset_id, kind=kind, params=params, data=data))
+            else:
+                row.params, row.data = params, data
+        await session.commit()
+    return {
+        "asset_id": asset_id,
+        "speech_segments": len(results["speech"][1]["segments"]) if "speech" in results else None,
+        "scene_cuts": len(results["scenes"][1]["cuts_ms"]) if "scenes" in results else None,
+    }
+
+
 # ------------------------------------------------------------------ registry
 
 
@@ -165,6 +220,7 @@ class Handler:
 
 HANDLERS: dict[str, Handler] = {
     "ingest_asset": Handler(ingest_asset, ingest_asset_failed),
+    "analyze_asset": Handler(analyze_asset),
     "render": Handler(render),
 }
 

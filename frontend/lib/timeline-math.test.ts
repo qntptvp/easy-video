@@ -10,6 +10,8 @@ import {
   sourceTimeAt,
   totalDuration,
   trimRange,
+  silentOffsets,
+  cutOffsets,
 } from "./timeline-math";
 
 const clips = [
@@ -87,5 +89,26 @@ describe("placeWithOverride", () => {
       [1000, 3000],
       [3000, 6000],
     ]);
+  });
+});
+
+describe("silentOffsets / cutOffsets", () => {
+  const clip = { id: "clp_a", asset_id: "ast_A", in_ms: 1000, out_ms: 9000 };
+  it("returns silence inside the clip as offsets", () => {
+    const speech: [number, number][] = [
+      [0, 2000],
+      [3000, 5000],
+      [8000, 12000],
+    ];
+    expect(silentOffsets(clip, speech)).toEqual([
+      [1000, 2000],
+      [4000, 7000],
+    ]);
+  });
+  it("treats a clip without speech as fully silent", () => {
+    expect(silentOffsets(clip, [])).toEqual([[0, 8000]]);
+  });
+  it("keeps only cuts strictly inside", () => {
+    expect(cutOffsets(clip, [1000, 2500, 9000])).toEqual([1500]);
   });
 });

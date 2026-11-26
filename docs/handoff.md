@@ -61,7 +61,7 @@ psql -U postgres -c "CREATE ROLE easyvideo LOGIN PASSWORD 'easyvideo';" -c "CREA
 
 ```powershell
 cd backend
-uv run pytest            # 93 test; dùng DB easyvideo_test (TEST_DATABASE_URL, bị xoá sạch mỗi lần chạy)
+uv run pytest            # 110 test; dùng DB easyvideo_test (TEST_DATABASE_URL, bị xoá sạch mỗi lần chạy)
 cd ..\frontend
 pnpm test; pnpm lint; pnpm typecheck
 ```
@@ -79,7 +79,9 @@ video dài có khoảng lặng, 4K60 HEVC, video điện thoại xoay dọc, VFR
 ## 4. Trạng thái khi bàn giao
 
 - Giai đoạn 1 đã chạy được toàn bộ tiêu chí trong CLAUDE.md §9 trên máy dev (thử qua giao diện thật, render NVENC, kiểm tra nội dung bằng PSNR).
-- Backend: 88 test (operation, render tích hợp, API, hàng đợi job). Frontend: 8 test vitest, lint/typecheck sạch.
+- Backend: 110 test (operation, render tích hợp, API, hàng đợi job, phân tích, tự cắt khoảng lặng). Frontend: 15 test vitest, lint/typecheck sạch.
+- Vài test cần giọng đọc Windows (SAPI) nên tự bỏ qua trên Linux/CI; trên Windows chúng chạy.
+- Khi chạy pytest có thể thấy dòng `Windows fatal exception: access violation` lúc nạp PyAV — vô hại, xem `docs/decisions/0005-local-analysis.md`.
 - Chưa được thử trên Postgres 17 (máy dev chỉ có PG12). Schema chỉ dùng tính năng có từ PG 9.5 nên không dự kiến lỗi.
 - Render timeline dài (hàng trăm clip) chạy theo lô — xem `docs/decisions/0004-job-queue.md`.
 - Giới hạn đã biết: preview có thể khựng nhẹ ở ranh giới clip (render thì chính xác).

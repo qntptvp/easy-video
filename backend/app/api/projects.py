@@ -11,6 +11,7 @@ from app.jobs.queue import new_job
 from app.models import Job, Project, TimelineVersion
 from app.operations import OperationError
 from app.schemas.api import (
+    AnalysisMissingOut,
     ConflictOut,
     JobOut,
     OperationErrorOut,
@@ -18,11 +19,14 @@ from app.schemas.api import (
     ProjectOut,
     ProjectUpdate,
     RenderCreate,
+    SilenceCutIn,
+    SilenceCutOut,
     TimelineStateOut,
     UndoRedoIn,
     VersionOut,
 )
 from app.schemas.operations import OperationBatch
+from app.services import silence_cut
 from app.services import timeline_service as ts
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -188,3 +192,44 @@ async def create_render(
     await session.commit()
     await session.refresh(job)
     return job
+
+
+# ---------------------------------------------------------------- automatic edits
+
+
+@router.post(
+    "/{project_id}/timeline/silence-cut",
+    response_model=SilenceCutOut,
+    responses={
+        409: {"model": ConflictOut},
+        422: {"model": AnalysisMissingOut | OperationErrorOut},
+    },
+)
+async def silence_cut_route(
+    project_id: uuid.UUID, body: SilenceCutIn, session: Session
+) -> SilenceCutOut | JSONResponse:
+    """Remove pauses longer than `rule.min_silence_ms`, keeping `rule.padding_ms` next to speech.
+
+    Uses the speech analysis of every asset in the timeline. The cut is one new version made of
+    ordinary `cut_range` operations (undo reverts all of it). `dry_run` only returns the plan.
+    """
+    try:
+        if body.dry_run:
+            if await session.get(Project, project_id) is None:
+                raise HTTPException(404, "project not found")
+            ranges = await silence_cut.plan(session, project_id, body.base_version, body.rule)
+            state = None
+        else:
+            ranges, st = await silence_cut.apply(session, project_id, body.base_version, body.rule)
+            state = _out(st)
+    except ts.ProjectNotFound:
+        raise HTTPException(404, "project or version not found") from None
+    except ts.VersionConflict as e:
+        return _conflict(e)
+    except silence_cut.AnalysisMissing as e:
+        out = AnalysisMissingOut(message=str(e), asset_ids=e.asset_ids)
+        return JSONResponse(status_code=422, content={"detail": out.model_dump()})
+    except OperationError as e:
+        return JSONResponse(status_code=422, content={"detail": e.to_dict()})
+    removed = sum(r.end_ms - r.start_ms for r in ranges)
+    return SilenceCutOut(ranges=ranges, removed_ms=removed, state=state)
