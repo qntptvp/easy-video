@@ -36,7 +36,7 @@ Cần có (cài một lần, mở terminal mới sau khi cài):
 | pnpm 10 | `npm install -g pnpm@10` | |
 | FFmpeg ≥ 7 | `winget install Gyan.FFmpeg` | phải nằm trong PATH; bản "full" có `h264_nvenc` |
 | Docker Desktop | `winget install Docker.DockerDesktop` | chỉ để chạy Postgres 17 |
-| Driver NVIDIA mới | | để NVENC chạy; không có thì render tự lùi về x264. **FFmpeg 9.x cần driver ≥ 610** (NVENC API 13.1); driver cũ hơn thì `h264_nvenc` vẫn hiện trong `ffmpeg -encoders` nhưng mở encoder bị lỗi. Kiểm tra: `ffmpeg -f lavfi -i testsrc2 -t 1 -c:v h264_nvenc -f null -` |
+| Driver NVIDIA mới | | để NVENC chạy; không có thì render tự lùi về x264. **FFmpeg 9.x cần driver ≥ 610** (NVENC API 13.1); driver cũ hơn thì `h264_nvenc` vẫn hiện trong `ffmpeg -encoders` nhưng mở encoder bị lỗi. Kiểm tra: `ffmpeg -f lavfi -i testsrc2 -t 1 -c:v h264_nvenc -f null -`. Máy chính (RTX 1000 Ada Laptop): đã cài driver RTX Enterprise 610.88 từ trang NVIDIA, NVENC và transcribe GPU chạy đúng |
 | CUDA cho transcribe | (tự động) | `uv sync` cài cuBLAS (`nvidia-cublas-cu12`), không cần CUDA Toolkit. Model Whisper tự tải vào `data\models` lần đầu (~1,6 GB) |
 
 Rồi:

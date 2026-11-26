@@ -114,7 +114,7 @@ docker-compose.yml
 ## 8. Môi trường máy
 
 - Windows 11, CPU Intel Core Ultra 7 165H (laptop), RAM 32GB, GPU NVIDIA RTX 1000 Ada Laptop 6GB VRAM
-  (giới hạn 31W, compute 8.9: có fp16/int8), SSD 1TB. Driver NVIDIA phải ≥ 610 để NVENC của FFmpeg 9.x chạy.
+  (giới hạn 31W, compute 8.9: có fp16/int8), SSD 1TB. Driver NVIDIA phải ≥ 610 để NVENC của FFmpeg 9.x chạy (đã cài RTX Enterprise 610.88 ngày 2026-11-26).
 - API và worker chạy trực tiếp trên máy (để dùng GPU); chỉ Postgres chạy trong Docker.
 - Chỉ một job GPU chạy tại một thời điểm. Chọn model Whisper vừa với 6GB VRAM và cho phép cấu hình.
 - Dùng `pathlib` cho mọi đường dẫn; không viết cứng dấu `\` hay `/`.
