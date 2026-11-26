@@ -32,7 +32,7 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.0  # no floating major tag is published for this action
       - name: Install FFmpeg >= 7 (Ubuntu's apt package is too old)
         working-directory: ${{ runner.temp }}
         run: |
@@ -67,7 +67,7 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.0  # no floating major tag is published for this action
       - run: choco install ffmpeg -y --no-progress
       - run: uv python install 3.12
       - run: uv sync --locked
