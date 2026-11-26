@@ -1,0 +1,397 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import AssetPanel from "./AssetPanel";
+import Inspector from "./Inspector";
+import RenderPanel from "./RenderPanel";
+import TimelineView from "./TimelineView";
+
+import {
+  api,
+  errorMessage,
+  proxyUrl,
+  type Asset,
+  type Job,
+  type Operation,
+  type Project,
+  type TimelineState,
+} from "@/lib/api";
+import { PreviewPlayer } from "@/lib/preview-player";
+import { clamp, formatMs, frameMs, placeClips } from "@/lib/timeline-math";
+import { isTerminal, useJobEvents } from "@/lib/use-job-events";
+
+type Toast = { kind: "error" | "info"; text: string } | null;
+
+export default function Editor({ projectId }: { projectId: string }) {
+  const [project, setProject] = useState<Project | null>(null);
+  const [state, setState] = useState<TimelineState | null>(null);
+  const [assets, setAssets] = useState<Asset[]>([]);
+  const [jobs, setJobs] = useState<Map<string, Job>>(new Map());
+  const [playhead, setPlayhead] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [markIn, setMarkIn] = useState<number | null>(null);
+  const [markOut, setMarkOut] = useState<number | null>(null);
+  const [pxPerSec, setPxPerSec] = useState(60);
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState<Toast>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const playerRef = useRef<PreviewPlayer | null>(null);
+
+  const notify = useCallback((text: string, kind: "error" | "info" = "error") => {
+    setToast({ kind, text });
+    window.setTimeout(() => setToast((t) => (t?.text === text ? null : t)), 6000);
+  }, []);
+
+  // ------------------------------------------------------------ loading
+
+  // fetchers return data only; state is set in .then callbacks
+  const fetchTimeline = useCallback(
+    () => api.GET("/api/projects/{project_id}/timeline", { params: { path: { project_id: projectId } } }),
+    [projectId],
+  );
+  const fetchJobs = useCallback(
+    () =>
+      Promise.all([
+        api.GET("/api/jobs", { params: { query: { project_id: projectId, kind: "render", limit: 20 } } }),
+        api.GET("/api/jobs", { params: { query: { kind: "ingest_asset", limit: 100 } } }),
+      ]).then(([mine, ingest]) => new Map([...(ingest.data ?? []), ...(mine.data ?? [])].map((j) => [j.id, j]))),
+    [projectId],
+  );
+
+  const loadTimeline = useCallback(
+    () => fetchTimeline().then(({ data, error }) => (data ? setState(data) : setLoadError(errorMessage(error)))),
+    [fetchTimeline],
+  );
+  const loadAssets = useCallback(() => api.GET("/api/assets").then(({ data }) => data && setAssets(data)), []);
+  const loadJobs = useCallback(() => fetchJobs().then(setJobs), [fetchJobs]);
+
+  useEffect(() => {
+    const fail = (e: unknown) => setLoadError(`Không kết nối được API: ${String(e)}`);
+    api
+      .GET("/api/projects/{project_id}", { params: { path: { project_id: projectId } } })
+      .then(({ data, error }) => (data ? setProject(data) : setLoadError(errorMessage(error))), fail);
+    fetchTimeline().then(({ data, error }) => (data ? setState(data) : setLoadError(errorMessage(error))), fail);
+    api.GET("/api/assets").then(({ data }) => data && setAssets(data), fail);
+    fetchJobs().then(setJobs, fail);
+  }, [projectId, fetchTimeline, fetchJobs]);
+
+  useJobEvents(
+    useCallback(
+      (job: Job) => {
+        if (job.kind === "render" && job.project_id !== projectId) return;
+        setJobs((m) => new Map(m).set(job.id, job));
+        if (job.kind === "ingest_asset" && isTerminal(job)) void loadAssets();
+      },
+      [projectId, loadAssets],
+    ),
+  );
+
+  // ------------------------------------------------------------ derived
+
+  const timeline = state?.timeline;
+  const placed = useMemo(() => placeClips(timeline?.main.clips ?? []), [timeline]);
+  const duration = state?.duration_ms ?? 0;
+  const assetMap = useMemo(() => new Map(assets.map((a) => [a.id, a])), [assets]);
+  const selected = placed.find((p) => p.clip.id === selectedId);
+  const frame = timeline ? frameMs(timeline.output.fps) : 1000 / 30;
+
+  const ingestJobs = useMemo(() => {
+    const m = new Map<string, Job>();
+    for (const j of [...jobs.values()].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+      if (j.kind === "ingest_asset" && j.asset_id) m.set(j.asset_id, j);
+    }
+    return m;
+  }, [jobs]);
+  const renderJobs = useMemo(
+    () =>
+      [...jobs.values()]
+        .filter((j) => j.kind === "render" && j.project_id === projectId)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at)),
+    [jobs, projectId],
+  );
+
+  // ------------------------------------------------------------ preview
+
+  useEffect(() => {
+    if (!videoRef.current) return;
+    const player = new PreviewPlayer(videoRef.current, proxyUrl, {
+      onTime: setPlayhead,
+      onPlayingChange: setPlaying,
+    });
+    playerRef.current = player;
+    return () => player.destroy();
+  }, []);
+
+  useEffect(() => {
+    playerRef.current?.setClips(placed);
+  }, [placed]);
+
+  const seek = useCallback((ms: number) => void playerRef.current?.seek(Math.round(ms)), []);
+
+  // ------------------------------------------------------------ editing
+
+  const run = useCallback(
+    async (ops: Operation[]): Promise<boolean> => {
+      if (!state || busy) return false;
+      setBusy(true);
+      try {
+        const { data, error, response } = await api.POST("/api/projects/{project_id}/timeline/ops", {
+          params: { path: { project_id: projectId } },
+          body: { base_version: state.version, ops },
+        });
+        if (data) {
+          setState(data);
+          return true;
+        }
+        if (response.status === 409) {
+          await loadTimeline();
+          notify("Timeline vừa bị thay đổi ở nơi khác — đã tải lại, hãy thử lại.", "info");
+        } else {
+          notify(errorMessage(error));
+        }
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [state, busy, projectId, loadTimeline, notify],
+  );
+
+  const undoRedo = useCallback(
+    async (which: "undo" | "redo") => {
+      if (!state || busy) return;
+      setBusy(true);
+      try {
+        const path =
+          which === "undo"
+            ? ("/api/projects/{project_id}/timeline/undo" as const)
+            : ("/api/projects/{project_id}/timeline/redo" as const);
+        const { data, error, response } = await api.POST(path, {
+          params: { path: { project_id: projectId } },
+          body: { base_version: state.version },
+        });
+        if (data) setState(data);
+        else if (response.status === 409) await loadTimeline();
+        else notify(errorMessage(error));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [state, busy, projectId, loadTimeline, notify],
+  );
+
+  const hasMark = markIn !== null && markOut !== null && Math.abs(markOut - markIn) >= 1;
+
+  const cutMarked = useCallback(async () => {
+    if (markIn === null || markOut === null) return;
+    const start = Math.round(clamp(Math.min(markIn, markOut), 0, duration));
+    const end = Math.round(clamp(Math.max(markIn, markOut), 0, duration));
+    if (end <= start) return;
+    if (await run([{ op: "cut_range", start_ms: start, end_ms: end }])) {
+      setMarkIn(null);
+      setMarkOut(null);
+      seek(start);
+    }
+  }, [markIn, markOut, duration, run, seek]);
+
+  const split = useCallback(() => {
+    if (playhead > 0 && playhead < duration) void run([{ op: "split_clip", at_ms: Math.round(playhead) }]);
+  }, [playhead, duration, run]);
+
+  const deleteSelectionOrMark = useCallback(() => {
+    if (hasMark) void cutMarked();
+    else if (selectedId) void run([{ op: "delete_clip", clip_id: selectedId }]).then((ok) => ok && setSelectedId(null));
+  }, [hasMark, cutMarked, selectedId, run]);
+
+  // keyboard shortcuts
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA") return;
+      const ctrl = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      if (ctrl && key === "z") {
+        e.preventDefault();
+        void undoRedo(e.shiftKey ? "redo" : "undo");
+      } else if (ctrl && key === "y") {
+        e.preventDefault();
+        void undoRedo("redo");
+      } else if (ctrl) {
+        return;
+      } else if (key === " ") {
+        e.preventDefault();
+        playerRef.current?.toggle();
+      } else if (key === "s") {
+        split();
+      } else if (key === "i") {
+        setMarkIn(playhead);
+      } else if (key === "o") {
+        setMarkOut(playhead);
+      } else if (key === "x") {
+        void cutMarked();
+      } else if (key === "escape") {
+        setMarkIn(null);
+        setMarkOut(null);
+        setSelectedId(null);
+      } else if (key === "delete" || key === "backspace") {
+        deleteSelectionOrMark();
+      } else if (key === "arrowleft") {
+        seek(playhead - (e.shiftKey ? 1000 : frame));
+      } else if (key === "arrowright") {
+        seek(playhead + (e.shiftKey ? 1000 : frame));
+      } else if (key === "home") {
+        seek(0);
+      } else if (key === "end") {
+        seek(duration);
+      } else {
+        return;
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undoRedo, split, cutMarked, deleteSelectionOrMark, seek, playhead, frame, duration]);
+
+  // ------------------------------------------------------------ render
+
+  if (loadError) {
+    return (
+      <main className="page">
+        <p className="error">{loadError}</p>
+        <Link href="/">← Danh sách project</Link>
+      </main>
+    );
+  }
+
+  return (
+    <div className="editor">
+      <header className="editor-head">
+        <Link href="/">←</Link>
+        <h1>{project?.name ?? "…"}</h1>
+        <span className="muted mono">v{state?.version ?? "…"}</span>
+        <button disabled={!state?.can_undo || busy} onClick={() => undoRedo("undo")} title="Ctrl+Z">
+          ↶ Hoàn tác
+        </button>
+        <button disabled={!state?.can_redo || busy} onClick={() => undoRedo("redo")} title="Ctrl+Shift+Z / Ctrl+Y">
+          ↷ Làm lại
+        </button>
+        <span style={{ flex: 1 }} />
+        <span className="muted">
+          <span className="kbd">Space</span> phát · <span className="kbd">S</span> tách · <span className="kbd">I</span>
+          /<span className="kbd">O</span> đánh dấu · <span className="kbd">X</span> cắt vùng ·{" "}
+          <span className="kbd">Del</span> xoá · <span className="kbd">←/→</span> 1 frame
+        </span>
+      </header>
+
+      <AssetPanel
+        assets={assets}
+        ingestJobs={ingestJobs}
+        onUploaded={() => {
+          void loadAssets();
+          void loadJobs();
+        }}
+        onAppend={(id) => void run([{ op: "insert_clip", asset_id: id }])}
+        onInsertAtPlayhead={(id) => void run([{ op: "insert_clip", asset_id: id, at_ms: Math.round(playhead) }])}
+        onError={notify}
+      />
+
+      <section className="preview">
+        <video ref={videoRef} playsInline preload="auto" onClick={() => playerRef.current?.toggle()} />
+        <div className="transport">
+          <button onClick={() => playerRef.current?.toggle()} disabled={!placed.length}>
+            {playing ? "⏸" : "▶"}
+          </button>
+          <span className="mono">
+            {formatMs(playhead)} / {formatMs(duration)}
+          </span>
+          {!placed.length && <span className="muted">Timeline trống — thêm video từ thư viện bên trái.</span>}
+        </div>
+      </section>
+
+      <div className="panel side" style={{ padding: 0, display: "flex", flexDirection: "column" }}>
+        {timeline && (
+          <Inspector
+            timeline={timeline}
+            selected={selected}
+            clipCount={placed.length}
+            playheadMs={playhead}
+            assets={assetMap}
+            run={run}
+          />
+        )}
+        <div style={{ padding: "0 10px 10px" }}>
+          {state && (
+            <RenderPanel
+              projectId={projectId}
+              version={state.version}
+              canRender={placed.length > 0}
+              jobs={renderJobs}
+              onError={notify}
+              onChanged={() => void loadJobs()}
+            />
+          )}
+        </div>
+      </div>
+
+      <section className="timeline">
+        <div className="tl-tools">
+          <button onClick={split} disabled={busy || playhead <= 0 || playhead >= duration} title="S">
+            ✂ Tách tại playhead
+          </button>
+          <button onClick={() => setMarkIn(playhead)} title="I">
+            Đánh dấu vào
+          </button>
+          <button onClick={() => setMarkOut(playhead)} title="O">
+            Đánh dấu ra
+          </button>
+          <button className="danger" onClick={() => void cutMarked()} disabled={busy || !hasMark} title="X">
+            Cắt vùng đánh dấu
+            {hasMark && ` (${formatMs(Math.abs((markOut ?? 0) - (markIn ?? 0)))})`}
+          </button>
+          <button
+            className="danger"
+            onClick={deleteSelectionOrMark}
+            disabled={busy || (!selectedId && !hasMark)}
+            title="Delete"
+          >
+            Xoá clip
+          </button>
+          <span style={{ flex: 1 }} />
+          <label className="row muted">
+            Zoom
+            <input
+              type="range"
+              min={5}
+              max={400}
+              value={pxPerSec}
+              onChange={(e) => setPxPerSec(Number(e.target.value))}
+            />
+          </label>
+        </div>
+        <TimelineView
+          placed={placed}
+          durationMs={duration}
+          playheadMs={playhead}
+          markIn={markIn}
+          markOut={markOut}
+          selectedId={selectedId}
+          pxPerSec={pxPerSec}
+          assets={assetMap}
+          onSeek={seek}
+          onSelect={setSelectedId}
+          onMove={(clipId, toIndex) => void run([{ op: "move_clip", clip_id: clipId, to_index: toIndex }])}
+        />
+      </section>
+
+      {toast && (
+        <div className={`toast ${toast.kind === "info" ? "info" : ""}`} onClick={() => setToast(null)}>
+          {toast.text}
+        </div>
+      )}
+    </div>
+  );
+}

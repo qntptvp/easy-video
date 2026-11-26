@@ -1,0 +1,67 @@
+/**
+ * Pure helpers mirroring the backend's derived timeline positions (magnetic main track).
+ * The backend is the source of truth; this is only for display and preview.
+ */
+
+export type ClipLike = { id: string; asset_id: string; in_ms: number; out_ms: number };
+
+export type PlacedClip<C extends ClipLike = ClipLike> = {
+  index: number;
+  clip: C;
+  start: number; // timeline ms
+  end: number; // timeline ms
+};
+
+export function placeClips<C extends ClipLike>(clips: readonly C[]): PlacedClip<C>[] {
+  let t = 0;
+  return clips.map((clip, index) => {
+    const start = t;
+    t += clip.out_ms - clip.in_ms;
+    return { index, clip, start, end: t };
+  });
+}
+
+export function totalDuration(placed: readonly PlacedClip[]): number {
+  return placed.length ? placed[placed.length - 1].end : 0;
+}
+
+/** Clip containing timeline time `ms` (a boundary belongs to the next clip). */
+export function clipAt<C extends ClipLike>(placed: readonly PlacedClip<C>[], ms: number): PlacedClip<C> | undefined {
+  return placed.find((p) => p.start <= ms && ms < p.end);
+}
+
+/** Timeline ms → source ms inside the clip under it. */
+export function sourceTimeAt(placed: readonly PlacedClip[], ms: number): number | undefined {
+  const p = clipAt(placed, ms);
+  return p ? p.clip.in_ms + (ms - p.start) : undefined;
+}
+
+export function clamp(v: number, lo: number, hi: number): number {
+  return Math.min(hi, Math.max(lo, v));
+}
+
+/** 83_456 → "01:23.456" (or "1:01:23.456" past an hour). */
+export function formatMs(ms: number): string {
+  const sign = ms < 0 ? "-" : "";
+  const a = Math.abs(Math.round(ms));
+  const h = Math.floor(a / 3_600_000);
+  const m = Math.floor((a % 3_600_000) / 60_000);
+  const s = Math.floor((a % 60_000) / 1000);
+  const r = a % 1000;
+  const mm = String(m).padStart(2, "0");
+  const ss = String(s).padStart(2, "0");
+  const rr = String(r).padStart(3, "0");
+  return h ? `${sign}${h}:${mm}:${ss}.${rr}` : `${sign}${mm}:${ss}.${rr}`;
+}
+
+/** Duration of one output frame in ms, e.g. 33.37 for 30000/1001. */
+export function frameMs(fps: { num: number; den: number }): number {
+  return (1000 * fps.den) / fps.num;
+}
+
+/** Stable colour per asset id, for clip blocks. */
+export function assetColor(assetId: string): string {
+  let h = 0;
+  for (let i = 0; i < assetId.length; i++) h = (h * 31 + assetId.charCodeAt(i)) >>> 0;
+  return `hsl(${h % 360} 55% 42%)`;
+}

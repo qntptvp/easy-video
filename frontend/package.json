@@ -1,0 +1,34 @@
+{
+  "name": "easy-video-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "gen:api": "cd ../backend && uv run python -m app.cli export-openapi && cd ../frontend && openapi-typescript openapi.json -o lib/api-types.ts"
+  },
+  "dependencies": {
+    "next": "16.4.6",
+    "openapi-fetch": "0.17.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.6",
+    "openapi-typescript": "7.13.0",
+    "prettier": "3.10.1",
+    "typescript": "^5",
+    "vitest": "5.1.2"
+  },
+  "packageManager": "pnpm@10.34.9"
+}

@@ -18,6 +18,10 @@ TEST_DB = os.environ.get("TEST_DATABASE_URL") or dotenv_values(REPO_ROOT / ".env
 )
 TEST_DATA_DIR = Path(tempfile.mkdtemp(prefix="easyvideo-test-data-"))
 
+_REAL_DB = os.environ.get("DATABASE_URL") or dotenv_values(REPO_ROOT / ".env").get("DATABASE_URL")
+if TEST_DB and TEST_DB == _REAL_DB:
+    raise pytest.UsageError("TEST_DATABASE_URL equals DATABASE_URL — tests would wipe the real DB")
+
 # Must happen before app.config.get_settings() is first called.
 if TEST_DB:
     os.environ["DATABASE_URL"] = TEST_DB

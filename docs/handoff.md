@@ -1,0 +1,84 @@
+# Chuyển dự án sang máy chạy chính
+
+Viết ngày 2026-11-26, khi giai đoạn 1 vừa xong trên máy dev (Windows, PG12 cài sẵn, không có Docker).
+
+## 1. Copy cái gì
+
+**Cách sạch nhất — dùng git** (tự bỏ qua mọi file không nên mang theo):
+
+```powershell
+# trên máy dev
+cd D:\code\easy-video
+git bundle create D:\easy-video.bundle --all
+# copy D:\easy-video.bundle sang máy mới, rồi trên máy mới:
+git clone D:\easy-video.bundle D:\code\easy-video
+```
+
+**Nếu copy cả thư mục**, KHÔNG mang theo (hoặc xoá sau khi copy):
+
+| Thư mục/file | Lý do |
+|---|---|
+| `backend\.venv` | Chứa đường dẫn tuyệt đối của máy cũ → hỏng. `setup.ps1` tự phát hiện và tạo lại |
+| `frontend\node_modules`, `frontend\.next` | Tạo lại bằng `pnpm install` |
+| `.env` | Trên máy dev nó trỏ tới Postgres tạm ở cổng **5433**. Máy mới phải tạo lại từ `.env.example` (cổng 5432, Docker) |
+| `data\` | Chỉ là media thử nghiệm. Không cần mang (DB máy mới trống, nên file cũ cũng không dùng được) |
+
+## 2. Cài trên máy mới
+
+Cần có (cài một lần, mở terminal mới sau khi cài):
+
+| Công cụ | Lệnh cài gợi ý | Ghi chú |
+|---|---|---|
+| Git | `winget install Git.Git` | |
+| uv | `winget install astral-sh.uv` | tự cài Python 3.12 cho dự án |
+| Node.js ≥ 20 | `winget install OpenJS.NodeJS.LTS` | |
+| pnpm 10 | `npm install -g pnpm@10` | |
+| FFmpeg ≥ 7 | `winget install Gyan.FFmpeg` | phải nằm trong PATH; bản "full" có `h264_nvenc` |
+| Docker Desktop | `winget install Docker.DockerDesktop` | chỉ để chạy Postgres 17 |
+| Driver NVIDIA mới | | để NVENC chạy; không có thì render tự lùi về x264 |
+
+Rồi:
+
+```powershell
+cd D:\code\easy-video
+powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
+powershell -ExecutionPolicy Bypass -File scripts\start.ps1
+```
+
+`setup.ps1`: kiểm tra công cụ → tạo `.env` và `frontend\.env.local` nếu chưa có → `uv sync` → `pnpm install` → bật Postgres (Docker) → `alembic upgrade head`.
+`start.ps1`: mở 4 cửa sổ (API :8000, worker cpu, worker gpu, frontend :3000) và mở trình duyệt.
+
+### Nếu không dùng Docker mà dùng Postgres cài sẵn
+
+Tạo user/DB (Postgres ≥ 12), sửa `DATABASE_URL` trong `.env`, rồi chạy `setup.ps1 -NoDocker`:
+
+```
+psql -U postgres -c "CREATE ROLE easyvideo LOGIN PASSWORD 'easyvideo';" -c "CREATE DATABASE easyvideo OWNER easyvideo;" -c "CREATE DATABASE easyvideo_test OWNER easyvideo;"
+```
+
+## 3. Kiểm tra máy mới đã chạy đúng
+
+```powershell
+cd backend
+uv run pytest            # 88 test; dùng DB easyvideo_test (TEST_DATABASE_URL, bị xoá sạch mỗi lần chạy)
+cd ..\frontend
+pnpm test; pnpm lint; pnpm typecheck
+```
+
+Với Docker, `setup.ps1` đã tự tạo DB `easyvideo_test`.
+
+Thử tay: tạo project → kéo một video vào Thư viện → đợi "sẵn sàng" → `+ Cuối` → `I`/`O`/`X` để cắt, `S` để tách, kéo thả clip để đổi thứ tự → `Ctrl+Z` → `Render MP4` → `Tải MP4`.
+Ô render ghi `nvenc` hay `x264` cho biết GPU có được dùng không.
+
+## 4. Trạng thái khi bàn giao
+
+- Giai đoạn 1 đã chạy được toàn bộ tiêu chí trong CLAUDE.md §9 trên máy dev (thử qua giao diện thật, render NVENC, kiểm tra nội dung bằng PSNR).
+- Backend: 88 test (operation, render tích hợp, API, hàng đợi job). Frontend: 8 test vitest, lint/typecheck sạch.
+- Chưa được thử trên Postgres 17 (máy dev chỉ có PG12). Schema chỉ dùng tính năng có từ PG 9.5 nên không dự kiến lỗi.
+- Giới hạn đã biết: xem `docs/decisions/0004-job-queue.md` (render nhiều trăm clip) và preview có thể khựng nhẹ ở ranh giới clip (render thì chính xác).
+
+## 5. Memory của Claude Code
+
+Bộ nhớ của Claude Code nằm ngoài repo (`%USERPROFILE%\.claude\projects\<tên-thư-mục>\memory\`), không đi theo khi copy repo.
+Mọi thứ cần thiết để làm tiếp đã nằm trong repo: `CLAUDE.md`, `docs/`. Nếu muốn mang memory theo, copy thư mục
+`C:\Users\<user>\.claude\projects\D--code-easy-video\memory\` sang cùng vị trí ở máy mới (giữ nguyên đường dẫn repo `D:\code\easy-video` để tên thư mục khớp).

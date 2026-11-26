@@ -95,10 +95,14 @@ backend/
     jobs/          # hàng đợi và worker
     analysis/      # proxy, transcribe, silence, scene, frames
     render/        # timeline -> FFmpeg
+    services/      # timeline_service: điểm vào DUY NHẤT để sửa timeline (REST và agent cùng gọi)
+    media/         # chạy ffmpeg/ffprobe (tiến độ, huỷ)
     agent/         # giai đoạn 3
   tests/
   alembic/
 frontend/
+  lib/api-types.ts # SINH TỰ ĐỘNG bằng `pnpm gen:api`, không sửa tay
+scripts/           # setup.ps1, start.ps1
 docs/
   legacy-notes.md
   timeline-schema.md
@@ -143,14 +147,26 @@ Giai đoạn 1 xong khi: tạo project, nhập video, cắt và ghép vài đo�
 
 Cập nhật mục này ngay khi các lệnh thật sự chạy được; không để lệnh chưa tồn tại.
 
+Đã kiểm chứng ngày 2026-11-26. Chuyển sang máy mới: xem `docs/handoff.md`.
+
 ```
-# (điền khi đã dựng xong khung dự án)
-# chạy Postgres:
-# chạy API:
-# chạy worker cpu / gpu:
-# chạy frontend:
-# test backend / frontend:
-# lint + type check:
+# cài đặt lần đầu (Windows, chạy lại được):
+powershell -ExecutionPolicy Bypass -File scripts\setup.ps1            # Postgres bằng Docker
+powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -NoDocker  # Postgres cài sẵn trên máy
+# chạy tất cả (API + 2 worker + frontend, mỗi cái một cửa sổ):
+powershell -ExecutionPolicy Bypass -File scripts\start.ps1   [-Prod]
+
+# chạy Postgres:            docker compose up -d --wait postgres
+# migration DB:             cd backend; uv run alembic upgrade head
+# chạy API:                 cd backend; uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
+# chạy worker cpu / gpu:    cd backend; uv run python -m app.jobs.worker --queue cpu   (gpu: --queue gpu)
+# chạy frontend:            cd frontend; pnpm dev        (http://localhost:3000)
+# test backend:             cd backend; uv run pytest    (test DB: TEST_DATABASE_URL trong .env, DB sẽ bị xoá sạch)
+# test frontend:            cd frontend; pnpm test
+# lint + type check:        cd backend; uv run ruff check app tests; uv run ruff format --check app tests; uv run mypy app
+#                           cd frontend; pnpm lint; pnpm typecheck; pnpm format:check
+# sinh lại type TS từ API:  cd frontend; pnpm gen:api    (sau mỗi lần đổi schema/API backend)
+# dọn file trung gian:      cd backend; uv run python -m app.cli clean [--renders]
 ```
 
 ## 12. Không làm
