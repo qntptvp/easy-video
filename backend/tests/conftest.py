@@ -28,6 +28,7 @@ if TEST_DB:
 os.environ["DATA_DIR"] = str(TEST_DATA_DIR)
 os.environ["RENDER_ENCODER"] = "x264"
 os.environ["PROXY_HEIGHT"] = "144"
+os.environ["WHISPER_LANGUAGE"] = ""  # tests expect auto-detect, whatever .env says
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
