@@ -1,6 +1,6 @@
 # Đề xuất: lớp AI tạo sinh (kiểu Seedance), không gắn với nhà cung cấp nào
 
-> Trạng thái: **ĐỀ XUẤT, CHỜ DUYỆT** (2026-11-26). Chưa có code. Định hướng chung: `docs/decisions/0006-product-direction.md`.
+> Trạng thái: **ĐÃ DUYỆT** (2026-11-26) với điều chỉnh của người dùng: **chạy local trước** trên máy chính (RAM 32GB, GPU 6GB); nối API ngoài là lựa chọn về sau. Chưa có code. Định hướng chung: `docs/decisions/0006-product-direction.md`.
 
 ## 1. Tình hình (tra cứu 2026-11-26)
 
@@ -62,12 +62,16 @@ kịch bản / storyboard  ──►  shot (prompt, thời lượng, tham chiế
 
 | Bước | Nội dung | Phụ thuộc |
 |---|---|---|
-| G1 | Lớp 1 + lớp 2 tối thiểu: một adapter đám mây, form "tạo clip" (prompt + ảnh tham chiếu), take vào thư viện | Không phụ thuộc v2; làm được sau giai đoạn 2 |
-| G2 | Thư viện nhân vật/phong cách; nối dài clip; adapter local | G1 |
+| G1 | Lớp 1 + lớp 2 tối thiểu: **adapter local** (mô hình mã nguồn mở vừa 6GB VRAM, chạy trong hàng đợi `gpu`), form "tạo clip" (prompt + ảnh tham chiếu), take vào thư viện. Làm trên máy chính | Không phụ thuộc v2; sau giai đoạn 2 |
+| G2 | Thư viện nhân vật/phong cách; nối dài clip; **adapter API ngoài (tuỳ chọn)**, kèm duyệt chi phí | G1 |
 | G3 | Storyboard + agent lập shot | Giai đoạn 3 (agent) |
 | G4 | Dự án dài: cảnh, timeline lồng nhau | v2, G3 |
 
-## 6. Quyết định chờ duyệt
+## 6. Các quyết định (đã duyệt 2026-11-26)
+
+Điều chỉnh khi duyệt: nhà cung cấp đầu tiên là **mô hình local**; quy tắc duyệt chi phí (mục 4) áp dụng cho adapter API ngoài khi có. Chọn mô hình local cụ thể khi bắt đầu G1 (thử trên máy chính, ghi vào `docs/decisions/`).
+
+Nội dung đã duyệt:
 
 1. Clip tạo sinh **là asset thường**; không đổi schema timeline cho việc này.
 2. Nhà cung cấp nằm sau interface `generation/`; không chọn cứng mô hình nào.

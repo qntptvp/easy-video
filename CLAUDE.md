@@ -130,7 +130,7 @@ docker-compose.yml
 | 3. Agent | Claude Agent SDK (Python), tool bọc quanh `operations`, hook để validate và ghi log | Chưa |
 | 4. YouTube | Upload, hẹn lịch, bình luận, có bước duyệt | Chưa |
 
-Định hướng dài hạn: `docs/decisions/0006-product-direction.md`. Lớp AI tạo sinh: `docs/generative-proposal.md` (đề xuất, chưa duyệt, chưa có trong lộ trình).
+Định hướng dài hạn: `docs/decisions/0006-product-direction.md`. Lớp AI tạo sinh: `docs/generative-proposal.md` (đã duyệt: local trước, API ngoài tuỳ chọn; làm sau giai đoạn 2b, trên máy chính).
 
 Chỉ làm giai đoạn đang ghi "Đang làm". Không dựng sẵn code cho giai đoạn sau, trừ việc giữ đúng các nguyên tắc ở mục 4.
 
