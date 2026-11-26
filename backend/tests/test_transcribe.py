@@ -376,3 +376,72 @@ async def test_real_tiny_model_on_sapi_speech(tmp_path: Path) -> None:
     assert len(words) > 20
     first = next(w for w in words if "welcome" in w.text.lower())
     assert first.start_ms < 1500  # speech starts right away
+
+
+# ------------------------------------------------------------------ filler cut API
+
+
+async def _asset_with(asset_id: str, transcript: bool) -> None:
+    ref = {"duration_ms": 10_000, "has_video": True, "has_audio": True}
+    async with get_sessionmaker()() as session:
+        session.add(
+            Asset(
+                id=asset_id,
+                original_name="x.mp4",
+                original_path="originals/x.mp4",
+                size_bytes=1,
+                status="ready",
+                probe={"ref": ref, "video_stream": 0, "audio_stream": 1},
+            )
+        )
+        session.add(
+            AssetAnalysis(
+                asset_id=asset_id,
+                kind="speech",
+                params={},
+                data={"duration_ms": 10_000, "segments": [[1000, 4000]]},
+            )
+        )
+        if transcript:
+            words = [
+                {"start_ms": s, "end_ms": e, "text": t, "prob": 0.9}
+                for s, e, t in [(1000, 1500, " Xin"), (2000, 2300, " ừm"), (3000, 4000, " chào")]
+            ]
+            data = {
+                "duration_ms": 10_000,
+                "language": "vi",
+                "segments": [
+                    {"start_ms": 1000, "end_ms": 4000, "text": "Xin ừm chào", "words": words}
+                ],
+            }
+            session.add(AssetAnalysis(asset_id=asset_id, kind="transcript", params={}, data=data))
+        await session.commit()
+
+
+@pytest.mark.db
+async def test_filler_cut_api(client: httpx.AsyncClient) -> None:
+    await _asset_with("ast_FCA1", transcript=True)
+    pid = (await client.post("/api/projects", json={"name": "p"})).json()["id"]
+    ops = [{"op": "insert_clip", "asset_id": "ast_FCA1"}]
+    r = await client.post(f"/api/projects/{pid}/timeline/ops", json={"base_version": 1, "ops": ops})
+    assert r.status_code == 200, r.text
+    url = f"/api/projects/{pid}/timeline/filler-cut"
+    r = await client.post(url, json={"base_version": 2, "dry_run": True})
+    assert r.status_code == 200, r.text
+    assert r.json()["ranges"] == [{"op": "cut_range", "start_ms": 1960, "end_ms": 2340}]
+    assert r.json()["state"] is None
+    r = await client.post(url, json={"base_version": 2})
+    assert r.status_code == 200 and r.json()["state"]["duration_ms"] == 10_000 - 380
+    r = await client.post(url, json={"base_version": 3})
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "no_op"
+
+    await _asset_with("ast_FCB2", transcript=False)
+    ops = [{"op": "insert_clip", "asset_id": "ast_FCB2"}]
+    r = await client.post(f"/api/projects/{pid}/timeline/ops", json={"base_version": 3, "ops": ops})
+    r = await client.post(url, json={"base_version": 4, "dry_run": True})
+    assert r.status_code == 422
+    assert r.json()["detail"] == {
+        "code": "transcript_missing",
+        "asset_ids": ["ast_FCB2"],
+        "message": "no transcript yet for assets: ast_FCB2",
+    }

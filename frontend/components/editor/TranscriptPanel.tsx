@@ -22,6 +22,9 @@ type Props = {
   onSeek: (ms: number) => void;
   /** language: undefined = server default (WHISPER_LANGUAGE), null = auto-detect, "vi"... = forced */
   onTranscribe: (assetId: string, language: string | null | undefined) => void;
+  /** Cut the timeline range [startMs, endMs) (an ordinary cut_range). Resolves true on success. */
+  onCut: (startMs: number, endMs: number) => Promise<boolean>;
+  busy: boolean;
 };
 
 const LANGS: [string, string][] = [
@@ -39,6 +42,40 @@ export default function TranscriptPanel(p: Props) {
     () => (q ? p.lines.filter((l) => foldText(l.words.map((w) => w.text).join("")).includes(q)) : p.lines),
     [p.lines, q],
   );
+  // word selection (click = select one word + seek, Shift+click = extend), over all lines
+  const offsets = useMemo(() => {
+    const m = new Map<string, number>();
+    let n = 0;
+    for (const l of p.lines) {
+      m.set(l.key, n);
+      n += l.words.length;
+    }
+    return m;
+  }, [p.lines]);
+  const flat = useMemo(() => p.lines.flatMap((l) => l.words), [p.lines]);
+  const [sel, setSel] = useState<{ a: number; b: number } | null>(null);
+  const [selFor, setSelFor] = useState(p.lines);
+  if (selFor !== p.lines) {
+    // timeline changed (e.g. after a cut): word indexes no longer mean the same words
+    setSelFor(p.lines);
+    setSel(null);
+  }
+  const lo = sel ? Math.min(sel.a, sel.b) : -1;
+  const hi = sel ? Math.max(sel.a, sel.b) : -1;
+  const selStart = sel ? flat[lo]?.start : undefined;
+  const selEnd = sel ? flat[hi]?.end : undefined;
+  const clickWord = (idx: number, shift: boolean, startMs: number) => {
+    if (shift && sel) setSel({ a: sel.a, b: idx });
+    else {
+      setSel({ a: idx, b: idx });
+      p.onSeek(startMs);
+    }
+  };
+  const cutSelection = async () => {
+    if (selStart === undefined || selEnd === undefined || selEnd <= selStart) return;
+    if (await p.onCut(selStart, selEnd)) setSel(null);
+  };
+
   const current = lineAt(p.lines, p.playheadMs);
   const currentKey = current >= 0 ? p.lines[current].key : null;
 
@@ -66,6 +103,21 @@ export default function TranscriptPanel(p: Props) {
         aria-label="Tìm trong lời thoại"
       />
       {q && <div className="muted">{matches.length} dòng khớp</div>}
+      {sel && selStart !== undefined && selEnd !== undefined ? (
+        <div className="transcript-selbar">
+          <span>
+            {hi - lo + 1} từ · {formatMs(selEnd - selStart)}
+          </span>
+          <button className="danger" disabled={p.busy} onClick={() => void cutSelection()} title="Ctrl+Z để hoàn tác">
+            ✂ Cắt đoạn này
+          </button>
+          <button onClick={() => setSel(null)}>Bỏ chọn</button>
+        </div>
+      ) : (
+        p.lines.length > 0 && (
+          <div className="muted transcript-hint">Bấm một từ để chọn, Shift+bấm để chọn tới từ khác.</div>
+        )
+      )}
       <div className="transcript-lines" ref={listRef}>
         {matches.map((l) => (
           <div key={l.key} data-key={l.key}>
@@ -79,17 +131,21 @@ export default function TranscriptPanel(p: Props) {
                 {formatMs(l.start).replace(/\.\d+$/, "")}
               </button>
               <span>
-                {l.words.map((w, i) => (
-                  <span
-                    key={i}
-                    className={`transcript-word ${
-                      l.key === currentKey && w.start <= p.playheadMs && p.playheadMs < w.end ? "now" : ""
-                    } ${q && foldText(w.text).includes(q) ? "hit" : ""}`}
-                    onClick={() => p.onSeek(w.start)}
-                  >
-                    {w.text}
-                  </span>
-                ))}
+                {l.words.map((w, i) => {
+                  const idx = (offsets.get(l.key) ?? 0) + i;
+                  const now = l.key === currentKey && w.start <= p.playheadMs && p.playheadMs < w.end;
+                  const hit = q && foldText(w.text).includes(q);
+                  const picked = idx >= lo && idx <= hi;
+                  return (
+                    <span
+                      key={i}
+                      className={`transcript-word ${now ? "now" : ""} ${hit ? "hit" : ""} ${picked ? "sel" : ""}`}
+                      onClick={(e) => clickWord(idx, e.shiftKey, w.start)}
+                    >
+                      {w.text}
+                    </span>
+                  );
+                })}
               </span>
             </div>
           </div>

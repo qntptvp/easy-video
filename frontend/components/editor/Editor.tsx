@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import AssetPanel from "./AssetPanel";
+import FillerCutBar from "./FillerCutBar";
 import Inspector from "./Inspector";
 import RenderPanel from "./RenderPanel";
 import SilenceCutBar from "./SilenceCutBar";
@@ -62,6 +63,7 @@ export default function Editor({ projectId }: { projectId: string }) {
   const [toast, setToast] = useState<Toast>(null);
   const [analyses, setAnalyses] = useState<Map<string, ClipAnalysis>>(new Map());
   const [silenceOpen, setSilenceOpen] = useState(false);
+  const [fillerOpen, setFillerOpen] = useState(false);
   const [previewCuts, setPreviewCuts] = useState<{ start_ms: number; end_ms: number }[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [transcripts, setTranscripts] = useState<Map<string, AssetTranscript | null>>(new Map());
@@ -558,6 +560,13 @@ export default function Editor({ projectId }: { projectId: string }) {
             playing={playing}
             onSeek={seek}
             onTranscribe={transcribe}
+            busy={busy}
+            onCut={(startMs, endMs) =>
+              run([{ op: "cut_range", start_ms: Math.round(startMs), end_ms: Math.round(endMs) }]).then((ok) => {
+                if (ok) seek(startMs);
+                return ok;
+              })
+            }
           />
         )}
         {sideTab === "clip" && timeline && (
@@ -627,6 +636,13 @@ export default function Editor({ projectId }: { projectId: string }) {
           <button onClick={() => setSilenceOpen((o) => !o)} disabled={!placed.length}>
             Tự cắt khoảng lặng…
           </button>
+          <button
+            onClick={() => setFillerOpen((o) => !o)}
+            disabled={!placed.length}
+            title="Cắt các tiếng ừ, ờ... dựa trên lời thoại"
+          >
+            Bỏ tiếng đệm…
+          </button>
           <span style={{ flex: 1 }} />
           <span className="row muted">
             Zoom
@@ -661,6 +677,19 @@ export default function Editor({ projectId }: { projectId: string }) {
             }}
             onError={notify}
             onClose={() => setSilenceOpen(false)}
+          />
+        )}
+        {fillerOpen && state && (
+          <FillerCutBar
+            projectId={projectId}
+            version={state.version}
+            onPreview={setPreviewCuts}
+            onApplied={(st) => {
+              setState(st);
+              notify("Đã bỏ tiếng đệm — Ctrl+Z để hoàn tác cả lượt.", "info");
+            }}
+            onError={notify}
+            onClose={() => setFillerOpen(false)}
           />
         )}
         <TrackBar

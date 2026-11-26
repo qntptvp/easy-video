@@ -7,7 +7,7 @@ fully visible in the history and undoable in one step.
 
 from collections.abc import Mapping, Sequence
 
-from app.schemas.analysis import SilenceRule
+from app.schemas.analysis import FillerRule, SilenceRule, TranscriptAnalysis
 from app.schemas.operations import CutRange
 from app.schemas.timeline import Timeline
 
@@ -69,5 +69,53 @@ def plan_silence_cuts(
             start = p.start_ms + (cut_a - c.in_ms)
             end = p.start_ms + (cut_b - c.in_ms)
             ranges.append(CutRange(start_ms=start, end_ms=end))
+    ranges.sort(key=lambda r: r.start_ms, reverse=True)
+    return ranges
+
+
+def norm_word(text: str) -> str:
+    return text.strip().strip(".,!?…;:\"'()-–—").lower()
+
+
+def plan_filler_cuts(
+    tl: Timeline,
+    transcript_by_asset: Mapping[str, TranscriptAnalysis],
+    rule: FillerRule,
+) -> list[CutRange]:
+    """Cut ranges (timeline ms) removing filler words ("ừ", "ờ"...) found in the transcripts.
+
+    Only words whose midpoint is still on the timeline count. Each cut is the word plus
+    `rule.padding_ms` on both sides, never reaching into the neighbouring words. Cuts closer
+    than two frames are merged (no sub-frame slivers left between them). Assets without a
+    transcript entry are skipped. Returned in DESCENDING order (see plan_silence_cuts).
+    """
+    fillers = {norm_word(w) for w in rule.words}
+    min_ms = tl.output.fps.min_clip_ms
+    ranges: list[CutRange] = []
+    for p in tl.placed():
+        c = p.clip
+        tr = transcript_by_asset.get(c.asset_id)
+        if tr is None:
+            continue
+        words = [w for seg in tr.segments for w in seg.words]
+        words.sort(key=lambda w: w.start_ms)
+        cuts: list[tuple[int, int]] = []
+        for i, w in enumerate(words):
+            mid = (w.start_ms + w.end_ms) // 2
+            if not (c.in_ms <= mid < c.out_ms) or norm_word(w.text) not in fillers:
+                continue
+            lo = words[i - 1].end_ms if i > 0 else 0
+            hi = words[i + 1].start_ms if i + 1 < len(words) else c.out_ms
+            a = max(c.in_ms, min(w.start_ms, max(lo, w.start_ms - rule.padding_ms)))
+            b = min(c.out_ms, max(w.end_ms, min(hi, w.end_ms + rule.padding_ms)))
+            if cuts and a - cuts[-1][1] < 2 * min_ms:
+                cuts[-1] = (cuts[-1][0], max(cuts[-1][1], b))
+            elif b > a:
+                cuts.append((a, b))
+        for a, b in cuts:
+            if b - a >= min_ms:
+                ranges.append(
+                    CutRange(start_ms=p.start_ms + a - c.in_ms, end_ms=p.start_ms + b - c.in_ms)
+                )
     ranges.sort(key=lambda r: r.start_ms, reverse=True)
     return ranges

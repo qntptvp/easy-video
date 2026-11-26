@@ -172,6 +172,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/timeline/filler-cut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Filler Cut Route
+         * @description Remove filler words ("ừ", "ờ"...) using the transcripts of the assets on the main track.
+         *
+         *     One new version of ordinary `cut_range` operations (undo reverts all of it).
+         *     `dry_run` only returns the plan.
+         */
+        post: operations["filler_cut_route"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assets": {
         parameters: {
             query?: never;
@@ -794,6 +817,54 @@ export interface components {
              */
             fade_ms: number;
         };
+        /** FillerCutIn */
+        FillerCutIn: {
+            /** Base Version */
+            base_version: number;
+            /**
+             * @default {
+             *       "words": [
+             *         "ừ",
+             *         "ừm",
+             *         "ờ",
+             *         "ờm",
+             *         "ơ",
+             *         "ư",
+             *         "hừm",
+             *         "um",
+             *         "uh",
+             *         "uhm",
+             *         "hmm",
+             *         "mm"
+             *       ],
+             *       "padding_ms": 40
+             *     }
+             */
+            rule: components["schemas"]["FillerRule"];
+            /**
+             * Dry Run
+             * @description Only return the ranges that would be cut
+             * @default false
+             */
+            dry_run: boolean;
+        };
+        /**
+         * FillerRule
+         * @description Which transcript words the automatic filler cut removes.
+         *
+         *     "à"/"a"/"ạ" are NOT in the default list: in Vietnamese they are often real particles
+         *     ("vậy à?", "dạ"), not hesitation sounds.
+         */
+        FillerRule: {
+            /** Words */
+            words?: string[];
+            /**
+             * Padding Ms
+             * @description Also cut this much around each word (never into the neighbouring words)
+             * @default 40
+             */
+            padding_ms: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1348,6 +1419,19 @@ export interface components {
             /** Segments */
             segments: components["schemas"]["TranscriptSegment"][];
         };
+        /** TranscriptMissingOut */
+        TranscriptMissingOut: {
+            /**
+             * Code
+             * @default transcript_missing
+             * @constant
+             */
+            code: "transcript_missing";
+            /** Message */
+            message: string;
+            /** Asset Ids */
+            asset_ids: string[];
+        };
         /** TranscriptOut */
         TranscriptOut: {
             transcript: components["schemas"]["TranscriptAnalysis"] | null;
@@ -1899,6 +1983,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnalysisMissingOut"] | components["schemas"]["OperationErrorOut"];
+                };
+            };
+        };
+    };
+    filler_cut_route: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FillerCutIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SilenceCutOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConflictOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscriptMissingOut"] | components["schemas"]["OperationErrorOut"];
                 };
             };
         };

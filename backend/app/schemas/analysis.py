@@ -92,6 +92,23 @@ class TranscriptAnalysis(_M):
         return self
 
 
+DEFAULT_FILLERS = ("ừ", "ừm", "ờ", "ờm", "ơ", "ư", "hừm", "um", "uh", "uhm", "hmm", "mm")
+
+
+class FillerRule(_M):
+    """Which transcript words the automatic filler cut removes.
+
+    "à"/"a"/"ạ" are NOT in the default list: in Vietnamese they are often real particles
+    ("vậy à?", "dạ"), not hesitation sounds.
+    """
+
+    words: list[str] = Field(default_factory=lambda: list(DEFAULT_FILLERS), min_length=1)
+    padding_ms: int = Field(
+        default=40, ge=0, le=500, description="Also cut this much around each word (never into "
+        "the neighbouring words)"
+    )  # fmt: skip
+
+
 class SilenceRule(_M):
     """How the automatic silence cut decides what to remove."""
 

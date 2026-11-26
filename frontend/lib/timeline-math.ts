@@ -297,19 +297,53 @@ export function timelineTranscript(
           end: p.start + Math.min(w.end_ms, out_ms) - in_ms,
         });
       }
-      if (!words.length) return;
-      out.push({
-        key: `${p.clip.id}:${si}`,
-        clipId: p.clip.id,
-        start: words[0].start,
-        end: words[words.length - 1].end,
-        words,
-        cutBefore: first && jump,
+      splitWords(words).forEach((chunk, k) => {
+        out.push({
+          key: `${p.clip.id}:${si}:${k}`,
+          clipId: p.clip.id,
+          start: chunk[0].start,
+          end: chunk[chunk.length - 1].end,
+          words: chunk,
+          cutBefore: first && jump,
+        });
+        first = false;
       });
-      first = false;
     });
     prev = p.clip;
   }
+  return out;
+}
+
+/** Display-only line breaking (the stored transcript is unchanged). */
+export const LINE_GAP_MS = 700;
+export const LINE_MAX_MS = 12_000;
+export const LINE_MAX_CHARS = 80;
+
+/**
+ * Split one segment's words into readable lines: at a pause >= LINE_GAP_MS, after a word ending
+ * a sentence (. ? !), or before a line would exceed LINE_MAX_MS / LINE_MAX_CHARS.
+ */
+export function splitWords(words: readonly TimelineWord[]): TimelineWord[][] {
+  const out: TimelineWord[][] = [];
+  let cur: TimelineWord[] = [];
+  let chars = 0;
+  for (const w of words) {
+    const prev = cur[cur.length - 1];
+    const brk =
+      prev !== undefined &&
+      (w.start - prev.end >= LINE_GAP_MS ||
+        /[.?!…]\s*$/.test(prev.text) ||
+        w.end - cur[0].start > LINE_MAX_MS ||
+        chars + w.text.length > LINE_MAX_CHARS);
+    if (brk) {
+      out.push(cur);
+      cur = [];
+      chars = 0;
+    }
+    cur.push(w);
+    chars += w.text.length;
+  }
+  if (cur.length) out.push(cur);
   return out;
 }
 

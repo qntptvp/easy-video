@@ -13,6 +13,7 @@ from app.operations import OperationError
 from app.schemas.api import (
     AnalysisMissingOut,
     ConflictOut,
+    FillerCutIn,
     JobOut,
     OperationErrorOut,
     ProjectCreate,
@@ -22,11 +23,12 @@ from app.schemas.api import (
     SilenceCutIn,
     SilenceCutOut,
     TimelineStateOut,
+    TranscriptMissingOut,
     UndoRedoIn,
     VersionOut,
 )
 from app.schemas.operations import OperationBatch
-from app.services import silence_cut
+from app.services import filler_cut, silence_cut
 from app.services import timeline_service as ts
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -228,6 +230,44 @@ async def silence_cut_route(
         return _conflict(e)
     except silence_cut.AnalysisMissing as e:
         out = AnalysisMissingOut(message=str(e), asset_ids=e.asset_ids)
+        return JSONResponse(status_code=422, content={"detail": out.model_dump()})
+    except OperationError as e:
+        return JSONResponse(status_code=422, content={"detail": e.to_dict()})
+    removed = sum(r.end_ms - r.start_ms for r in ranges)
+    return SilenceCutOut(ranges=ranges, removed_ms=removed, state=state)
+
+
+@router.post(
+    "/{project_id}/timeline/filler-cut",
+    response_model=SilenceCutOut,
+    responses={
+        409: {"model": ConflictOut},
+        422: {"model": TranscriptMissingOut | OperationErrorOut},
+    },
+)
+async def filler_cut_route(
+    project_id: uuid.UUID, body: FillerCutIn, session: Session
+) -> SilenceCutOut | JSONResponse:
+    """Remove filler words ("ừ", "ờ"...) using the transcripts of the assets on the main track.
+
+    One new version of ordinary `cut_range` operations (undo reverts all of it).
+    `dry_run` only returns the plan.
+    """
+    try:
+        if body.dry_run:
+            if await session.get(Project, project_id) is None:
+                raise HTTPException(404, "project not found")
+            ranges = await filler_cut.plan(session, project_id, body.base_version, body.rule)
+            state = None
+        else:
+            ranges, st = await filler_cut.apply(session, project_id, body.base_version, body.rule)
+            state = _out(st)
+    except ts.ProjectNotFound:
+        raise HTTPException(404, "project or version not found") from None
+    except ts.VersionConflict as e:
+        return _conflict(e)
+    except filler_cut.TranscriptMissing as e:
+        out = TranscriptMissingOut(message=str(e), asset_ids=e.asset_ids)
         return JSONResponse(status_code=422, content={"detail": out.model_dump()})
     except OperationError as e:
         return JSONResponse(status_code=422, content={"detail": e.to_dict()})

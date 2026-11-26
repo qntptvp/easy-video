@@ -27,6 +27,7 @@ import {
   timelineTranscript,
   lineAt,
   foldText,
+  splitWords,
 } from "./timeline-math";
 
 const clips = [
@@ -254,5 +255,22 @@ describe("timelineTranscript", () => {
 
   it("folds Vietnamese text for search", () => {
     expect(foldText("Chào các bạn, ĐƯỜNG đi")).toBe("chao cac ban, duong di");
+  });
+});
+
+describe("splitWords", () => {
+  const w = (start: number, end: number, text: string) => ({ start, end, text });
+  it("breaks at pauses, sentence ends and length", () => {
+    const words = [w(0, 300, " Xin"), w(300, 600, " chào."), w(600, 900, " Hôm"), w(2000, 2300, " nay")];
+    expect(splitWords(words).map((l) => l.map((x) => x.text.trim()).join(" "))).toEqual(["Xin chào.", "Hôm", "nay"]);
+    const long = Array.from({ length: 40 }, (_, i) => w(i * 400, i * 400 + 390, " chữ"));
+    const lines = splitWords(long);
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.every((l) => l[l.length - 1].end - l[0].start <= 12_000)).toBe(true);
+    expect(lines.flat()).toHaveLength(40);
+  });
+  it("keeps a single short line", () => {
+    expect(splitWords([w(0, 100, " a"), w(100, 200, " b")])).toHaveLength(1);
+    expect(splitWords([])).toEqual([]);
   });
 });

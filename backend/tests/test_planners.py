@@ -106,3 +106,56 @@ def test_clips_without_audio_are_untouched() -> None:
     )  # fmt: skip
     ranges = plan_silence_cuts(t, SPEECH, RULE)  # no entry for B needed
     assert [(r.start_ms, r.end_ms) for r in ranges] == [(5000, 5900)]  # only A's leading pause
+
+
+# ------------------------------------------------------------------ filler cut
+
+from app.operations.planners import plan_filler_cuts  # noqa: E402
+from app.schemas.analysis import FillerRule, TranscriptAnalysis  # noqa: E402
+
+
+def _tr(words: list[tuple[int, int, str]]) -> TranscriptAnalysis:
+    return TranscriptAnalysis.model_validate({
+        "duration_ms": 20_000, "language": "vi",
+        "segments": [{"start_ms": words[0][0], "end_ms": words[-1][1], "text": "x",
+                      "words": [{"start_ms": s, "end_ms": e, "text": f" {t}", "prob": 0.9}
+                                for s, e, t in words]}],
+    })  # fmt: skip
+
+
+WORDS = [(1000, 1400, "Xin"), (1400, 1800, "chào"), (2500, 2800, "ừm,"), (2900, 3300, "hôm"),
+         (3300, 3600, "nay"), (3600, 3800, "à"), (5000, 5200, "Ờ"), (5200, 5400, "ờ"),
+         (5500, 5900, "ăn")]  # fmt: skip
+
+
+def test_filler_plan_and_apply() -> None:
+    t = tl((A, 0, 10_000))
+    ranges = plan_filler_cuts(t, {A: _tr(WORDS)}, FillerRule(padding_ms=40))
+    # "ừm," ± 40 ms; "Ờ ờ" merged; "à" is not in the default list (real particle)
+    assert [(r.start_ms, r.end_ms) for r in ranges] == [(4960, 5440), (2460, 2840)]
+    out = apply_operations(t, ranges, OpContext(new_id=sequential_ids()))
+    assert out.duration_ms == 10_000 - 480 - 380
+
+
+def test_filler_padding_never_reaches_neighbours() -> None:
+    t = tl((A, 0, 10_000))
+    ranges = plan_filler_cuts(t, {A: _tr(WORDS)}, FillerRule(padding_ms=300))
+    # ừm: prev word ends 1800 (pad would reach 2200 → ok), next starts 2900 → capped
+    assert (2200, 2900) in [(r.start_ms, r.end_ms) for r in ranges]
+    # Ờ ờ: prev "à" ends 3800, next "ăn" starts 5500
+    assert (4700, 5500) in [(r.start_ms, r.end_ms) for r in ranges]
+
+
+def test_filler_only_words_still_on_timeline_and_in_timeline_time() -> None:
+    # clip covers source 2000..6000 only, placed after a 1000 ms clip of another asset
+    t = tl((B, 0, 1000), (A, 2000, 6000))
+    ranges = plan_filler_cuts(t, {A: _tr(WORDS)}, FillerRule(words=["ừm"], padding_ms=0))
+    assert [(r.start_ms, r.end_ms) for r in ranges] == [(1500, 1800)]  # 1000 + (2500-2000)
+    assert plan_filler_cuts(t, {}, FillerRule()) == []  # no transcript: untouched
+
+
+def test_filler_rule_validation() -> None:
+    with pytest.raises(ValidationError):
+        FillerRule(words=[])
+    with pytest.raises(ValidationError):
+        FillerRule(padding_ms=-1)

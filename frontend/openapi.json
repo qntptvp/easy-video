@@ -624,6 +624,78 @@
         }
       }
     },
+    "/api/projects/{project_id}/timeline/filler-cut": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Filler Cut Route",
+        "description": "Remove filler words (\"ừ\", \"ờ\"...) using the transcripts of the assets on the main track.\n\nOne new version of ordinary `cut_range` operations (undo reverts all of it).\n`dry_run` only returns the plan.",
+        "operationId": "filler_cut_route",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FillerCutIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SilenceCutOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TranscriptMissingOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OperationErrorOut"
+                    }
+                  ],
+                  "title": "Response 422 Filler Cut Route"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
     "/api/assets": {
       "get": {
         "tags": [
@@ -2086,6 +2158,71 @@
         "title": "Ducking",
         "description": "Lower this track while there is speech on the main track."
       },
+      "FillerCutIn": {
+        "properties": {
+          "base_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Base Version"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/FillerRule",
+            "default": {
+              "words": [
+                "ừ",
+                "ừm",
+                "ờ",
+                "ờm",
+                "ơ",
+                "ư",
+                "hừm",
+                "um",
+                "uh",
+                "uhm",
+                "hmm",
+                "mm"
+              ],
+              "padding_ms": 40
+            }
+          },
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run",
+            "description": "Only return the ranges that would be cut",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "base_version"
+        ],
+        "title": "FillerCutIn"
+      },
+      "FillerRule": {
+        "properties": {
+          "words": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Words"
+          },
+          "padding_ms": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Padding Ms",
+            "description": "Also cut this much around each word (never into the neighbouring words)",
+            "default": 40
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "FillerRule",
+        "description": "Which transcript words the automatic filler cut removes.\n\n\"à\"/\"a\"/\"ạ\" are NOT in the default list: in Vietnamese they are often real particles\n(\"vậy à?\", \"dạ\"), not hesitation sounds."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -3426,6 +3563,33 @@
         ],
         "title": "TranscriptAnalysis",
         "description": "Speech-to-text of one asset (faster-whisper), in SOURCE time.\n\nSegments are sorted by start; every time is inside [0, duration_ms] and start < end."
+      },
+      "TranscriptMissingOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "transcript_missing",
+            "title": "Code",
+            "default": "transcript_missing"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "asset_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Asset Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message",
+          "asset_ids"
+        ],
+        "title": "TranscriptMissingOut"
       },
       "TranscriptOut": {
         "properties": {

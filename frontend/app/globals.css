@@ -597,3 +597,25 @@ select {
   line-height: 1;
   padding-top: 2px;
 }
+
+.transcript-word.sel {
+  background: rgba(79, 140, 255, 0.35);
+}
+
+.transcript-selbar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  background: var(--panel-2);
+  border-radius: 6px;
+  padding: 4px 6px;
+}
+
+.transcript-selbar span {
+  flex: 1;
+}
+
+.transcript-hint {
+  font-size: 12px;
+}

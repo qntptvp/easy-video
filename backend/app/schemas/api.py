@@ -7,6 +7,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.analysis import (
+    FillerRule,
     SceneAnalysis,
     SilenceRule,
     SpeechAnalysis,
@@ -150,6 +151,19 @@ class SilenceCutIn(BaseModel):
     base_version: int = Field(ge=1)
     rule: SilenceRule = SilenceRule()
     dry_run: bool = Field(default=False, description="Only return the ranges that would be cut")
+
+
+class FillerCutIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    base_version: int = Field(ge=1)
+    rule: FillerRule = FillerRule()
+    dry_run: bool = Field(default=False, description="Only return the ranges that would be cut")
+
+
+class TranscriptMissingOut(BaseModel):
+    code: Literal["transcript_missing"] = "transcript_missing"
+    message: str
+    asset_ids: list[str]
 
 
 class SilenceCutOut(BaseModel):
