@@ -630,7 +630,25 @@
           "assets"
         ],
         "summary": "List Assets",
+        "description": "Library. Hidden assets are left out unless asked for (they stay usable by timelines).",
         "operationId": "list_assets",
+        "parameters": [
+          {
+            "name": "hidden",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "exclude",
+                "only",
+                "include"
+              ],
+              "type": "string",
+              "default": "exclude",
+              "title": "Hidden"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -642,6 +660,16 @@
                     "$ref": "#/components/schemas/AssetOut"
                   },
                   "title": "Response List Assets"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -743,6 +771,43 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Delete Asset",
+        "description": "Permanently delete the asset: original file, proxy/thumbnails and analysis.\n\nRefused (409) while ANY timeline version of any project uses it, because undo and\nrenders of old versions need the original. Delete those projects first, or just hide it.",
+        "operationId": "delete_asset",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "Still used by a timeline version, or a job is running"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/assets/{asset_id}/proxy": {
@@ -769,6 +834,83 @@
             "description": "Successful Response",
             "content": {
               "video/mp4": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{asset_id}/poster": {
+      "get": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Get Poster",
+        "operationId": "get_poster",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{asset_id}/thumbnails": {
+      "get": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Get Thumbnail Sheet",
+        "description": "Sprite sheet of frames; layout in GET /analysis → thumbnails.",
+        "operationId": "get_thumbnail_sheet",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/jpeg": {}
             }
           },
           "422": {
@@ -832,7 +974,7 @@
           "assets"
         ],
         "summary": "Analyze Asset",
-        "description": "(Re-)run local analysis: speech/silence (Silero VAD) and scene changes.",
+        "description": "(Re-)run local analysis: thumbnails, speech/silence (Silero VAD) and scene changes.",
         "operationId": "analyze_asset",
         "parameters": [
           {
@@ -852,6 +994,134 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{asset_id}/hide": {
+      "post": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Hide Asset",
+        "description": "Hide from the library. Nothing is deleted; timelines using it keep working.",
+        "operationId": "hide_asset",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{asset_id}/unhide": {
+      "post": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Unhide Asset",
+        "operationId": "unhide_asset",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{asset_id}/usage": {
+      "get": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Asset Usage",
+        "description": "Which projects (and which timeline versions, incl. undo history) use this asset.",
+        "operationId": "asset_usage",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetUsageOut"
                 }
               }
             }
@@ -1214,6 +1484,16 @@
                 "type": "null"
               }
             ]
+          },
+          "thumbnails": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThumbnailSheet"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -1271,6 +1551,16 @@
           "has_proxy": {
             "type": "boolean",
             "title": "Has Proxy"
+          },
+          "has_thumbnails": {
+            "type": "boolean",
+            "title": "Has Thumbnails",
+            "default": false
+          },
+          "hidden": {
+            "type": "boolean",
+            "title": "Hidden",
+            "default": false
           },
           "created_at": {
             "type": "string",
@@ -1350,6 +1640,62 @@
         ],
         "title": "AssetRef",
         "description": "Immutable ffprobe snapshot of a source file. Paths are NOT stored here."
+      },
+      "AssetUsageOut": {
+        "properties": {
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/AssetUsageProject"
+            },
+            "type": "array",
+            "title": "Projects"
+          },
+          "deletable": {
+            "type": "boolean",
+            "title": "Deletable",
+            "description": "True when no timeline version anywhere uses the asset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "projects",
+          "deletable"
+        ],
+        "title": "AssetUsageOut"
+      },
+      "AssetUsageProject": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Project Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "versions": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Versions",
+            "description": "Timeline versions that contain this asset"
+          },
+          "in_current": {
+            "type": "boolean",
+            "title": "In Current",
+            "description": "Used by the project's current (head) version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id",
+          "name",
+          "versions",
+          "in_current"
+        ],
+        "title": "AssetUsageProject"
       },
       "Clip": {
         "properties": {
@@ -2197,6 +2543,58 @@
         ],
         "title": "SplitClip",
         "description": "Split the clip under timeline time `at_ms` into two clips."
+      },
+      "ThumbnailSheet": {
+        "properties": {
+          "interval_ms": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Interval Ms"
+          },
+          "count": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Count"
+          },
+          "cols": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Cols"
+          },
+          "rows": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Rows"
+          },
+          "tile_width": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Tile Width"
+          },
+          "tile_height": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Tile Height"
+          },
+          "poster_ms": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Poster Ms"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "interval_ms",
+          "count",
+          "cols",
+          "rows",
+          "tile_width",
+          "tile_height",
+          "poster_ms"
+        ],
+        "title": "ThumbnailSheet",
+        "description": "Layout of `thumbs.jpg` (and the poster time)."
       },
       "Timeline": {
         "properties": {

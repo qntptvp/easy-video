@@ -15,13 +15,14 @@ from app.analysis.probe import ProbeError, ProbeResult, probe_file
 from app.analysis.proxy import build_proxy_args
 from app.analysis.scenes import detect_scenes
 from app.analysis.speech import detect_speech
+from app.analysis.thumbnails import make_thumbnails
 from app.config import Settings
 from app.jobs.queue import new_job
 from app.media.ffmpeg import CancelFn, FFmpegError, ProgressFn, run_ffmpeg
 from app.models import Asset, AssetAnalysis
 from app.render.plan import RenderSource
 from app.render.runner import render_timeline
-from app.schemas.analysis import SceneParams, SpeechParams
+from app.schemas.analysis import SceneParams, SpeechParams, ThumbnailParams
 from app.services.timeline_service import get_version
 
 
@@ -176,12 +177,21 @@ async def analyze_asset(ctx: JobContext) -> dict[str, Any]:
         proxy = from_data(s, asset.proxy_path) if asset.proxy_path else None
 
     results: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
+    if probe.video_stream is not None:
+        await ctx.progress(0.01, "extracting thumbnails")
+        tp = ThumbnailParams()
+        frames_src = proxy if proxy is not None and proxy.is_file() else src
+        sheet = await make_thumbnails(
+            s.ffmpeg_bin, frames_src, s.derived_dir / asset_id, probe.ref.duration_ms,
+            probe.ref.width, probe.ref.height, tp, should_cancel=ctx.is_cancelled,
+        )  # fmt: skip
+        results["thumbnails"] = (tp.model_dump(), sheet.model_dump(mode="json"))
     if probe.audio_stream is not None:
         sp = SpeechParams()
         speech = await detect_speech(
             s.ffmpeg_bin, src, probe.audio_stream, probe.ref.duration_ms,
             s.tmp_dir / "analyze" / str(ctx.job_id), sp,
-            on_progress=ctx.progress_fn(0.0, 0.8, "detecting speech"),
+            on_progress=ctx.progress_fn(0.05, 0.8, "detecting speech"),
             should_cancel=ctx.is_cancelled,
         )  # fmt: skip
         results["speech"] = (sp.model_dump(), speech.model_dump(mode="json"))
@@ -206,6 +216,7 @@ async def analyze_asset(ctx: JobContext) -> dict[str, Any]:
         "asset_id": asset_id,
         "speech_segments": len(results["speech"][1]["segments"]) if "speech" in results else None,
         "scene_cuts": len(results["scenes"][1]["cuts_ms"]) if "scenes" in results else None,
+        "thumbnails": results["thumbnails"][1]["count"] if "thumbnails" in results else None,
     }
 
 

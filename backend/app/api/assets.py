@@ -1,10 +1,13 @@
 import os
 import re
-from typing import Annotated
+import shutil
+from datetime import UTC, datetime
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import FileResponse
-from sqlalchemy import select
+from fastapi.responses import FileResponse, JSONResponse, Response
+from sqlalchemy import select, type_coerce
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.analysis.probe import ProbeResult
@@ -12,10 +15,16 @@ from app.config import get_settings
 from app.db import get_session
 from app.jobs.handlers import from_data, rel_to_data
 from app.jobs.queue import new_job
-from app.models import Asset, AssetAnalysis, Job
+from app.models import Asset, AssetAnalysis, Job, Project, TimelineVersion
 from app.operations import random_id
-from app.schemas.analysis import SceneAnalysis, SpeechAnalysis
-from app.schemas.api import AssetAnalysisOut, AssetOut, JobOut
+from app.schemas.analysis import SceneAnalysis, SpeechAnalysis, ThumbnailSheet
+from app.schemas.api import (
+    AssetAnalysisOut,
+    AssetOut,
+    AssetUsageOut,
+    AssetUsageProject,
+    JobOut,
+)
 
 router = APIRouter(prefix="/api/assets", tags=["assets"])
 Session = Annotated[AsyncSession, Depends(get_session)]
@@ -23,7 +32,7 @@ Session = Annotated[AsyncSession, Depends(get_session)]
 _EXT = re.compile(r"^\.[a-z0-9]{1,10}$")
 
 
-def asset_out(a: Asset) -> AssetOut:
+def asset_out(a: Asset, has_thumbnails: bool = False) -> AssetOut:
     ref = ProbeResult.model_validate(a.probe).ref if a.probe else None
     return AssetOut(
         id=a.id,
@@ -33,14 +42,43 @@ def asset_out(a: Asset) -> AssetOut:
         error=a.error,
         ref=ref,
         has_proxy=a.proxy_path is not None,
+        has_thumbnails=has_thumbnails,
+        hidden=a.hidden_at is not None,
         created_at=a.created_at,
     )
 
 
+async def _with_thumbs(session: AsyncSession, ids: list[str]) -> set[str]:
+    if not ids:
+        return set()
+    rows = await session.scalars(
+        select(AssetAnalysis.asset_id).where(
+            AssetAnalysis.asset_id.in_(ids), AssetAnalysis.kind == "thumbnails"
+        )
+    )
+    return set(rows)
+
+
+async def _get(session: AsyncSession, asset_id: str) -> Asset:
+    a = await session.get(Asset, asset_id)
+    if a is None:
+        raise HTTPException(404, "asset not found")
+    return a
+
+
 @router.get("", response_model=list[AssetOut])
-async def list_assets(session: Session) -> list[AssetOut]:
-    rows = await session.scalars(select(Asset).order_by(Asset.created_at.desc()))
-    return [asset_out(a) for a in rows]
+async def list_assets(
+    session: Session, hidden: Literal["exclude", "only", "include"] = "exclude"
+) -> list[AssetOut]:
+    """Library. Hidden assets are left out unless asked for (they stay usable by timelines)."""
+    stmt = select(Asset).order_by(Asset.created_at.desc())
+    if hidden == "exclude":
+        stmt = stmt.where(Asset.hidden_at.is_(None))
+    elif hidden == "only":
+        stmt = stmt.where(Asset.hidden_at.is_not(None))
+    rows = list(await session.scalars(stmt))
+    thumbs = await _with_thumbs(session, [a.id for a in rows])
+    return [asset_out(a, a.id in thumbs) for a in rows]
 
 
 @router.post(
@@ -103,10 +141,18 @@ async def upload_asset(
 
 @router.get("/{asset_id}", response_model=AssetOut)
 async def get_asset(asset_id: str, session: Session) -> AssetOut:
-    a = await session.get(Asset, asset_id)
-    if a is None:
-        raise HTTPException(404, "asset not found")
-    return asset_out(a)
+    a = await _get(session, asset_id)
+    return asset_out(a, asset_id in await _with_thumbs(session, [asset_id]))
+
+
+def _file(rel: str | None, what: str) -> FileResponse:
+    if rel is None:
+        raise HTTPException(404, f"{what} not available")
+    path = from_data(get_settings(), rel)
+    if not path.is_file():
+        raise HTTPException(404, f"{what} file missing")
+    media = "video/mp4" if path.suffix == ".mp4" else "image/jpeg"
+    return FileResponse(path, media_type=media)
 
 
 @router.get(
@@ -116,33 +162,52 @@ async def get_asset(asset_id: str, session: Session) -> AssetOut:
 )
 async def get_proxy(asset_id: str, session: Session) -> FileResponse:
     """Preview proxy (supports HTTP Range, so the browser can seek)."""
-    a = await session.get(Asset, asset_id)
-    if a is None or a.proxy_path is None:
-        raise HTTPException(404, "proxy not available")
-    path = from_data(get_settings(), a.proxy_path)
-    if not path.is_file():
-        raise HTTPException(404, "proxy file missing")
-    return FileResponse(path, media_type="video/mp4")
+    return _file((await _get(session, asset_id)).proxy_path, "proxy")
+
+
+@router.get(
+    "/{asset_id}/poster",
+    response_class=FileResponse,
+    responses={200: {"content": {"image/jpeg": {}}}},
+)
+async def get_poster(asset_id: str, session: Session) -> FileResponse:
+    await _get(session, asset_id)
+    return _file(f"derived/{asset_id}/poster.jpg", "poster")
+
+
+@router.get(
+    "/{asset_id}/thumbnails",
+    response_class=FileResponse,
+    responses={200: {"content": {"image/jpeg": {}}}},
+)
+async def get_thumbnail_sheet(asset_id: str, session: Session) -> FileResponse:
+    """Sprite sheet of frames; layout in GET /analysis → thumbnails."""
+    await _get(session, asset_id)
+    return _file(f"derived/{asset_id}/thumbs.jpg", "thumbnails")
 
 
 @router.get("/{asset_id}/analysis", response_model=AssetAnalysisOut)
 async def get_analysis(asset_id: str, session: Session) -> AssetAnalysisOut:
-    if await session.get(Asset, asset_id) is None:
-        raise HTTPException(404, "asset not found")
-    speech = await session.get(AssetAnalysis, (asset_id, "speech"))
-    scenes = await session.get(AssetAnalysis, (asset_id, "scenes"))
+    await _get(session, asset_id)
+    rows = {
+        r.kind: r.data
+        for r in await session.scalars(
+            select(AssetAnalysis).where(AssetAnalysis.asset_id == asset_id)
+        )
+    }
     return AssetAnalysisOut(
-        speech=SpeechAnalysis.model_validate(speech.data) if speech else None,
-        scenes=SceneAnalysis.model_validate(scenes.data) if scenes else None,
+        speech=SpeechAnalysis.model_validate(rows["speech"]) if "speech" in rows else None,
+        scenes=SceneAnalysis.model_validate(rows["scenes"]) if "scenes" in rows else None,
+        thumbnails=(
+            ThumbnailSheet.model_validate(rows["thumbnails"]) if "thumbnails" in rows else None
+        ),
     )
 
 
 @router.post("/{asset_id}/analyze", response_model=JobOut, status_code=202)
 async def analyze_asset(asset_id: str, session: Session) -> Job:
-    """(Re-)run local analysis: speech/silence (Silero VAD) and scene changes."""
-    a = await session.get(Asset, asset_id)
-    if a is None:
-        raise HTTPException(404, "asset not found")
+    """(Re-)run local analysis: thumbnails, speech/silence (Silero VAD) and scene changes."""
+    a = await _get(session, asset_id)
     if a.status != "ready":
         raise HTTPException(409, "asset is not ready yet")
     job = new_job("analyze_asset", {"asset_id": asset_id}, asset_id=asset_id)
@@ -150,3 +215,89 @@ async def analyze_asset(asset_id: str, session: Session) -> Job:
     await session.commit()
     await session.refresh(job)
     return job
+
+
+# ---------------------------------------------------------------- hide / delete
+
+
+@router.post("/{asset_id}/hide", response_model=AssetOut)
+async def hide_asset(asset_id: str, session: Session) -> AssetOut:
+    """Hide from the library. Nothing is deleted; timelines using it keep working."""
+    a = await _get(session, asset_id)
+    a.hidden_at = a.hidden_at or datetime.now(UTC)
+    await session.commit()
+    return await get_asset(asset_id, session)
+
+
+@router.post("/{asset_id}/unhide", response_model=AssetOut)
+async def unhide_asset(asset_id: str, session: Session) -> AssetOut:
+    a = await _get(session, asset_id)
+    a.hidden_at = None
+    await session.commit()
+    return await get_asset(asset_id, session)
+
+
+async def _usage(session: AsyncSession, asset_id: str) -> AssetUsageOut:
+    uses_asset = type_coerce(TimelineVersion.timeline, JSONB)["assets"].has_key(asset_id)
+    rows = (
+        await session.execute(
+            select(TimelineVersion.project_id, TimelineVersion.version, Project.name,
+                   Project.head_version)
+            .join(Project, Project.id == TimelineVersion.project_id)
+            .where(uses_asset)
+            .order_by(Project.name, TimelineVersion.version)
+        )
+    ).all()  # fmt: skip
+    projects: dict[object, AssetUsageProject] = {}
+    for project_id, version, name, head in rows:
+        p = projects.setdefault(
+            project_id,
+            AssetUsageProject(project_id=project_id, name=name, versions=[], in_current=False),
+        )
+        p.versions.append(version)
+        p.in_current = p.in_current or version == head
+    return AssetUsageOut(projects=list(projects.values()), deletable=not projects)
+
+
+@router.get("/{asset_id}/usage", response_model=AssetUsageOut)
+async def asset_usage(asset_id: str, session: Session) -> AssetUsageOut:
+    """Which projects (and which timeline versions, incl. undo history) use this asset."""
+    await _get(session, asset_id)
+    return await _usage(session, asset_id)
+
+
+@router.delete(
+    "/{asset_id}",
+    status_code=204,
+    response_class=Response,
+    responses={409: {"description": "Still used by a timeline version, or a job is running"}},
+)
+async def delete_asset(asset_id: str, session: Session) -> Response:
+    """Permanently delete the asset: original file, proxy/thumbnails and analysis.
+
+    Refused (409) while ANY timeline version of any project uses it, because undo and
+    renders of old versions need the original. Delete those projects first, or just hide it.
+    """
+    a = await _get(session, asset_id)
+    usage = await _usage(session, asset_id)
+    if not usage.deletable:
+        return JSONResponse(
+            status_code=409,
+            content={"detail": {"code": "asset_in_use", "message": "asset is used by timelines",
+                                "usage": usage.model_dump(mode="json")}},
+        )  # fmt: skip
+    active = await session.scalar(
+        select(Job.id).where(Job.asset_id == asset_id, Job.status.in_(("queued", "running")))
+    )
+    if active is not None:
+        return JSONResponse(
+            status_code=409,
+            content={"detail": {"code": "job_active", "message": "a job is still processing it"}},
+        )
+    s = get_settings()
+    original = from_data(s, a.original_path)
+    await session.delete(a)  # analyses cascade; jobs keep their history (asset_id → NULL)
+    await session.commit()
+    original.unlink(missing_ok=True)
+    shutil.rmtree(s.derived_dir / asset_id, ignore_errors=True)
+    return Response(status_code=204)

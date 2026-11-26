@@ -17,6 +17,8 @@ export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:800
 export const api = createClient<paths>({ baseUrl: API_URL });
 
 export const proxyUrl = (assetId: string) => `${API_URL}/api/assets/${assetId}/proxy`;
+export const posterUrl = (assetId: string) => `${API_URL}/api/assets/${assetId}/poster`;
+export const thumbSheetUrl = (assetId: string) => `${API_URL}/api/assets/${assetId}/thumbnails`;
 export const renderOutputUrl = (jobId: string) => `${API_URL}/api/jobs/${jobId}/output`;
 export const jobEventsUrl = () => `${API_URL}/api/jobs/events`;
 

@@ -55,12 +55,18 @@ async def analyze_missing() -> None:
     from app.models import Asset, AssetAnalysis
 
     async with get_sessionmaker()() as session:
-        analysed = select(AssetAnalysis.asset_id)
-        assets = list(
-            await session.scalars(
-                select(Asset).where(Asset.status == "ready", Asset.id.not_in(analysed))
-            )
-        )
+        ready = list(await session.scalars(select(Asset).where(Asset.status == "ready")))
+        have: dict[str, set[str]] = {}
+        for row in await session.scalars(select(AssetAnalysis)):
+            have.setdefault(row.asset_id, set()).add(row.kind)
+        assets = []
+        for a in ready:
+            probe = a.probe or {}
+            expected = {"thumbnails", "scenes"} if probe.get("video_stream") is not None else set()
+            if probe.get("audio_stream") is not None:
+                expected.add("speech")
+            if not expected <= have.get(a.id, set()):
+                assets.append(a)
         for a in assets:
             session.add(new_job("analyze_asset", {"asset_id": a.id}, asset_id=a.id))
         await session.commit()

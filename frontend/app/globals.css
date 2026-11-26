@@ -406,3 +406,29 @@ select {
   vertical-align: middle;
   margin-right: 4px;
 }
+
+.tl-film {
+  position: absolute;
+  bottom: 0;
+  background-repeat: no-repeat;
+  opacity: 0.85;
+  pointer-events: none;
+  border-right: 1px solid rgba(0, 0, 0, 0.4);
+}
+
+.asset-poster {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: #000;
+  border-radius: 4px;
+  margin-bottom: 6px;
+}
+
+.hidden-toggle {
+  margin-top: 12px;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+}

@@ -7,11 +7,13 @@ import {
   assetColor,
   clamp,
   cutOffsets,
+  filmstripTiles,
   formatMs,
   placeWithOverride,
   silentOffsets,
   trimRange,
   type PlacedClip,
+  type ThumbSheet,
   type TrimSide,
 } from "@/lib/timeline-math";
 
@@ -35,7 +37,13 @@ type Props = {
   previewCuts: { start_ms: number; end_ms: number }[];
 };
 
-export type ClipAnalysis = { speech?: [number, number][]; scenes?: number[] };
+export type ClipAnalysis = {
+  speech?: [number, number][];
+  scenes?: number[];
+  thumbs?: { sheet: ThumbSheet; url: string };
+};
+
+const FILM_H = 46; // px height of the filmstrip inside a clip block
 
 type TrimDrag = { clipId: string; side: TrimSide; startX: number; deltaMs: number };
 
@@ -205,6 +213,21 @@ export default function TimelineView(p: Props) {
                   const an = p.analyses.get(pc.clip.asset_id);
                   return (
                     <>
+                      {an?.thumbs &&
+                        filmstripTiles(pc.clip, pxPerMs, an.thumbs.sheet, FILM_H).map((t) => (
+                          <div
+                            key={`f${t.left}`}
+                            className="tl-film"
+                            style={{
+                              left: t.left,
+                              width: t.width,
+                              height: FILM_H,
+                              backgroundImage: `url(${an.thumbs!.url})`,
+                              backgroundSize: `${an.thumbs!.sheet.cols * t.width}px ${an.thumbs!.sheet.rows * FILM_H}px`,
+                              backgroundPosition: `-${(t.k % an.thumbs!.sheet.cols) * t.width}px -${Math.floor(t.k / an.thumbs!.sheet.cols) * FILM_H}px`,
+                            }}
+                          />
+                        ))}
                       {an?.speech &&
                         silentOffsets(pc.clip, an.speech).map(([a, b]) => (
                           <div

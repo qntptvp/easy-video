@@ -2,15 +2,18 @@
 
 import { useRef, useState } from "react";
 
-import { errorMessage, uploadAsset, type Asset, type Job } from "@/lib/api";
+import { api, errorMessage, posterUrl, uploadAsset, type Asset, type Job, type Schemas } from "@/lib/api";
 import { formatMs } from "@/lib/timeline-math";
 
+type Usage = Schemas["AssetUsageOut"];
+
 type Props = {
-  assets: Asset[];
+  assets: Asset[]; // includes hidden ones (shown in a separate section)
   ingestJobs: Map<string, Job>; // asset_id -> latest ingest job
   analyzeJobs: Map<string, Job>; // asset_id -> latest analysis job
   onAnalyze: (assetId: string) => void;
   onUploaded: () => void;
+  onChanged: () => void; // hidden / unhidden / deleted
   onAppend: (assetId: string) => void;
   onInsertAtPlayhead: (assetId: string) => void;
   onError: (msg: string) => void;
@@ -19,6 +22,7 @@ type Props = {
 export default function AssetPanel(p: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploads, setUploads] = useState<{ name: string; progress: number }[]>([]);
+  const [showHidden, setShowHidden] = useState(false);
 
   async function upload(files: FileList | null) {
     if (!files) return;
@@ -37,6 +41,16 @@ export default function AssetPanel(p: Props) {
     }
     if (inputRef.current) inputRef.current.value = "";
   }
+
+  async function setHidden(a: Asset, hidden: boolean) {
+    const path = hidden ? "/api/assets/{asset_id}/hide" : "/api/assets/{asset_id}/unhide";
+    const { error } = await api.POST(path, { params: { path: { asset_id: a.id } } });
+    if (error) p.onError(errorMessage(error));
+    p.onChanged();
+  }
+
+  const visible = p.assets.filter((a) => !a.hidden);
+  const hidden = p.assets.filter((a) => a.hidden);
 
   return (
     <aside className="panel lib">
@@ -72,39 +86,118 @@ export default function AssetPanel(p: Props) {
         </div>
       ))}
 
-      {p.assets.map((a) => {
-        const job = p.ingestJobs.get(a.id);
-        return (
-          <div key={a.id} className="asset">
-            <div className="asset-name">{a.original_name}</div>
-            <div className="muted mono">
-              {(a.size_bytes / 1e6).toFixed(1)} MB
-              {a.ref && ` · ${formatMs(a.ref.duration_ms)}`}
-              {a.ref?.width && ` · ${a.ref.width}×${a.ref.height}`}
-              {a.ref && !a.ref.has_audio && " · không tiếng"}
-            </div>
-            {a.status === "pending" && (
-              <>
-                <div className="muted">
-                  {job?.status === "running" ? (job.message ?? "đang xử lý") : "chờ worker cpu…"}
-                </div>
-                <div className="progress">
-                  <div style={{ width: `${(job?.progress ?? 0) * 100}%` }} />
-                </div>
-              </>
-            )}
-            {a.status === "failed" && <div className="error">Lỗi: {a.error}</div>}
-            {a.status === "ready" && (
-              <div className="row" style={{ marginTop: 6 }}>
-                <button onClick={() => p.onAppend(a.id)}>+ Cuối</button>
-                <button onClick={() => p.onInsertAtPlayhead(a.id)}>+ Tại playhead</button>
-              </div>
-            )}
-            {a.status === "ready" && <AnalysisStatus job={p.analyzeJobs.get(a.id)} onRun={() => p.onAnalyze(a.id)} />}
-          </div>
-        );
-      })}
+      {visible.map((a) => (
+        <AssetCard key={a.id} a={a} p={p}>
+          <button title="Ẩn khỏi thư viện (không xoá gì, khôi phục được)" onClick={() => setHidden(a, true)}>
+            Ẩn
+          </button>
+        </AssetCard>
+      ))}
+
+      {hidden.length > 0 && (
+        <div className="hidden-toggle" onClick={() => setShowHidden((s) => !s)}>
+          {showHidden ? "▾" : "▸"} Đã ẩn ({hidden.length})
+        </div>
+      )}
+      {showHidden &&
+        hidden.map((a) => (
+          <AssetCard key={a.id} a={a} p={p}>
+            <button onClick={() => setHidden(a, false)}>Hiện lại</button>
+            <DeleteButton a={a} onDone={p.onChanged} onError={p.onError} />
+          </AssetCard>
+        ))}
     </aside>
+  );
+}
+
+function AssetCard({ a, p, children }: { a: Asset; p: Props; children: React.ReactNode }) {
+  const job = p.ingestJobs.get(a.id);
+  return (
+    <div className="asset" style={a.hidden ? { opacity: 0.75 } : undefined}>
+      {a.has_thumbnails && (
+        // eslint-disable-next-line @next/next/no-img-element -- local API image, no optimisation wanted
+        <img className="asset-poster" src={posterUrl(a.id)} alt="" loading="lazy" />
+      )}
+      <div className="asset-name">{a.original_name}</div>
+      <div className="muted mono">
+        {(a.size_bytes / 1e6).toFixed(1)} MB
+        {a.ref && ` · ${formatMs(a.ref.duration_ms)}`}
+        {a.ref?.width && ` · ${a.ref.width}×${a.ref.height}`}
+        {a.ref && !a.ref.has_audio && " · không tiếng"}
+        {a.ref && !a.ref.has_video && " · chỉ có tiếng"}
+      </div>
+      {a.status === "pending" && (
+        <>
+          <div className="muted">{job?.status === "running" ? (job.message ?? "đang xử lý") : "chờ worker cpu…"}</div>
+          <div className="progress">
+            <div style={{ width: `${(job?.progress ?? 0) * 100}%` }} />
+          </div>
+        </>
+      )}
+      {a.status === "failed" && <div className="error">Lỗi: {a.error}</div>}
+      {a.status === "ready" && (
+        <div className="row" style={{ marginTop: 6 }}>
+          <button onClick={() => p.onAppend(a.id)}>+ Cuối</button>
+          <button onClick={() => p.onInsertAtPlayhead(a.id)}>+ Tại playhead</button>
+        </div>
+      )}
+      {a.status === "ready" && <AnalysisStatus job={p.analyzeJobs.get(a.id)} onRun={() => p.onAnalyze(a.id)} />}
+      <div className="row" style={{ marginTop: 6 }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Two-step permanent delete: first check usage, then confirm. No browser dialogs. */
+function DeleteButton({ a, onDone, onError }: { a: Asset; onDone: () => void; onError: (m: string) => void }) {
+  const [usage, setUsage] = useState<Usage | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function check() {
+    setBusy(true);
+    const { data, error } = await api.GET("/api/assets/{asset_id}/usage", { params: { path: { asset_id: a.id } } });
+    setBusy(false);
+    if (data) setUsage(data);
+    else onError(errorMessage(error));
+  }
+
+  async function remove() {
+    setBusy(true);
+    const { error } = await api.DELETE("/api/assets/{asset_id}", { params: { path: { asset_id: a.id } } });
+    setBusy(false);
+    if (error) onError(errorMessage(error));
+    onDone();
+  }
+
+  if (!usage) {
+    return (
+      <button className="danger" disabled={busy} onClick={check}>
+        Xoá hẳn…
+      </button>
+    );
+  }
+  if (!usage.deletable) {
+    return (
+      <div className="muted" style={{ fontSize: 12 }}>
+        Không xoá được — đang dùng trong{" "}
+        {usage.projects
+          .map((u) => `"${u.name}" (${u.in_current ? "bản hiện tại" : `lịch sử v${u.versions.join(", v")}`})`)
+          .join("; ")}
+        . Xoá các project đó trước, hoặc cứ để ẩn.
+      </div>
+    );
+  }
+  return (
+    <>
+      <button className="danger" disabled={busy} onClick={remove}>
+        Bấm để xoá vĩnh viễn
+      </button>
+      <button onClick={() => setUsage(null)}>Thôi</button>
+      <div className="muted" style={{ fontSize: 12, width: "100%" }}>
+        Xoá file gốc, proxy, thumbnail và kết quả phân tích. Không hoàn tác được.
+      </div>
+    </>
   );
 }
 
@@ -130,7 +223,7 @@ function AnalysisStatus({ job, onRun }: { job: Job | undefined; onRun: () => voi
   return (
     <div className="row muted" style={{ marginTop: 4, fontSize: 12 }}>
       <span style={{ flex: 1 }}>{text}</span>
-      <button disabled={busy} onClick={onRun} title="Chạy lại tìm lời nói/khoảng lặng và chuyển cảnh">
+      <button disabled={busy} onClick={onRun} title="Chạy lại: thumbnail, tìm lời nói/khoảng lặng, chuyển cảnh">
         ↻
       </button>
     </div>

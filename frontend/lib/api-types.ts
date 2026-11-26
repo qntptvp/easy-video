@@ -179,7 +179,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Assets */
+        /**
+         * List Assets
+         * @description Library. Hidden assets are left out unless asked for (they stay usable by timelines).
+         */
         get: operations["list_assets"];
         put?: never;
         /**
@@ -206,7 +209,14 @@ export interface paths {
         get: operations["get_asset"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Asset
+         * @description Permanently delete the asset: original file, proxy/thumbnails and analysis.
+         *
+         *     Refused (409) while ANY timeline version of any project uses it, because undo and
+         *     renders of old versions need the original. Delete those projects first, or just hide it.
+         */
+        delete: operations["delete_asset"];
         options?: never;
         head?: never;
         patch?: never;
@@ -224,6 +234,43 @@ export interface paths {
          * @description Preview proxy (supports HTTP Range, so the browser can seek).
          */
         get: operations["get_proxy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assets/{asset_id}/poster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Poster */
+        get: operations["get_poster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assets/{asset_id}/thumbnails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Thumbnail Sheet
+         * @description Sprite sheet of frames; layout in GET /analysis → thumbnails.
+         */
+        get: operations["get_thumbnail_sheet"];
         put?: never;
         post?: never;
         delete?: never;
@@ -260,9 +307,66 @@ export interface paths {
         put?: never;
         /**
          * Analyze Asset
-         * @description (Re-)run local analysis: speech/silence (Silero VAD) and scene changes.
+         * @description (Re-)run local analysis: thumbnails, speech/silence (Silero VAD) and scene changes.
          */
         post: operations["analyze_asset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assets/{asset_id}/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hide Asset
+         * @description Hide from the library. Nothing is deleted; timelines using it keep working.
+         */
+        post: operations["hide_asset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assets/{asset_id}/unhide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unhide Asset */
+        post: operations["unhide_asset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assets/{asset_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Asset Usage
+         * @description Which projects (and which timeline versions, incl. undo history) use this asset.
+         */
+        get: operations["asset_usage"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -418,6 +522,7 @@ export interface components {
         AssetAnalysisOut: {
             speech: components["schemas"]["SpeechAnalysis"] | null;
             scenes: components["schemas"]["SceneAnalysis"] | null;
+            thumbnails?: components["schemas"]["ThumbnailSheet"] | null;
         };
         /** AssetOut */
         AssetOut: {
@@ -437,6 +542,16 @@ export interface components {
             ref: components["schemas"]["AssetRef"] | null;
             /** Has Proxy */
             has_proxy: boolean;
+            /**
+             * Has Thumbnails
+             * @default false
+             */
+            has_thumbnails: boolean;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
             /**
              * Created At
              * Format: date-time
@@ -459,6 +574,36 @@ export interface components {
             /** Height */
             height?: number | null;
             fps?: components["schemas"]["Rational"] | null;
+        };
+        /** AssetUsageOut */
+        AssetUsageOut: {
+            /** Projects */
+            projects: components["schemas"]["AssetUsageProject"][];
+            /**
+             * Deletable
+             * @description True when no timeline version anywhere uses the asset
+             */
+            deletable: boolean;
+        };
+        /** AssetUsageProject */
+        AssetUsageProject: {
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Versions
+             * @description Timeline versions that contain this asset
+             */
+            versions: number[];
+            /**
+             * In Current
+             * @description Used by the project's current (head) version
+             */
+            in_current: boolean;
         };
         /** Clip */
         Clip: {
@@ -805,6 +950,26 @@ export interface components {
             op: "split_clip";
             /** At Ms */
             at_ms: number;
+        };
+        /**
+         * ThumbnailSheet
+         * @description Layout of `thumbs.jpg` (and the poster time).
+         */
+        ThumbnailSheet: {
+            /** Interval Ms */
+            interval_ms: number;
+            /** Count */
+            count: number;
+            /** Cols */
+            cols: number;
+            /** Rows */
+            rows: number;
+            /** Tile Width */
+            tile_width: number;
+            /** Tile Height */
+            tile_height: number;
+            /** Poster Ms */
+            poster_ms: number;
         };
         /** Timeline */
         Timeline: {
@@ -1341,7 +1506,9 @@ export interface operations {
     };
     list_assets: {
         parameters: {
-            query?: never;
+            query?: {
+                hidden?: "exclude" | "only" | "include";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1355,6 +1522,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssetOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -1425,6 +1601,42 @@ export interface operations {
             };
         };
     };
+    delete_asset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Still used by a timeline version, or a job is running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_proxy: {
         parameters: {
             query?: never;
@@ -1443,6 +1655,68 @@ export interface operations {
                 };
                 content: {
                     "video/mp4": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_poster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_thumbnail_sheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
                 };
             };
             /** @description Validation Error */
@@ -1505,6 +1779,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    hide_asset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unhide_asset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    asset_usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetUsageOut"];
                 };
             };
             /** @description Validation Error */

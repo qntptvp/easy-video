@@ -118,3 +118,62 @@ export function silentOffsets(clip: ClipLike, speech: readonly (readonly [number
 export function cutOffsets(clip: ClipLike, cuts: readonly number[]): number[] {
   return cuts.filter((t) => t > clip.in_ms && t < clip.out_ms).map((t) => t - clip.in_ms);
 }
+
+// ---------------------------------------------------------------- zoom (px per second, log scale)
+
+export const ZOOM_MIN = 0.2;
+export const ZOOM_MAX = 400;
+export const ZOOM_STEP = 1.5;
+
+export function clampZoom(pxPerSec: number): number {
+  return clamp(pxPerSec, ZOOM_MIN, ZOOM_MAX);
+}
+
+/** px/s → slider position 0..1000 (logarithmic, so long and short videos both get fine control) */
+export function zoomToSlider(pxPerSec: number): number {
+  return (1000 * Math.log(clampZoom(pxPerSec) / ZOOM_MIN)) / Math.log(ZOOM_MAX / ZOOM_MIN);
+}
+
+export function sliderToZoom(pos: number): number {
+  return clampZoom(ZOOM_MIN * Math.pow(ZOOM_MAX / ZOOM_MIN, clamp(pos, 0, 1000) / 1000));
+}
+
+/** Zoom that shows `durationMs` within `widthPx` (with a little margin). */
+export function fitZoom(durationMs: number, widthPx: number): number {
+  if (durationMs <= 0 || widthPx <= 0) return 60;
+  return clampZoom(((widthPx - 40) * 1000) / durationMs);
+}
+
+// ---------------------------------------------------------------- filmstrip
+
+export type ThumbSheet = {
+  interval_ms: number;
+  count: number;
+  cols: number;
+  rows: number;
+  tile_width: number;
+  tile_height: number;
+};
+
+/**
+ * Tiles to draw on a clip: tile j sits at `left` px inside the clip and shows sprite frame
+ * `k` (the source frame nearest to the tile's centre). Capped to keep the DOM small.
+ */
+export function filmstripTiles(
+  clip: ClipLike,
+  pxPerMs: number,
+  sheet: ThumbSheet,
+  tileHeightPx: number,
+  maxTiles = 300,
+): { left: number; k: number; width: number }[] {
+  const width = (tileHeightPx * sheet.tile_width) / sheet.tile_height;
+  const clipPx = (clip.out_ms - clip.in_ms) * pxPerMs;
+  const n = Math.min(maxTiles, Math.ceil(clipPx / width));
+  const out: { left: number; k: number; width: number }[] = [];
+  for (let j = 0; j < n; j++) {
+    const centreMs = clip.in_ms + (j * width + width / 2) / pxPerMs;
+    const k = clamp(Math.round(centreMs / sheet.interval_ms), 0, sheet.count - 1);
+    out.push({ left: j * width, k, width });
+  }
+  return out;
+}

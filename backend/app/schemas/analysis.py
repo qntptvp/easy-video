@@ -57,3 +57,25 @@ class SilenceRule(_M):
         if 2 * self.padding_ms >= self.min_silence_ms:
             raise ValueError("padding_ms must be less than half of min_silence_ms")
         return self
+
+
+class ThumbnailParams(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tile_height: int = 72
+    max_frames: int = 240
+    min_interval_ms: int = 1000
+    cols: int = 10
+    poster_height: int = 360
+
+
+class ThumbnailSheet(BaseModel):
+    """Layout of `thumbs.jpg` (and the poster time)."""
+
+    model_config = ConfigDict(extra="forbid")
+    interval_ms: int = Field(gt=0)
+    count: int = Field(gt=0)
+    cols: int = Field(gt=0)
+    rows: int = Field(gt=0)
+    tile_width: int = Field(gt=0)
+    tile_height: int = Field(gt=0)
+    poster_ms: int = Field(ge=0)

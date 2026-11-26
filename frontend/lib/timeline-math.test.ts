@@ -12,6 +12,12 @@ import {
   trimRange,
   silentOffsets,
   cutOffsets,
+  filmstripTiles,
+  fitZoom,
+  sliderToZoom,
+  zoomToSlider,
+  ZOOM_MAX,
+  ZOOM_MIN,
 } from "./timeline-math";
 
 const clips = [
@@ -110,5 +116,36 @@ describe("silentOffsets / cutOffsets", () => {
   });
   it("keeps only cuts strictly inside", () => {
     expect(cutOffsets(clip, [1000, 2500, 9000])).toEqual([1500]);
+  });
+});
+
+describe("zoom", () => {
+  it("maps slider ends to the zoom limits and back", () => {
+    expect(sliderToZoom(0)).toBeCloseTo(ZOOM_MIN);
+    expect(sliderToZoom(1000)).toBeCloseTo(ZOOM_MAX);
+    expect(zoomToSlider(sliderToZoom(437))).toBeCloseTo(437);
+  });
+  it("clamps", () => {
+    expect(zoomToSlider(10_000)).toBeCloseTo(1000);
+    expect(sliderToZoom(-5)).toBeCloseTo(ZOOM_MIN);
+  });
+  it("fits a 1 h timeline into 1440 px", () => {
+    expect(fitZoom(3_600_000, 1440)).toBeCloseTo(0.389, 2);
+    expect(fitZoom(0, 1000)).toBe(60);
+  });
+});
+
+describe("filmstripTiles", () => {
+  const sheet = { interval_ms: 1000, count: 20, cols: 10, rows: 2, tile_width: 128, tile_height: 72 };
+  it("picks the frame nearest each tile centre", () => {
+    // 10 s clip from source 5 s, 60 px/s → 600 px; tiles 48 px tall → 85.3 px wide → 8 tiles
+    const tiles = filmstripTiles({ id: "c", asset_id: "a", in_ms: 5000, out_ms: 15000 }, 0.06, sheet, 48);
+    expect(tiles.length).toBe(8);
+    expect(tiles[0].k).toBe(6); // centre at 5 s + 0.71 s
+    expect(tiles.map((t) => t.k)).toEqual([...tiles.map((t) => t.k)].sort((a, b) => a - b));
+    expect(tiles[tiles.length - 1].k).toBeLessThanOrEqual(19);
+  });
+  it("caps the tile count", () => {
+    expect(filmstripTiles({ id: "c", asset_id: "a", in_ms: 0, out_ms: 20000 }, 10, sheet, 48, 50).length).toBe(50);
   });
 });

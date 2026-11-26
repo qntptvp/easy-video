@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.schemas.analysis import SceneAnalysis, SilenceRule, SpeechAnalysis
+from app.schemas.analysis import SceneAnalysis, SilenceRule, SpeechAnalysis, ThumbnailSheet
 from app.schemas.operations import CutRange
 from app.schemas.timeline import AssetRef, OutputSettings, Timeline
 
@@ -62,6 +62,8 @@ class AssetOut(BaseModel):
     error: str | None
     ref: AssetRef | None
     has_proxy: bool
+    has_thumbnails: bool = False
+    hidden: bool = False
     created_at: datetime
 
 
@@ -117,6 +119,7 @@ class AssetAnalysisOut(BaseModel):
 
     speech: SpeechAnalysis | None
     scenes: SceneAnalysis | None
+    thumbnails: ThumbnailSheet | None = None
 
 
 class SilenceCutIn(BaseModel):
@@ -138,3 +141,15 @@ class AnalysisMissingOut(BaseModel):
     code: Literal["analysis_missing"] = "analysis_missing"
     message: str
     asset_ids: list[str]
+
+
+class AssetUsageProject(BaseModel):
+    project_id: uuid.UUID
+    name: str
+    versions: list[int] = Field(description="Timeline versions that contain this asset")
+    in_current: bool = Field(description="Used by the project's current (head) version")
+
+
+class AssetUsageOut(BaseModel):
+    projects: list[AssetUsageProject]
+    deletable: bool = Field(description="True when no timeline version anywhere uses the asset")

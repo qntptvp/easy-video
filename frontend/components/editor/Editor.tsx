@@ -14,6 +14,7 @@ import {
   api,
   errorMessage,
   proxyUrl,
+  thumbSheetUrl,
   type Asset,
   type Job,
   type Operation,
@@ -21,7 +22,17 @@ import {
   type TimelineState,
 } from "@/lib/api";
 import { PreviewPlayer } from "@/lib/preview-player";
-import { clamp, formatMs, frameMs, placeClips } from "@/lib/timeline-math";
+import {
+  clamp,
+  clampZoom,
+  fitZoom,
+  formatMs,
+  frameMs,
+  placeClips,
+  sliderToZoom,
+  ZOOM_STEP,
+  zoomToSlider,
+} from "@/lib/timeline-math";
 import { isTerminal, useJobEvents } from "@/lib/use-job-events";
 
 type Toast = { kind: "error" | "info"; text: string } | null;
@@ -84,6 +95,7 @@ export default function Editor({ projectId }: { projectId: string }) {
                 {
                   speech: data.speech?.segments as [number, number][] | undefined,
                   scenes: data.scenes?.cuts_ms,
+                  thumbs: data.thumbnails ? { sheet: data.thumbnails, url: thumbSheetUrl(assetId) } : undefined,
                 },
               ]
             : null,
@@ -95,7 +107,11 @@ export default function Editor({ projectId }: { projectId: string }) {
     () => fetchTimeline().then(({ data, error }) => (data ? setState(data) : setLoadError(errorMessage(error)))),
     [fetchTimeline],
   );
-  const loadAssets = useCallback(() => api.GET("/api/assets").then(({ data }) => data && setAssets(data)), []);
+  const loadAssets = useCallback(
+    () =>
+      api.GET("/api/assets", { params: { query: { hidden: "include" } } }).then(({ data }) => data && setAssets(data)),
+    [],
+  );
   const loadJobs = useCallback(() => fetchJobs().then(setJobs), [fetchJobs]);
 
   useEffect(() => {
@@ -104,7 +120,9 @@ export default function Editor({ projectId }: { projectId: string }) {
       .GET("/api/projects/{project_id}", { params: { path: { project_id: projectId } } })
       .then(({ data, error }) => (data ? setProject(data) : setLoadError(errorMessage(error))), fail);
     fetchTimeline().then(({ data, error }) => (data ? setState(data) : setLoadError(errorMessage(error))), fail);
-    api.GET("/api/assets").then(({ data }) => data && setAssets(data), fail);
+    api
+      .GET("/api/assets", { params: { query: { hidden: "include" } } })
+      .then(({ data }) => data && setAssets(data), fail);
     fetchJobs().then(setJobs, fail);
   }, [projectId, fetchTimeline, fetchJobs]);
 
@@ -115,6 +133,7 @@ export default function Editor({ projectId }: { projectId: string }) {
         setJobs((m) => new Map(m).set(job.id, job));
         if (job.kind === "ingest_asset" && isTerminal(job)) void loadAssets();
         if (job.kind === "analyze_asset" && job.status === "succeeded" && job.asset_id) {
+          void loadAssets(); // poster now available
           void fetchAnalysis(job.asset_id).then((r) => r && setAnalyses((m) => new Map(m).set(r[0], r[1])));
         }
       },
@@ -237,6 +256,12 @@ export default function Editor({ projectId }: { projectId: string }) {
     [state, busy, projectId, loadTimeline, notify],
   );
 
+  const zoomBy = useCallback((factor: number) => setPxPerSec((z) => clampZoom(z * factor)), []);
+  const zoomToFit = useCallback(() => {
+    const w = document.querySelector(".tl-scroll")?.clientWidth ?? window.innerWidth;
+    setPxPerSec(fitZoom(duration, w));
+  }, [duration]);
+
   const hasMark = markIn !== null && markOut !== null && Math.abs(markOut - markIn) >= 1;
 
   const cutMarked = useCallback(async () => {
@@ -296,6 +321,10 @@ export default function Editor({ projectId }: { projectId: string }) {
         seek(playhead - (e.shiftKey ? 1000 : frame));
       } else if (key === "arrowright") {
         seek(playhead + (e.shiftKey ? 1000 : frame));
+      } else if (key === "=" || key === "+") {
+        zoomBy(ZOOM_STEP);
+      } else if (key === "-") {
+        zoomBy(1 / ZOOM_STEP);
       } else if (key === "home") {
         seek(0);
       } else if (key === "end") {
@@ -306,7 +335,7 @@ export default function Editor({ projectId }: { projectId: string }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undoRedo, split, cutMarked, deleteSelectionOrMark, seek, playhead, frame, duration]);
+  }, [undoRedo, split, cutMarked, deleteSelectionOrMark, seek, playhead, frame, duration, zoomBy]);
 
   // ------------------------------------------------------------ render
 
@@ -335,7 +364,8 @@ export default function Editor({ projectId }: { projectId: string }) {
         <span className="muted">
           <span className="kbd">Space</span> phát · <span className="kbd">S</span> tách · <span className="kbd">I</span>
           /<span className="kbd">O</span> đánh dấu · <span className="kbd">X</span> cắt vùng ·{" "}
-          <span className="kbd">Del</span> xoá · <span className="kbd">←/→</span> 1 frame
+          <span className="kbd">Del</span> xoá · <span className="kbd">←/→</span> 1 frame ·{" "}
+          <span className="kbd">-/=</span> zoom
         </span>
       </header>
 
@@ -343,6 +373,7 @@ export default function Editor({ projectId }: { projectId: string }) {
         assets={assets}
         ingestJobs={ingestJobs}
         analyzeJobs={analyzeJobs}
+        onChanged={() => void loadAssets()}
         onAnalyze={(id) =>
           void api
             .POST("/api/assets/{asset_id}/analyze", { params: { path: { asset_id: id } } })
@@ -442,16 +473,26 @@ export default function Editor({ projectId }: { projectId: string }) {
             Tự cắt khoảng lặng…
           </button>
           <span style={{ flex: 1 }} />
-          <label className="row muted">
+          <span className="row muted">
             Zoom
+            <button onClick={() => zoomBy(1 / ZOOM_STEP)} title="Thu nhỏ (phím -)">
+              −
+            </button>
             <input
               type="range"
-              min={5}
-              max={400}
-              value={pxPerSec}
-              onChange={(e) => setPxPerSec(Number(e.target.value))}
+              min={0}
+              max={1000}
+              value={Math.round(zoomToSlider(pxPerSec))}
+              onChange={(e) => setPxPerSec(sliderToZoom(Number(e.target.value)))}
+              aria-label="Zoom"
             />
-          </label>
+            <button onClick={() => zoomBy(ZOOM_STEP)} title="Phóng to (phím =)">
+              +
+            </button>
+            <button onClick={zoomToFit} disabled={!duration} title="Cả timeline vừa khung nhìn">
+              Vừa khung
+            </button>
+          </span>
         </div>
         {silenceOpen && state && (
           <SilenceCutBar
