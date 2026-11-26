@@ -71,7 +71,7 @@ Thử tay: tạo project → kéo một video vào Thư viện → đợi "sẵn
 Ô render ghi `nvenc` hay `x264` cho biết GPU có được dùng không.
 
 Video test: bucket video mẫu của Google (`gtv-videos-bucket`) đã đóng (403 AccessDenied từ 2026), nên dùng
-`powershell -ExecutionPolicy Bypass -File scripts\make-test-media.ps1 [-Minutes 10]` để sinh 7 file vào `data	est-media\`:
+`powershell -ExecutionPolicy Bypass -File scripts\make-test-media.ps1 [-Minutes 10]` để sinh 7 file vào `data\test-media\`:
 video dài có khoảng lặng, 4K60 HEVC, video điện thoại xoay dọc, VFR MKV, 29.97 fps 4:3 PCM, không tiếng, chỉ có tiếng.
 Đã thử cả 7 qua ingest + render trên máy dev: đều đúng.
 
