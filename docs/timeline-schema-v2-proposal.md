@@ -1,6 +1,6 @@
 # Đề xuất schema timeline v2 — track phụ (nhạc nền, b-roll, hiệu ứng âm thanh)
 
-> Trạng thái: **ĐỀ XUẤT, CHỜ DUYỆT** (2026-11-26). Chưa có code nào dựa trên tài liệu này.
+> Trạng thái: **ĐÃ DUYỆT** (2026-11-26, mô hình Final Cut Pro — `docs/decisions/0006-product-direction.md`). Chưa triển khai.
 > Schema đang dùng: v1 (`docs/timeline-schema.md`). Khi được duyệt, nội dung này gộp vào đó.
 
 ## 1. Vấn đề
@@ -108,7 +108,7 @@ Lớn hơn mọi phần đã làm: schema + migration + ~10 operation + render c
 1. **Nhạc nền:** track audio tuyệt đối, âm lượng, fade, ducking theo VAD.
 2. **B-roll:** track video neo theo clip, cutaway toàn khung.
 
-## 8. Quyết định chờ duyệt
+## 8. Các quyết định (đã duyệt 2026-11-26)
 
 1. Thêm `tracks` vào schema v2, giữ nguyên track chính nối tiếp.
 2. **Hai kiểu vị trí:** b-roll/hiệu ứng **neo vào clip**; nhạc nền **tuyệt đối**. Quy tắc khi cắt/tách/xoá như mục 3.

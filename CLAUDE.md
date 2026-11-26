@@ -126,8 +126,11 @@ docker-compose.yml
 |---|---|---|
 | 1. Nền tảng | Schema timeline, operations, API, hệ thống job, render, giao diện dựng tay tối thiểu | Xong (2026-11-26, chờ kiểm chứng trên máy chính) |
 | 2. Phân tích local | Transcribe, khoảng lặng, chuyển cảnh, nút tự cắt khoảng lặng theo quy tắc | **Đang làm** — khoảng lặng, chuyển cảnh, tự cắt: xong; transcribe (GPU): làm trên máy chính |
+| 2b. Track phụ | Schema timeline v2 kiểu Final Cut: nhạc nền (bước 1), b-roll neo vào clip (bước 2) — `docs/timeline-schema-v2-proposal.md` | Chưa (đã duyệt thiết kế) |
 | 3. Agent | Claude Agent SDK (Python), tool bọc quanh `operations`, hook để validate và ghi log | Chưa |
 | 4. YouTube | Upload, hẹn lịch, bình luận, có bước duyệt | Chưa |
+
+Định hướng dài hạn: `docs/decisions/0006-product-direction.md`. Lớp AI tạo sinh: `docs/generative-proposal.md` (đề xuất, chưa duyệt, chưa có trong lộ trình).
 
 Chỉ làm giai đoạn đang ghi "Đang làm". Không dựng sẵn code cho giai đoạn sau, trừ việc giữ đúng các nguyên tắc ở mục 4.
 
