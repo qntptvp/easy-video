@@ -51,6 +51,25 @@ Mọi lựa chọn trên cấu hình được qua `.env` (xem `.env.example`).
 - Phụ đề trên timeline / burn-in khi render (sẽ phải đổi schema timeline).
 - Xuất SRT.
 
+## So sánh trên video thật của kênh (tiếng Việt, 2026-11-26)
+
+Hai video nấu ăn, 4,9 phút và 17,3 phút; ép ngôn ngữ `vi`, beam 5, có VAD.
+
+| | 4,9 phút | | 17,3 phút | |
+|---|---|---|---|---|
+| | turbo float16 | large-v3 int8_float16 | turbo float16 | large-v3 int8_float16 |
+| Thời gian | 9,5 s (×31) | 25,8 s (×11) | 23 s (×44) | 363 s (×2,9) |
+| VRAM đỉnh | 2,3 GB | 2,9 GB | 2,4 GB | 5,9 GB |
+| Bịa chữ | không | không | chuỗi "ừ ừ à à…" ở cuối | nặng: chữ Ba Lan/Nga/Hy Lạp, lặp câu, câu "Hãy subscribe cho kênh …" không có trong video |
+
+Kết luận: **giữ `large-v3-turbo` làm mặc định.** Model `large-v3` vẫn để trong `data/models` để thử về sau.
+
+Điểm yếu của turbo cần xử lý (`docs/captions-proposal.md`, bước A):
+- Câu rất dài và ít dấu câu ở video dài.
+- Có chuỗi bịa ở đoạn không còn ai nói.
+
+Cả hai model nghe sai cùng một số từ riêng (ví dụ "cá chích" thay vì "cá trích"), nên cần cách sửa chữ bằng tay.
+
 ## Ghi nhận
 
 Trên giọng đọc SAPI tiếng Anh, `large-v3-turbo` bỏ mất câu cuối "Thanks for watching." (model `tiny` thì vẫn nghe ra). Cần thử trên video thật của kênh trước khi kết luận về chất lượng.
