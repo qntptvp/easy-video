@@ -17,7 +17,14 @@ from app.schemas.timeline import SCHEMA_VERSION, Timeline
 
 Json = dict[str, Any]
 
-MIGRATIONS: dict[int, Callable[[Json], Json]] = {}
+
+def _v1_to_v2(data: Json) -> Json:
+    """v2 adds audio tracks and per-clip volume. Both have defaults; only `tracks` is new."""
+    data.setdefault("tracks", [])
+    return data
+
+
+MIGRATIONS: dict[int, Callable[[Json], Json]] = {1: _v1_to_v2}
 
 
 class UnsupportedSchemaVersion(Exception):

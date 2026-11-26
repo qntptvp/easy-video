@@ -125,6 +125,12 @@ async def render(ctx: JobContext) -> dict[str, Any]:
             raise PermanentJobError(f"project {project_id} has no version {version}")
         if not tl.main.clips:
             raise PermanentJobError("timeline is empty — nothing to render")
+        if any(t.items for t in tl.tracks) or any(c.volume_db for c in tl.main.clips):
+            # schema v2 step 1a (operations) is in; mixing lands in the next step.
+            # Never render something that silently differs from the timeline.
+            raise PermanentJobError(
+                "this timeline uses audio tracks or clip volume, which render does not mix yet"
+            )
         rows = (await session.scalars(select(Asset).where(Asset.id.in_(list(tl.assets))))).all()
     sources: dict[str, RenderSource] = {}
     for a in rows:

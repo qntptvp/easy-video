@@ -4,6 +4,7 @@ No I/O, no FastAPI, no database. Every function either returns a new, fully
 validated Timeline or raises OperationError.
 """
 
+import itertools
 from collections.abc import Callable, Mapping, Sequence
 
 from pydantic import ValidationError
@@ -11,16 +12,34 @@ from pydantic import ValidationError
 from app.operations.context import OpContext
 from app.operations.errors import OperationError
 from app.schemas.operations import (
+    AddItem,
+    AddTrack,
     CutRange,
     DeleteClip,
+    DeleteItem,
     InsertClip,
     MoveClip,
+    MoveItem,
     Operation,
+    RemoveTrack,
+    SetClipVolume,
+    SetItemAudio,
     SetOutput,
+    SetTrack,
     SplitClip,
     TrimClip,
+    TrimItem,
 )
-from app.schemas.timeline import AssetRef, Clip, MainTrack, OutputSettings, Timeline
+from app.schemas.timeline import (
+    MAX_TRACKS,
+    AssetRef,
+    AudioItem,
+    Clip,
+    MainTrack,
+    OutputSettings,
+    Timeline,
+    Track,
+)
 
 # ---------------------------------------------------------------- helpers
 
@@ -31,15 +50,21 @@ def _rebuild(
     *,
     output: OutputSettings | None = None,
     extra_assets: Mapping[str, AssetRef] | None = None,
+    tracks: Sequence[Track] | None = None,
 ) -> Timeline:
-    """Build the new timeline, pruning unused assets, and validate all invariants."""
+    """Build the new timeline, pruning unused assets, and validate all invariants.
+
+    Audio tracks are absolute: edits of the main track leave them untouched.
+    """
     pool = {**tl.assets, **(extra_assets or {})}
-    used = {c.asset_id for c in clips}
+    new_tracks = tuple(tracks) if tracks is not None else tl.tracks
+    used = {c.asset_id for c in clips} | {i.asset_id for t in new_tracks for i in t.items}
     try:
         return Timeline(
             output=output or tl.output,
             assets={k: v for k, v in pool.items() if k in used},
             main=MainTrack(clips=tuple(clips)),
+            tracks=new_tracks,
         )
     except ValidationError as e:
         msg = "; ".join(err["msg"] for err in e.errors())
@@ -88,7 +113,7 @@ def _split(tl: Timeline, index: int, offset: int, ctx: OpContext) -> tuple[Clip,
         )
     cut = clip.in_ms + offset
     left = clip.model_copy(update={"out_ms": cut})
-    right = Clip(id=ctx.new_id("clp"), asset_id=clip.asset_id, in_ms=cut, out_ms=clip.out_ms)
+    right = clip.model_copy(update={"id": ctx.new_id("clp"), "in_ms": cut})  # keeps volume etc.
     return left, right
 
 
@@ -247,6 +272,175 @@ def set_output(tl: Timeline, op: SetOutput, ctx: OpContext) -> Timeline:
     return _rebuild(tl, tl.main.clips, output=new)
 
 
+# ---------------------------------------------------------------- audio tracks (v2)
+
+
+def set_clip_volume(tl: Timeline, op: SetClipVolume, ctx: OpContext) -> Timeline:
+    index = _find(tl, op.clip_id)
+    clips = list(tl.main.clips)
+    clips[index] = clips[index].model_copy(update={"volume_db": op.volume_db})
+    return _rebuild(tl, clips)
+
+
+def _track_index(tl: Timeline, track_id: str) -> int:
+    for i, t in enumerate(tl.tracks):
+        if t.id == track_id:
+            return i
+    raise OperationError(
+        "track_not_found", f"track {track_id} not found", details={"track_id": track_id}
+    )
+
+
+def _item_pos(tl: Timeline, item_id: str) -> tuple[int, int]:
+    for ti, t in enumerate(tl.tracks):
+        for ii, item in enumerate(t.items):
+            if item.id == item_id:
+                return ti, ii
+    raise OperationError(
+        "item_not_found", f"item {item_id} not found", details={"item_id": item_id}
+    )
+
+
+def _with_items(track: Track, items: Sequence[AudioItem]) -> Track:
+    """Track with `items` sorted by start; overlapping items are an error."""
+    ordered = sorted(items, key=lambda i: i.start_ms)
+    for a, b in itertools.pairwise(ordered):
+        if b.start_ms < a.end_ms:
+            raise OperationError(
+                "item_overlap",
+                f"items {a.id} and {b.id} would overlap on track {track.id}",
+                details={"track_id": track.id, "items": [a.id, b.id]},
+            )
+    return track.model_copy(update={"items": tuple(ordered)})
+
+
+def _replace_track(tl: Timeline, index: int, track: Track) -> list[Track]:
+    tracks = list(tl.tracks)
+    tracks[index] = track
+    return tracks
+
+
+def add_track(tl: Timeline, op: AddTrack, ctx: OpContext) -> Timeline:
+    if len(tl.tracks) >= MAX_TRACKS:
+        raise OperationError("too_many_tracks", f"at most {MAX_TRACKS} tracks are allowed")
+    track = Track(id=ctx.new_id("trk"), name=op.name)
+    return _rebuild(tl, tl.main.clips, tracks=[*tl.tracks, track])
+
+
+def remove_track(tl: Timeline, op: RemoveTrack, ctx: OpContext) -> Timeline:
+    index = _track_index(tl, op.track_id)
+    return _rebuild(tl, tl.main.clips, tracks=[t for i, t in enumerate(tl.tracks) if i != index])
+
+
+def set_track(tl: Timeline, op: SetTrack, ctx: OpContext) -> Timeline:
+    index = _track_index(tl, op.track_id)
+    update: dict[str, object] = {}
+    if op.name is not None:
+        update["name"] = op.name
+    if op.volume_db is not None:
+        update["volume_db"] = op.volume_db
+    if op.muted is not None:
+        update["muted"] = op.muted
+    if op.ducking is not None:
+        update["ducking"] = op.ducking
+    if op.ducking_off:
+        update["ducking"] = None
+    track = tl.tracks[index].model_copy(update=update)
+    return _rebuild(tl, tl.main.clips, tracks=_replace_track(tl, index, track))
+
+
+def _audio_range(asset_id: str, asset: AssetRef, in_ms: int, out_ms: int, min_ms: int) -> None:
+    if not asset.has_audio:
+        raise OperationError(
+            "no_audio", f"asset {asset_id} has no audio", details={"asset_id": asset_id}
+        )
+    _check_source_range(asset_id, asset, in_ms, out_ms, min_ms)
+
+
+def add_item(tl: Timeline, op: AddItem, ctx: OpContext) -> Timeline:
+    index = _track_index(tl, op.track_id)
+    asset = tl.assets.get(op.asset_id) or ctx.assets.get(op.asset_id)
+    if asset is None:
+        raise OperationError(
+            "asset_not_found",
+            f"asset {op.asset_id} not found or not ready",
+            details={"asset_id": op.asset_id},
+        )
+    in_ms = op.in_ms if op.in_ms is not None else 0
+    out_ms = op.out_ms if op.out_ms is not None else asset.duration_ms
+    _audio_range(op.asset_id, asset, in_ms, out_ms, tl.output.fps.min_clip_ms)
+    item = AudioItem(
+        id=ctx.new_id("itm"), asset_id=op.asset_id, in_ms=in_ms, out_ms=out_ms, start_ms=op.at_ms
+    )
+    track = _with_items(tl.tracks[index], [*tl.tracks[index].items, item])
+    return _rebuild(
+        tl,
+        tl.main.clips,
+        tracks=_replace_track(tl, index, track),
+        extra_assets={op.asset_id: asset},
+    )
+
+
+def move_item(tl: Timeline, op: MoveItem, ctx: OpContext) -> Timeline:
+    ti, ii = _item_pos(tl, op.item_id)
+    target = _track_index(tl, op.track_id) if op.track_id is not None else ti
+    item = tl.tracks[ti].items[ii]
+    if target == ti and item.start_ms == op.at_ms:
+        raise OperationError("no_op", f"item {item.id} is already there")
+    moved = item.model_copy(update={"start_ms": op.at_ms})
+    tracks = list(tl.tracks)
+    tracks[ti] = tracks[ti].model_copy(
+        update={"items": tuple(x for x in tracks[ti].items if x.id != item.id)}
+    )
+    tracks[target] = _with_items(tracks[target], [*tracks[target].items, moved])
+    return _rebuild(tl, tl.main.clips, tracks=tracks)
+
+
+def _update_item(tl: Timeline, item_id: str, update: Mapping[str, object]) -> Timeline:
+    ti, ii = _item_pos(tl, item_id)
+    old = tl.tracks[ti].items[ii]
+    try:
+        new = AudioItem.model_validate({**old.model_dump(), **update})
+    except ValidationError as e:
+        msg = "; ".join(err["msg"] for err in e.errors())
+        raise OperationError("invalid_result", f"invalid item settings: {msg}") from None
+    if new == old:
+        raise OperationError("no_op", f"item {item_id} unchanged")
+    items = [new if x.id == item_id else x for x in tl.tracks[ti].items]
+    return _rebuild(
+        tl, tl.main.clips, tracks=_replace_track(tl, ti, _with_items(tl.tracks[ti], items))
+    )
+
+
+def trim_item(tl: Timeline, op: TrimItem, ctx: OpContext) -> Timeline:
+    ti, ii = _item_pos(tl, op.item_id)
+    item = tl.tracks[ti].items[ii]
+    in_ms = op.in_ms if op.in_ms is not None else item.in_ms
+    out_ms = op.out_ms if op.out_ms is not None else item.out_ms
+    _audio_range(item.asset_id, tl.assets[item.asset_id], in_ms, out_ms, tl.output.fps.min_clip_ms)
+    return _update_item(tl, op.item_id, {"in_ms": in_ms, "out_ms": out_ms})
+
+
+def delete_item(tl: Timeline, op: DeleteItem, ctx: OpContext) -> Timeline:
+    ti, _ = _item_pos(tl, op.item_id)
+    track = tl.tracks[ti]
+    track = track.model_copy(update={"items": tuple(x for x in track.items if x.id != op.item_id)})
+    return _rebuild(tl, tl.main.clips, tracks=_replace_track(tl, ti, track))
+
+
+def set_item_audio(tl: Timeline, op: SetItemAudio, ctx: OpContext) -> Timeline:
+    update = {
+        k: v
+        for k, v in (
+            ("volume_db", op.volume_db),
+            ("fade_in_ms", op.fade_in_ms),
+            ("fade_out_ms", op.fade_out_ms),
+        )
+        if v is not None
+    }
+    return _update_item(tl, op.item_id, update)
+
+
 # ---------------------------------------------------------------- dispatch
 
 _HANDLERS: dict[type, Callable[[Timeline, Operation, OpContext], Timeline]] = {
@@ -257,6 +451,15 @@ _HANDLERS: dict[type, Callable[[Timeline, Operation, OpContext], Timeline]] = {
     MoveClip: move_clip,  # type: ignore[dict-item]
     TrimClip: trim_clip,  # type: ignore[dict-item]
     SetOutput: set_output,  # type: ignore[dict-item]
+    SetClipVolume: set_clip_volume,  # type: ignore[dict-item]
+    AddTrack: add_track,  # type: ignore[dict-item]
+    RemoveTrack: remove_track,  # type: ignore[dict-item]
+    SetTrack: set_track,  # type: ignore[dict-item]
+    AddItem: add_item,  # type: ignore[dict-item]
+    MoveItem: move_item,  # type: ignore[dict-item]
+    TrimItem: trim_item,  # type: ignore[dict-item]
+    DeleteItem: delete_item,  # type: ignore[dict-item]
+    SetItemAudio: set_item_audio,  # type: ignore[dict-item]
 }
 
 

@@ -502,6 +502,46 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AddItem
+         * @description Place a source range on an audio track at ABSOLUTE timeline time `at_ms`.
+         */
+        AddItem: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "add_item";
+            /** Track Id */
+            track_id: string;
+            /** Asset Id */
+            asset_id: string;
+            /** In Ms */
+            in_ms?: number | null;
+            /** Out Ms */
+            out_ms?: number | null;
+            /**
+             * At Ms
+             * @default 0
+             */
+            at_ms: number;
+        };
+        /**
+         * AddTrack
+         * @description Add an empty audio track (music, ambience, sound effects).
+         */
+        AddTrack: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "add_track";
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+        };
         /** AnalysisMissingOut */
         AnalysisMissingOut: {
             /**
@@ -605,6 +645,40 @@ export interface components {
              */
             in_current: boolean;
         };
+        /**
+         * AudioItem
+         * @description A piece of audio at an ABSOLUTE timeline position (music, ambience).
+         *
+         *     Cutting the main track never moves or cuts it; whatever extends past the end of
+         *     the main track is simply not rendered.
+         */
+        AudioItem: {
+            /** Id */
+            id: string;
+            /** Asset Id */
+            asset_id: string;
+            /** In Ms */
+            in_ms: number;
+            /** Out Ms */
+            out_ms: number;
+            /** Start Ms */
+            start_ms: number;
+            /**
+             * Volume Db
+             * @default 0
+             */
+            volume_db: number;
+            /**
+             * Fade In Ms
+             * @default 0
+             */
+            fade_in_ms: number;
+            /**
+             * Fade Out Ms
+             * @default 0
+             */
+            fade_out_ms: number;
+        };
         /** Clip */
         Clip: {
             /** Id */
@@ -615,6 +689,11 @@ export interface components {
             in_ms: number;
             /** Out Ms */
             out_ms: number;
+            /**
+             * Volume Db
+             * @default 0
+             */
+            volume_db: number;
         };
         /** ConflictOut */
         ConflictOut: {
@@ -656,6 +735,32 @@ export interface components {
             op: "delete_clip";
             /** Clip Id */
             clip_id: string;
+        };
+        /** DeleteItem */
+        DeleteItem: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "delete_item";
+            /** Item Id */
+            item_id: string;
+        };
+        /**
+         * Ducking
+         * @description Lower this track while there is speech on the main track.
+         */
+        Ducking: {
+            /**
+             * Under Speech Db
+             * @default -10
+             */
+            under_speech_db: number;
+            /**
+             * Fade Ms
+             * @default 300
+             */
+            fade_ms: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -772,6 +877,23 @@ export interface components {
             to_index: number;
         };
         /**
+         * MoveItem
+         * @description Move an item to timeline time `at_ms`, optionally onto another track.
+         */
+        MoveItem: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "move_item";
+            /** Item Id */
+            item_id: string;
+            /** At Ms */
+            at_ms: number;
+            /** Track Id */
+            track_id?: string | null;
+        };
+        /**
          * OperationBatch
          * @description Apply `ops` in order, atomically, on top of `base_version`. Produces one new version.
          */
@@ -779,7 +901,7 @@ export interface components {
             /** Base Version */
             base_version: number;
             /** Ops */
-            ops: (components["schemas"]["InsertClip"] | components["schemas"]["CutRange"] | components["schemas"]["SplitClip"] | components["schemas"]["DeleteClip"] | components["schemas"]["MoveClip"] | components["schemas"]["TrimClip"] | components["schemas"]["SetOutput"])[];
+            ops: (components["schemas"]["InsertClip"] | components["schemas"]["CutRange"] | components["schemas"]["SplitClip"] | components["schemas"]["DeleteClip"] | components["schemas"]["MoveClip"] | components["schemas"]["TrimClip"] | components["schemas"]["SetOutput"] | components["schemas"]["SetClipVolume"] | components["schemas"]["AddTrack"] | components["schemas"]["RemoveTrack"] | components["schemas"]["SetTrack"] | components["schemas"]["AddItem"] | components["schemas"]["MoveItem"] | components["schemas"]["TrimItem"] | components["schemas"]["DeleteItem"] | components["schemas"]["SetItemAudio"])[];
         };
         /** OperationErrorOut */
         OperationErrorOut: {
@@ -848,6 +970,19 @@ export interface components {
             /** Den */
             den: number;
         };
+        /**
+         * RemoveTrack
+         * @description Remove a track and everything on it.
+         */
+        RemoveTrack: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "remove_track";
+            /** Track Id */
+            track_id: string;
+        };
         /** RenderCreate */
         RenderCreate: {
             /**
@@ -865,6 +1000,40 @@ export interface components {
             cuts_ms: number[];
         };
         /**
+         * SetClipVolume
+         * @description Volume of a main-track clip's own audio, in dB (0 = unchanged).
+         */
+        SetClipVolume: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "set_clip_volume";
+            /** Clip Id */
+            clip_id: string;
+            /** Volume Db */
+            volume_db: number;
+        };
+        /**
+         * SetItemAudio
+         * @description Volume (dB) and fades of one item.
+         */
+        SetItemAudio: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "set_item_audio";
+            /** Item Id */
+            item_id: string;
+            /** Volume Db */
+            volume_db?: number | null;
+            /** Fade In Ms */
+            fade_in_ms?: number | null;
+            /** Fade Out Ms */
+            fade_out_ms?: number | null;
+        };
+        /**
          * SetOutput
          * @description Change output resolution and/or frame rate.
          */
@@ -879,6 +1048,31 @@ export interface components {
             /** Height */
             height?: number | null;
             fps?: components["schemas"]["Rational"] | null;
+        };
+        /**
+         * SetTrack
+         * @description Change track settings. Omitted fields keep their value; `ducking_off` removes ducking.
+         */
+        SetTrack: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "set_track";
+            /** Track Id */
+            track_id: string;
+            /** Name */
+            name?: string | null;
+            /** Volume Db */
+            volume_db?: number | null;
+            /** Muted */
+            muted?: boolean | null;
+            ducking?: components["schemas"]["Ducking"] | null;
+            /**
+             * Ducking Off
+             * @default false
+             */
+            ducking_off: boolean;
         };
         /** SilenceCutIn */
         SilenceCutIn: {
@@ -975,10 +1169,10 @@ export interface components {
         Timeline: {
             /**
              * Schema Version
-             * @default 1
+             * @default 2
              * @constant
              */
-            schema_version: 1;
+            schema_version: 2;
             /**
              * @default {
              *       "width": 1920,
@@ -1000,6 +1194,11 @@ export interface components {
              *     }
              */
             main: components["schemas"]["MainTrack"];
+            /**
+             * Tracks
+             * @default []
+             */
+            tracks: components["schemas"]["Track"][];
         };
         /** TimelineStateOut */
         TimelineStateOut: {
@@ -1018,6 +1217,38 @@ export interface components {
             duration_ms: number;
             timeline: components["schemas"]["Timeline"];
         };
+        /** Track */
+        Track: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @default audio
+             * @constant
+             */
+            kind: "audio";
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Volume Db
+             * @default 0
+             */
+            volume_db: number;
+            /**
+             * Muted
+             * @default false
+             */
+            muted: boolean;
+            ducking?: components["schemas"]["Ducking"] | null;
+            /**
+             * Items
+             * @default []
+             */
+            items: components["schemas"]["AudioItem"][];
+        };
         /**
          * TrimClip
          * @description Set a clip's source range. Omitted fields keep their current value.
@@ -1030,6 +1261,23 @@ export interface components {
             op: "trim_clip";
             /** Clip Id */
             clip_id: string;
+            /** In Ms */
+            in_ms?: number | null;
+            /** Out Ms */
+            out_ms?: number | null;
+        };
+        /**
+         * TrimItem
+         * @description Set an item's source range (its start on the timeline stays).
+         */
+        TrimItem: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "trim_item";
+            /** Item Id */
+            item_id: string;
             /** In Ms */
             in_ms?: number | null;
             /** Out Ms */

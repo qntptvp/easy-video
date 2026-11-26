@@ -40,7 +40,8 @@ async def plan(
     tl = await ts.get_version(session, project_id, version)
     if tl is None:
         raise ts.ProjectNotFound(f"{project_id} v{version}")
-    with_audio = [a for a, ref in tl.assets.items() if ref.has_audio]
+    on_main = {c.asset_id for c in tl.main.clips}  # music on audio tracks needs no analysis
+    with_audio = [a for a in on_main if tl.assets[a].has_audio]
     return plan_silence_cuts(tl, await speech_for(session, with_audio), rule)
 
 

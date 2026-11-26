@@ -7,6 +7,11 @@ ErrorCode = Literal[
     "index_out_of_bounds",
     "not_inside_clip",
     "clip_too_short",
+    "track_not_found",
+    "item_not_found",
+    "item_overlap",
+    "no_audio",
+    "too_many_tracks",
     "no_op",
     "invalid_result",
 ]

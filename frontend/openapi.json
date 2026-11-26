@@ -1436,6 +1436,84 @@
   },
   "components": {
     "schemas": {
+      "AddItem": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "add_item",
+            "title": "Op",
+            "default": "add_item"
+          },
+          "track_id": {
+            "type": "string",
+            "pattern": "^trk_[A-Za-z0-9]{4,32}$",
+            "title": "Track Id"
+          },
+          "asset_id": {
+            "type": "string",
+            "pattern": "^ast_[A-Za-z0-9]{4,32}$",
+            "title": "Asset Id"
+          },
+          "in_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Ms"
+          },
+          "out_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Out Ms"
+          },
+          "at_ms": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "At Ms",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "track_id",
+          "asset_id"
+        ],
+        "title": "AddItem",
+        "description": "Place a source range on an audio track at ABSOLUTE timeline time `at_ms`."
+      },
+      "AddTrack": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "add_track",
+            "title": "Op",
+            "default": "add_track"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Name",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AddTrack",
+        "description": "Add an empty audio track (music, ambience, sound effects)."
+      },
       "AnalysisMissingOut": {
         "properties": {
           "code": {
@@ -1697,6 +1775,65 @@
         ],
         "title": "AssetUsageProject"
       },
+      "AudioItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^itm_[A-Za-z0-9]{4,32}$",
+            "title": "Id"
+          },
+          "asset_id": {
+            "type": "string",
+            "pattern": "^ast_[A-Za-z0-9]{4,32}$",
+            "title": "Asset Id"
+          },
+          "in_ms": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "In Ms"
+          },
+          "out_ms": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Out Ms"
+          },
+          "start_ms": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Start Ms"
+          },
+          "volume_db": {
+            "type": "number",
+            "maximum": 12.0,
+            "minimum": -60.0,
+            "title": "Volume Db",
+            "default": 0
+          },
+          "fade_in_ms": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Fade In Ms",
+            "default": 0
+          },
+          "fade_out_ms": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Fade Out Ms",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "asset_id",
+          "in_ms",
+          "out_ms",
+          "start_ms"
+        ],
+        "title": "AudioItem",
+        "description": "A piece of audio at an ABSOLUTE timeline position (music, ambience).\n\nCutting the main track never moves or cuts it; whatever extends past the end of\nthe main track is simply not rendered."
+      },
       "Clip": {
         "properties": {
           "id": {
@@ -1718,6 +1855,13 @@
             "type": "integer",
             "exclusiveMinimum": 0.0,
             "title": "Out Ms"
+          },
+          "volume_db": {
+            "type": "number",
+            "maximum": 12.0,
+            "minimum": -60.0,
+            "title": "Volume Db",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -1803,6 +1947,49 @@
         ],
         "title": "DeleteClip",
         "description": "Delete a whole clip and close the gap (ripple)."
+      },
+      "DeleteItem": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "delete_item",
+            "title": "Op",
+            "default": "delete_item"
+          },
+          "item_id": {
+            "type": "string",
+            "pattern": "^itm_[A-Za-z0-9]{4,32}$",
+            "title": "Item Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "item_id"
+        ],
+        "title": "DeleteItem"
+      },
+      "Ducking": {
+        "properties": {
+          "under_speech_db": {
+            "type": "number",
+            "maximum": 0.0,
+            "minimum": -40.0,
+            "title": "Under Speech Db",
+            "default": -10
+          },
+          "fade_ms": {
+            "type": "integer",
+            "maximum": 5000.0,
+            "minimum": 0.0,
+            "title": "Fade Ms",
+            "default": 300
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Ducking",
+        "description": "Lower this track while there is speech on the main track."
       },
       "HTTPValidationError": {
         "properties": {
@@ -2088,6 +2275,46 @@
         "title": "MoveClip",
         "description": "Move a clip so that it ends up at position `to_index` in the main track."
       },
+      "MoveItem": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "move_item",
+            "title": "Op",
+            "default": "move_item"
+          },
+          "item_id": {
+            "type": "string",
+            "pattern": "^itm_[A-Za-z0-9]{4,32}$",
+            "title": "Item Id"
+          },
+          "at_ms": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "At Ms"
+          },
+          "track_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^trk_[A-Za-z0-9]{4,32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "item_id",
+          "at_ms"
+        ],
+        "title": "MoveItem",
+        "description": "Move an item to timeline time `at_ms`, optionally onto another track."
+      },
       "OperationBatch": {
         "properties": {
           "base_version": {
@@ -2118,18 +2345,54 @@
                 },
                 {
                   "$ref": "#/components/schemas/SetOutput"
+                },
+                {
+                  "$ref": "#/components/schemas/SetClipVolume"
+                },
+                {
+                  "$ref": "#/components/schemas/AddTrack"
+                },
+                {
+                  "$ref": "#/components/schemas/RemoveTrack"
+                },
+                {
+                  "$ref": "#/components/schemas/SetTrack"
+                },
+                {
+                  "$ref": "#/components/schemas/AddItem"
+                },
+                {
+                  "$ref": "#/components/schemas/MoveItem"
+                },
+                {
+                  "$ref": "#/components/schemas/TrimItem"
+                },
+                {
+                  "$ref": "#/components/schemas/DeleteItem"
+                },
+                {
+                  "$ref": "#/components/schemas/SetItemAudio"
                 }
               ],
               "discriminator": {
                 "propertyName": "op",
                 "mapping": {
+                  "add_item": "#/components/schemas/AddItem",
+                  "add_track": "#/components/schemas/AddTrack",
                   "cut_range": "#/components/schemas/CutRange",
                   "delete_clip": "#/components/schemas/DeleteClip",
+                  "delete_item": "#/components/schemas/DeleteItem",
                   "insert_clip": "#/components/schemas/InsertClip",
                   "move_clip": "#/components/schemas/MoveClip",
+                  "move_item": "#/components/schemas/MoveItem",
+                  "remove_track": "#/components/schemas/RemoveTrack",
+                  "set_clip_volume": "#/components/schemas/SetClipVolume",
+                  "set_item_audio": "#/components/schemas/SetItemAudio",
                   "set_output": "#/components/schemas/SetOutput",
+                  "set_track": "#/components/schemas/SetTrack",
                   "split_clip": "#/components/schemas/SplitClip",
-                  "trim_clip": "#/components/schemas/TrimClip"
+                  "trim_clip": "#/components/schemas/TrimClip",
+                  "trim_item": "#/components/schemas/TrimItem"
                 }
               }
             },
@@ -2314,6 +2577,28 @@
         "title": "Rational",
         "description": "Exact frame rate, e.g. 30000/1001."
       },
+      "RemoveTrack": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "remove_track",
+            "title": "Op",
+            "default": "remove_track"
+          },
+          "track_id": {
+            "type": "string",
+            "pattern": "^trk_[A-Za-z0-9]{4,32}$",
+            "title": "Track Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "track_id"
+        ],
+        "title": "RemoveTrack",
+        "description": "Remove a track and everything on it."
+      },
       "RenderCreate": {
         "properties": {
           "version": {
@@ -2351,6 +2636,94 @@
         ],
         "title": "SceneAnalysis",
         "description": "Source times where a new shot starts."
+      },
+      "SetClipVolume": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "set_clip_volume",
+            "title": "Op",
+            "default": "set_clip_volume"
+          },
+          "clip_id": {
+            "type": "string",
+            "pattern": "^clp_[A-Za-z0-9]{4,32}$",
+            "title": "Clip Id"
+          },
+          "volume_db": {
+            "type": "number",
+            "maximum": 12.0,
+            "minimum": -60.0,
+            "title": "Volume Db"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "clip_id",
+          "volume_db"
+        ],
+        "title": "SetClipVolume",
+        "description": "Volume of a main-track clip's own audio, in dB (0 = unchanged)."
+      },
+      "SetItemAudio": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "set_item_audio",
+            "title": "Op",
+            "default": "set_item_audio"
+          },
+          "item_id": {
+            "type": "string",
+            "pattern": "^itm_[A-Za-z0-9]{4,32}$",
+            "title": "Item Id"
+          },
+          "volume_db": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 12.0,
+                "minimum": -60.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume Db"
+          },
+          "fade_in_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fade In Ms"
+          },
+          "fade_out_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fade Out Ms"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "item_id"
+        ],
+        "title": "SetItemAudio",
+        "description": "Volume (dB) and fades of one item."
       },
       "SetOutput": {
         "properties": {
@@ -2403,6 +2776,79 @@
         "type": "object",
         "title": "SetOutput",
         "description": "Change output resolution and/or frame rate."
+      },
+      "SetTrack": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "set_track",
+            "title": "Op",
+            "default": "set_track"
+          },
+          "track_id": {
+            "type": "string",
+            "pattern": "^trk_[A-Za-z0-9]{4,32}$",
+            "title": "Track Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "volume_db": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 12.0,
+                "minimum": -60.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume Db"
+          },
+          "muted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Muted"
+          },
+          "ducking": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ducking"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ducking_off": {
+            "type": "boolean",
+            "title": "Ducking Off",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "track_id"
+        ],
+        "title": "SetTrack",
+        "description": "Change track settings. Omitted fields keep their value; `ducking_off` removes ducking."
       },
       "SilenceCutIn": {
         "properties": {
@@ -2600,9 +3046,9 @@
         "properties": {
           "schema_version": {
             "type": "integer",
-            "const": 1,
+            "const": 2,
             "title": "Schema Version",
-            "default": 1
+            "default": 2
           },
           "output": {
             "$ref": "#/components/schemas/OutputSettings",
@@ -2629,6 +3075,15 @@
             "default": {
               "clips": []
             }
+          },
+          "tracks": {
+            "items": {
+              "$ref": "#/components/schemas/Track"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Tracks",
+            "default": []
           }
         },
         "additionalProperties": false,
@@ -2672,6 +3127,63 @@
           "timeline"
         ],
         "title": "TimelineStateOut"
+      },
+      "Track": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^trk_[A-Za-z0-9]{4,32}$",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "audio",
+            "title": "Kind",
+            "default": "audio"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Name",
+            "default": ""
+          },
+          "volume_db": {
+            "type": "number",
+            "maximum": 12.0,
+            "minimum": -60.0,
+            "title": "Volume Db",
+            "default": 0
+          },
+          "muted": {
+            "type": "boolean",
+            "title": "Muted",
+            "default": false
+          },
+          "ducking": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ducking"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AudioItem"
+            },
+            "type": "array",
+            "title": "Items",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "Track"
       },
       "TrimClip": {
         "properties": {
@@ -2718,6 +3230,52 @@
         ],
         "title": "TrimClip",
         "description": "Set a clip's source range. Omitted fields keep their current value."
+      },
+      "TrimItem": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "trim_item",
+            "title": "Op",
+            "default": "trim_item"
+          },
+          "item_id": {
+            "type": "string",
+            "pattern": "^itm_[A-Za-z0-9]{4,32}$",
+            "title": "Item Id"
+          },
+          "in_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Ms"
+          },
+          "out_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Out Ms"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "item_id"
+        ],
+        "title": "TrimItem",
+        "description": "Set an item's source range (its start on the timeline stays)."
       },
       "UndoRedoIn": {
         "properties": {

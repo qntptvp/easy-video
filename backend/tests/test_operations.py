@@ -101,11 +101,11 @@ class TestTimelineSchema:
 
     def test_rejects_extra_fields(self) -> None:
         with pytest.raises(ValidationError):
-            Timeline.model_validate({"schema_version": 1, "speed": 2})
+            Timeline.model_validate({"schema_version": 2, "speed": 2})
 
     def test_rejects_future_schema_version(self) -> None:
         with pytest.raises(ValidationError):
-            Timeline.model_validate({"schema_version": 2})
+            Timeline.model_validate({"schema_version": 3})
 
     def test_min_clip_ms_ntsc(self) -> None:
         assert Rational(num=30000, den=1001).min_clip_ms == 34

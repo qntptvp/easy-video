@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Asset, Project, TimelineVersion
 from app.operations import OpContext, apply_operations
-from app.schemas.operations import InsertClip, Operation
+from app.schemas.operations import AddItem, InsertClip, Operation
 from app.schemas.timeline import AssetRef, OutputSettings, Timeline, empty_timeline
 from app.services.migrations import load_timeline
 
@@ -118,7 +118,7 @@ async def get_version(
 
 
 async def _ready_assets(session: AsyncSession, ops: Sequence[Operation]) -> dict[str, AssetRef]:
-    ids = {op.asset_id for op in ops if isinstance(op, InsertClip)}
+    ids = {op.asset_id for op in ops if isinstance(op, InsertClip | AddItem)}
     if not ids:
         return {}
     rows = await session.scalars(select(Asset).where(Asset.id.in_(ids), Asset.status == "ready"))

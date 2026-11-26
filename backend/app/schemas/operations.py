@@ -7,7 +7,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.timeline import AssetId, ClipId, Rational
+from app.schemas.timeline import AssetId, ClipId, Ducking, ItemId, Rational, TrackId, VolumeDb
 
 
 class _Op(BaseModel):
@@ -90,8 +90,127 @@ class SetOutput(_Op):
         return self
 
 
+class SetClipVolume(_Op):
+    """Volume of a main-track clip's own audio, in dB (0 = unchanged)."""
+
+    op: Literal["set_clip_volume"] = "set_clip_volume"
+    clip_id: ClipId
+    volume_db: VolumeDb
+
+
+class AddTrack(_Op):
+    """Add an empty audio track (music, ambience, sound effects)."""
+
+    op: Literal["add_track"] = "add_track"
+    name: str = Field(default="", max_length=100)
+
+
+class RemoveTrack(_Op):
+    """Remove a track and everything on it."""
+
+    op: Literal["remove_track"] = "remove_track"
+    track_id: TrackId
+
+
+class SetTrack(_Op):
+    """Change track settings. Omitted fields keep their value; `ducking_off` removes ducking."""
+
+    op: Literal["set_track"] = "set_track"
+    track_id: TrackId
+    name: str | None = Field(default=None, max_length=100)
+    volume_db: VolumeDb | None = None
+    muted: bool | None = None
+    ducking: Ducking | None = None
+    ducking_off: bool = False
+
+    @model_validator(mode="after")
+    def _something(self) -> Self:
+        if self.ducking is not None and self.ducking_off:
+            raise ValueError("give either ducking or ducking_off")
+        if (
+            self.name is None
+            and self.volume_db is None
+            and self.muted is None
+            and self.ducking is None
+            and not self.ducking_off
+        ):
+            raise ValueError("set_track needs at least one setting")
+        return self
+
+
+class AddItem(_Op):
+    """Place a source range on an audio track at ABSOLUTE timeline time `at_ms`."""
+
+    op: Literal["add_item"] = "add_item"
+    track_id: TrackId
+    asset_id: AssetId
+    in_ms: int | None = Field(default=None, ge=0)
+    out_ms: int | None = Field(default=None, gt=0)
+    at_ms: int = Field(default=0, ge=0)
+
+
+class MoveItem(_Op):
+    """Move an item to timeline time `at_ms`, optionally onto another track."""
+
+    op: Literal["move_item"] = "move_item"
+    item_id: ItemId
+    at_ms: int = Field(ge=0)
+    track_id: TrackId | None = None
+
+
+class TrimItem(_Op):
+    """Set an item's source range (its start on the timeline stays)."""
+
+    op: Literal["trim_item"] = "trim_item"
+    item_id: ItemId
+    in_ms: int | None = Field(default=None, ge=0)
+    out_ms: int | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def _something(self) -> Self:
+        if self.in_ms is None and self.out_ms is None:
+            raise ValueError("trim_item needs in_ms and/or out_ms")
+        return self
+
+
+class DeleteItem(_Op):
+    op: Literal["delete_item"] = "delete_item"
+    item_id: ItemId
+
+
+class SetItemAudio(_Op):
+    """Volume (dB) and fades of one item."""
+
+    op: Literal["set_item_audio"] = "set_item_audio"
+    item_id: ItemId
+    volume_db: VolumeDb | None = None
+    fade_in_ms: int | None = Field(default=None, ge=0)
+    fade_out_ms: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _something(self) -> Self:
+        if self.volume_db is None and self.fade_in_ms is None and self.fade_out_ms is None:
+            raise ValueError("set_item_audio needs at least one setting")
+        return self
+
+
 Operation = Annotated[
-    InsertClip | CutRange | SplitClip | DeleteClip | MoveClip | TrimClip | SetOutput,
+    InsertClip
+    | CutRange
+    | SplitClip
+    | DeleteClip
+    | MoveClip
+    | TrimClip
+    | SetOutput
+    | SetClipVolume
+    | AddTrack
+    | RemoveTrack
+    | SetTrack
+    | AddItem
+    | MoveItem
+    | TrimItem
+    | DeleteItem
+    | SetItemAudio,
     Field(discriminator="op"),
 ]
 
