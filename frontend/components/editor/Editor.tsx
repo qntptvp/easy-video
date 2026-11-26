@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import AssetPanel from "./AssetPanel";
+import CaptionOverlay from "./CaptionOverlay";
+import CaptionsPanel from "./CaptionsPanel";
 import FillerCutBar from "./FillerCutBar";
 import Inspector from "./Inspector";
 import RenderPanel from "./RenderPanel";
@@ -28,12 +30,14 @@ import { AudioTracksPlayer } from "@/lib/audio-tracks-player";
 import { BrollPlayer } from "@/lib/broll-player";
 import { PreviewPlayer } from "@/lib/preview-player";
 import {
+  captionAt,
   clamp,
   clampZoom,
   fitZoom,
   formatMs,
   frameMs,
   itemStart,
+  placeCaptions,
   placeClips,
   sliderToZoom,
   timelineSpeech,
@@ -67,7 +71,8 @@ export default function Editor({ projectId }: { projectId: string }) {
   const [previewCuts, setPreviewCuts] = useState<{ start_ms: number; end_ms: number }[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [transcripts, setTranscripts] = useState<Map<string, AssetTranscript | null>>(new Map());
-  const [sideTab, setSideTab] = useState<"clip" | "transcript">("clip");
+  const [sideTab, setSideTab] = useState<"clip" | "transcript" | "captions">("clip");
+  const [selectedCaptionId, setSelectedCaptionId] = useState<string | null>(null);
 
   const videoA = useRef<HTMLVideoElement>(null);
   const videoB = useRef<HTMLVideoElement>(null);
@@ -185,6 +190,8 @@ export default function Editor({ projectId }: { projectId: string }) {
   const duration = state?.duration_ms ?? 0;
   const assetMap = useMemo(() => new Map(assets.map((a) => [a.id, a])), [assets]);
   const selected = placed.find((p) => p.clip.id === selectedId);
+  const placedCaptions = useMemo(() => placeCaptions(timeline?.captions?.items ?? [], placed), [timeline, placed]);
+  const shownCaption = captionAt(placedCaptions, playhead);
   const frame = timeline ? frameMs(timeline.output.fps) : 1000 / 30;
 
   // analysis (speech/silence, scene cuts) of every asset used in the timeline
@@ -531,6 +538,14 @@ export default function Editor({ projectId }: { projectId: string }) {
           <video ref={videoA} playsInline preload="auto" />
           <video ref={videoB} playsInline preload="auto" />
           <video ref={videoBroll} className="broll" playsInline preload="auto" />
+          {timeline && (
+            <CaptionOverlay
+              text={timeline.captions?.muted ? null : (shownCaption?.caption.text ?? null)}
+              style={timeline.captions?.style ?? {}}
+              outputWidth={timeline.output.width}
+              outputHeight={timeline.output.height}
+            />
+          )}
         </div>
         <div className="transport">
           <button onClick={() => playerRef.current?.toggle()} disabled={!placed.length}>
@@ -551,6 +566,9 @@ export default function Editor({ projectId }: { projectId: string }) {
           <button className={sideTab === "transcript" ? "active" : ""} onClick={() => setSideTab("transcript")}>
             Lời thoại
           </button>
+          <button className={sideTab === "captions" ? "active" : ""} onClick={() => setSideTab("captions")}>
+            Phụ đề
+          </button>
         </div>
         {sideTab === "transcript" && (
           <TranscriptPanel
@@ -567,6 +585,22 @@ export default function Editor({ projectId }: { projectId: string }) {
                 return ok;
               })
             }
+          />
+        )}
+        {sideTab === "captions" && state && (
+          <CaptionsPanel
+            projectId={projectId}
+            state={state}
+            captions={placedCaptions}
+            playheadMs={playhead}
+            playing={playing}
+            busy={busy}
+            selectedId={selectedCaptionId}
+            onSelect={setSelectedCaptionId}
+            onSeek={seek}
+            run={run}
+            onState={setState}
+            onError={notify}
           />
         )}
         {sideTab === "clip" && timeline && (
@@ -721,6 +755,14 @@ export default function Editor({ projectId }: { projectId: string }) {
           onSelectItem={setSelectedItemId}
           startOf={startOf}
           onMoveItem={(itemId, atMs) => void run([{ op: "move_item", item_id: itemId, at_ms: atMs }])}
+          captions={placedCaptions}
+          captionsMuted={!!timeline?.captions?.muted}
+          selectedCaptionId={selectedCaptionId}
+          onSelectCaption={(id) => {
+            setSelectedCaptionId(id);
+            if (id) setSideTab("captions");
+          }}
+          onMoveCaption={(id, atMs) => void run([{ op: "move_caption", caption_id: id, at_ms: atMs }])}
         />
       </section>
 

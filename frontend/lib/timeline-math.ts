@@ -366,3 +366,46 @@ export function lineAt(lines: readonly TranscriptLine[], ms: number): number {
 export function foldText(s: string): string {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
 }
+
+// ---------------------------------------------------------------- captions (schema v3)
+
+export type CaptionLike = {
+  id: string;
+  anchor: { clip_id: string; offset_ms: number };
+  duration_ms: number;
+  text: string;
+  words?: readonly { offset_ms: number; duration_ms: number; text: string }[];
+};
+
+/** A caption with its timeline span. `end` is cut at the end of the timeline. */
+export type PlacedCaption<C extends CaptionLike = CaptionLike> = { caption: C; start: number; end: number };
+
+export function placeCaptions<C extends CaptionLike>(
+  captions: readonly C[],
+  placed: readonly PlacedClip[],
+): PlacedCaption<C>[] {
+  const total = totalDuration(placed);
+  const starts = new Map(placed.map((p) => [p.clip.id, p.start]));
+  const out: PlacedCaption<C>[] = [];
+  for (const caption of captions) {
+    const host = starts.get(caption.anchor.clip_id);
+    if (host === undefined) continue;
+    const start = host + caption.anchor.offset_ms;
+    const end = Math.min(start + caption.duration_ms, total);
+    if (end > start) out.push({ caption, start, end });
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+/** The caption shown at timeline time `ms` (later one wins if they touch). */
+export function captionAt<C extends CaptionLike>(
+  captions: readonly PlacedCaption<C>[],
+  ms: number,
+): PlacedCaption<C> | undefined {
+  let hit: PlacedCaption<C> | undefined;
+  for (const c of captions) {
+    if (c.start > ms) break;
+    if (ms < c.end) hit = c;
+  }
+  return hit;
+}

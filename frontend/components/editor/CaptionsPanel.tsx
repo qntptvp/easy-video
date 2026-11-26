@@ -1,0 +1,263 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+import { API_URL, api, errorMessage, type Operation, type Schemas, type TimelineState } from "@/lib/api";
+import { captionAt, formatMs, type PlacedCaption } from "@/lib/timeline-math";
+
+type Caption = Schemas["Caption"];
+type Style = Schemas["CaptionStyle"];
+
+/** Ready-made looks (decision 0006 §4: templates with parameters). */
+export const CAPTION_PRESETS: { id: string; label: string; style: Partial<Style> }[] = [
+  {
+    id: "outline",
+    label: "Trắng viền đen",
+    style: { color: "#FFFFFF", outline_color: "#000000", outline: 3, box: false },
+  },
+  { id: "box", label: "Chữ trắng, nền hộp mờ", style: { color: "#FFFFFF", outline_color: "#000000", box: true } },
+  {
+    id: "yellow",
+    label: "Vàng viền đen",
+    style: { color: "#FFE14D", outline_color: "#000000", outline: 3, box: false },
+  },
+];
+
+/** Same as the backend's CaptionRule defaults. */
+const CAPTION_RULE = { max_chars: 42, max_ms: 5000, gap_ms: 600, min_ms: 800 };
+
+type Props = {
+  projectId: string;
+  state: TimelineState;
+  captions: PlacedCaption<Caption>[];
+  playheadMs: number;
+  playing: boolean;
+  busy: boolean;
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+  onSeek: (ms: number) => void;
+  run: (ops: Operation[]) => Promise<boolean>;
+  onState: (st: TimelineState) => void;
+  onError: (msg: string, kind?: "error" | "info") => void;
+};
+
+export default function CaptionsPanel(p: Props) {
+  const cap = p.state.timeline.captions;
+  const style = cap?.style ?? {};
+  const [plan, setPlan] = useState<{ count: number; replaced: number; version: number } | null>(null);
+  const [working, setWorking] = useState(false);
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const current = captionAt(p.captions, p.playheadMs);
+
+  useEffect(() => {
+    if (!p.playing || !current) return;
+    listRef.current
+      ?.querySelector(`[data-id="${CSS.escape(current.caption.id)}"]`)
+      ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [p.playing, current]);
+
+  async function fromTranscript(dryRun: boolean) {
+    setWorking(true);
+    try {
+      const { data, error } = await api.POST("/api/projects/{project_id}/timeline/captions-from-transcript", {
+        params: { path: { project_id: p.projectId } },
+        body: { base_version: p.state.version, rule: CAPTION_RULE, dry_run: dryRun },
+      });
+      if (!data) return p.onError(errorMessage(error));
+      if (dryRun) setPlan({ count: data.captions, replaced: data.replaced, version: p.state.version });
+      else if (data.state) {
+        p.onState(data.state);
+        setPlan(null);
+        p.onError(`Đã tạo ${data.captions} câu phụ đề — Ctrl+Z để hoàn tác.`, "info");
+      }
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  const setStyle = (patch: Partial<Style>) => void p.run([{ op: "set_caption_track", style: { ...style, ...patch } }]);
+  const preset = CAPTION_PRESETS.find((x) =>
+    Object.entries(x.style).every(([k, v]) => (style as Record<string, unknown>)[k] === v),
+  );
+  const saveEdit = async () => {
+    if (!editing) return;
+    const old = p.captions.find((c) => c.caption.id === editing.id)?.caption.text;
+    const text = editing.text.trim();
+    if (!text || text === old) return setEditing(null);
+    if (await p.run([{ op: "set_caption", caption_id: editing.id, text }])) setEditing(null);
+  };
+  const stale = plan !== null && plan.version !== p.state.version;
+  const srtUrl = `${API_URL}/api/projects/${p.projectId}/captions.srt?version=${p.state.version}`;
+
+  return (
+    <div className="transcript">
+      <div className="transcript-source">
+        <div className="row" style={{ gap: 4, flexWrap: "wrap" }}>
+          <button disabled={working || p.busy} onClick={() => void fromTranscript(true)}>
+            Tạo từ lời thoại…
+          </button>
+          {plan && !stale && (
+            <button
+              className="primary"
+              disabled={working || p.busy || plan.count === 0}
+              onClick={() => void fromTranscript(false)}
+            >
+              {plan.replaced ? `Tạo ${plan.count} câu (thay ${plan.replaced} câu cũ)` : `Tạo ${plan.count} câu`}
+            </button>
+          )}
+          <button
+            disabled={p.busy}
+            onClick={() =>
+              void p.run([
+                { op: "add_caption", at_ms: Math.round(p.playheadMs), duration_ms: 2000, text: "Câu mới", words: [] },
+              ])
+            }
+            title="Thêm một câu dài 2 giây tại playhead"
+          >
+            + Câu tại playhead
+          </button>
+        </div>
+        {plan && !stale && plan.count === 0 && <div className="muted">Chưa có lời thoại nào trên timeline.</div>}
+        {stale && <div className="muted">Timeline đã đổi — bấm lại &quot;Tạo từ lời thoại…&quot;.</div>}
+      </div>
+
+      <div className="transcript-source caption-style">
+        <label className="row">
+          Kiểu
+          <select
+            value={preset?.id ?? ""}
+            onChange={(e) => {
+              const x = CAPTION_PRESETS.find((c) => c.id === e.target.value);
+              if (x) setStyle(x.style);
+            }}
+            disabled={p.busy}
+          >
+            {!preset && <option value="">tuỳ chỉnh</option>}
+            {CAPTION_PRESETS.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="row">
+          Cỡ
+          <select
+            value={style.size ?? 48}
+            onChange={(e) => setStyle({ size: Number(e.target.value) })}
+            disabled={p.busy}
+          >
+            {[32, 40, 48, 56, 64, 80, 96].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+          Vị trí
+          <select
+            value={style.position ?? "bottom"}
+            onChange={(e) => setStyle({ position: e.target.value as Style["position"] })}
+            disabled={p.busy}
+          >
+            <option value="bottom">dưới</option>
+            <option value="middle">giữa</option>
+            <option value="top">trên</option>
+          </select>
+          <label className="row">
+            <input
+              type="checkbox"
+              checked={!!style.bold}
+              onChange={(e) => setStyle({ bold: e.target.checked })}
+              disabled={p.busy}
+            />
+            đậm
+          </label>
+        </label>
+        <div className="row">
+          <label className="row" title="Tắt thì video render không có chữ; file SRT vẫn xuất được">
+            <input
+              type="checkbox"
+              checked={!cap?.muted}
+              onChange={(e) => void p.run([{ op: "set_caption_track", muted: !e.target.checked }])}
+              disabled={p.busy}
+            />
+            in chữ vào video khi render
+          </label>
+          <span style={{ flex: 1 }} />
+          <a href={srtUrl} download title="Phụ đề rời cho YouTube, theo đúng phiên bản này">
+            Tải SRT
+          </a>
+        </div>
+      </div>
+
+      <div className="muted transcript-hint">{p.captions.length} câu · bấm để nhảy tới · bấm đúp để sửa chữ</div>
+      <div className="transcript-lines" ref={listRef}>
+        {p.captions.map((c, i) => {
+          const id = c.caption.id;
+          const now = current?.caption.id === id;
+          const canSplit = !!c.caption.words?.length && p.playheadMs > c.start && p.playheadMs < c.end;
+          return (
+            <div
+              key={id}
+              data-id={id}
+              className={`transcript-line caption-row ${now ? "current" : ""} ${p.selectedId === id ? "selected" : ""}`}
+              onClick={() => {
+                p.onSelect(id);
+                p.onSeek(c.start);
+              }}
+            >
+              <span className="transcript-time mono">{formatMs(c.start).replace(/\.\d+$/, "")}</span>
+              {editing?.id === id ? (
+                <input
+                  autoFocus
+                  value={editing.text}
+                  onChange={(e) => setEditing({ id, text: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void saveEdit();
+                    if (e.key === "Escape") setEditing(null);
+                  }}
+                  onBlur={() => void saveEdit()}
+                  onClick={(e) => e.stopPropagation()}
+                  style={{ flex: 1 }}
+                />
+              ) : (
+                <span style={{ flex: 1 }} onDoubleClick={() => setEditing({ id, text: c.caption.text })}>
+                  {c.caption.text}
+                </span>
+              )}
+              <span className="caption-actions" onClick={(e) => e.stopPropagation()}>
+                <button
+                  title="Tách câu tại playhead"
+                  disabled={p.busy || !canSplit}
+                  onClick={() => void p.run([{ op: "split_caption", caption_id: id, at_ms: Math.round(p.playheadMs) }])}
+                >
+                  ✂
+                </button>
+                <button
+                  title="Gộp với câu sau"
+                  disabled={p.busy || i + 1 >= p.captions.length}
+                  onClick={() => void p.run([{ op: "merge_captions", caption_id: id }])}
+                >
+                  ⤓
+                </button>
+                <button
+                  title="Xoá câu"
+                  disabled={p.busy}
+                  onClick={() => void p.run([{ op: "delete_caption", caption_id: id }])}
+                >
+                  ×
+                </button>
+              </span>
+            </div>
+          );
+        })}
+        {!p.captions.length && (
+          <div className="muted">
+            Chưa có phụ đề. Bấm &quot;Tạo từ lời thoại…&quot; (cần chép lời trước, ở tab Lời thoại).
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

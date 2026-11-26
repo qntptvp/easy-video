@@ -183,12 +183,54 @@ export interface paths {
         put?: never;
         /**
          * Filler Cut Route
-         * @description Remove filler words ("ừ", "ờ"...) using the transcripts of the assets on the main track.
+         * @description Remove filler words ("á»«", "á»"...) using the transcripts of the assets on the main track.
          *
          *     One new version of ordinary `cut_range` operations (undo reverts all of it).
          *     `dry_run` only returns the plan.
          */
         post: operations["filler_cut_route"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/timeline/captions-from-transcript": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Captions From Transcript Route
+         * @description Replace all captions with ones cut from the transcripts of the words on the timeline.
+         *
+         *     One new version (`clear_captions` + `add_caption` operations; undo restores the old ones).
+         */
+        post: operations["captions_from_transcript_route"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/captions.srt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Captions Srt
+         * @description Captions of a version (default: head) as an SRT file, in timeline time.
+         */
+        get: operations["captions_srt"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -566,6 +608,29 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AddCaption
+         * @description Add a subtitle line at timeline time `at_ms` (anchored to the clip under it).
+         */
+        AddCaption: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "add_caption";
+            /** At Ms */
+            at_ms: number;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Text */
+            text: string;
+            /**
+             * Words
+             * @description Word timings relative to the caption start (from a transcript)
+             * @default []
+             */
+            words: components["schemas"]["CaptionWord"][];
+        };
+        /**
          * AddItem
          * @description Place a source range on a track at timeline time `at_ms`.
          *
@@ -734,6 +799,197 @@ export interface components {
              */
             in_current: boolean;
         };
+        /**
+         * Caption
+         * @description One subtitle line, always anchored to a main-track clip (follows it on edits).
+         *
+         *     When the main track is cut under a caption, the caption gets shorter; with `words`
+         *     the words that were cut away are removed from `text` too (see cut_range).
+         */
+        Caption: {
+            /** Id */
+            id: string;
+            anchor: components["schemas"]["Anchor"];
+            /** Duration Ms */
+            duration_ms: number;
+            /** Text */
+            text: string;
+            /**
+             * Words
+             * @default []
+             */
+            words: components["schemas"]["CaptionWord"][];
+        };
+        /**
+         * CaptionRule
+         * @description How captions are cut from the transcript.
+         */
+        CaptionRule: {
+            /**
+             * Max Chars
+             * @description Characters per caption
+             * @default 42
+             */
+            max_chars: number;
+            /**
+             * Max Ms
+             * @description Longest caption
+             * @default 5000
+             */
+            max_ms: number;
+            /**
+             * Gap Ms
+             * @description A pause this long ends one
+             * @default 600
+             */
+            gap_ms: number;
+            /**
+             * Min Ms
+             * @description Short captions stay this long (if room)
+             * @default 800
+             */
+            min_ms: number;
+        };
+        /**
+         * CaptionStyle
+         * @description Look of all captions (a parameterised template, decision 0006 §4).
+         *
+         *     Sizes are for a 1080-pixel-high frame and scaled to the output height.
+         */
+        CaptionStyle: {
+            /**
+             * Font
+             * @default Arial
+             */
+            font: string;
+            /**
+             * Size
+             * @default 48
+             */
+            size: number;
+            /**
+             * Bold
+             * @default false
+             */
+            bold: boolean;
+            /**
+             * Color
+             * @default #FFFFFF
+             */
+            color: string;
+            /**
+             * Outline Color
+             * @default #000000
+             */
+            outline_color: string;
+            /**
+             * Outline
+             * @default 3
+             */
+            outline: number;
+            /**
+             * Box
+             * @description Semi-transparent box behind the text
+             * @default false
+             */
+            box: boolean;
+            /**
+             * Position
+             * @default bottom
+             * @enum {string}
+             */
+            position: "bottom" | "middle" | "top";
+            /**
+             * Margin V
+             * @default 60
+             */
+            margin_v: number;
+        };
+        /**
+         * CaptionWord
+         * @description Timing of one word, relative to the start of its caption (from the transcript).
+         */
+        CaptionWord: {
+            /** Offset Ms */
+            offset_ms: number;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Text */
+            text: string;
+        };
+        /**
+         * Captions
+         * @description The subtitle track. `muted`: not burnt into renders (SRT export still works).
+         */
+        Captions: {
+            /**
+             * Muted
+             * @default false
+             */
+            muted: boolean;
+            /**
+             * @default {
+             *       "font": "Arial",
+             *       "size": 48,
+             *       "bold": false,
+             *       "color": "#FFFFFF",
+             *       "outline_color": "#000000",
+             *       "outline": 3,
+             *       "box": false,
+             *       "position": "bottom",
+             *       "margin_v": 60
+             *     }
+             */
+            style: components["schemas"]["CaptionStyle"];
+            /**
+             * Items
+             * @default []
+             */
+            items: components["schemas"]["Caption"][];
+        };
+        /** CaptionsFromTranscriptIn */
+        CaptionsFromTranscriptIn: {
+            /** Base Version */
+            base_version: number;
+            /**
+             * @default {
+             *       "max_chars": 42,
+             *       "max_ms": 5000,
+             *       "gap_ms": 600,
+             *       "min_ms": 800
+             *     }
+             */
+            rule: components["schemas"]["CaptionRule"];
+            /**
+             * Dry Run
+             * @description Only count the captions that would be made
+             * @default false
+             */
+            dry_run: boolean;
+        };
+        /** CaptionsFromTranscriptOut */
+        CaptionsFromTranscriptOut: {
+            /** Captions */
+            captions: number;
+            /**
+             * Replaced
+             * @description Captions that existed before (removed by this)
+             */
+            replaced: number;
+            /** @description New timeline (not dry_run) */
+            state?: components["schemas"]["TimelineStateOut"] | null;
+        };
+        /**
+         * ClearCaptions
+         * @description Remove every caption (style and settings stay).
+         */
+        ClearCaptions: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "clear_captions";
+        };
         /** Clip */
         Clip: {
             /** Id */
@@ -777,6 +1033,16 @@ export interface components {
             start_ms: number;
             /** End Ms */
             end_ms: number;
+        };
+        /** DeleteCaption */
+        DeleteCaption: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "delete_caption";
+            /** Caption Id */
+            caption_id: string;
         };
         /**
          * DeleteClip
@@ -965,6 +1231,34 @@ export interface components {
             clips: components["schemas"]["Clip"][];
         };
         /**
+         * MergeCaptions
+         * @description Merge a caption with the next one.
+         */
+        MergeCaptions: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "merge_captions";
+            /** Caption Id */
+            caption_id: string;
+        };
+        /**
+         * MoveCaption
+         * @description Move a caption to timeline time `at_ms` (re-anchored to the clip under it).
+         */
+        MoveCaption: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "move_caption";
+            /** Caption Id */
+            caption_id: string;
+            /** At Ms */
+            at_ms: number;
+        };
+        /**
          * MoveClip
          * @description Move a clip so that it ends up at position `to_index` in the main track.
          */
@@ -1006,7 +1300,7 @@ export interface components {
             /** Base Version */
             base_version: number;
             /** Ops */
-            ops: (components["schemas"]["InsertClip"] | components["schemas"]["CutRange"] | components["schemas"]["SplitClip"] | components["schemas"]["DeleteClip"] | components["schemas"]["MoveClip"] | components["schemas"]["TrimClip"] | components["schemas"]["SetOutput"] | components["schemas"]["SetClipVolume"] | components["schemas"]["AddTrack"] | components["schemas"]["RemoveTrack"] | components["schemas"]["SetTrack"] | components["schemas"]["AddItem"] | components["schemas"]["MoveItem"] | components["schemas"]["TrimItem"] | components["schemas"]["DeleteItem"] | components["schemas"]["SetItemAudio"])[];
+            ops: (components["schemas"]["InsertClip"] | components["schemas"]["CutRange"] | components["schemas"]["SplitClip"] | components["schemas"]["DeleteClip"] | components["schemas"]["MoveClip"] | components["schemas"]["TrimClip"] | components["schemas"]["SetOutput"] | components["schemas"]["SetClipVolume"] | components["schemas"]["AddTrack"] | components["schemas"]["RemoveTrack"] | components["schemas"]["SetTrack"] | components["schemas"]["AddItem"] | components["schemas"]["MoveItem"] | components["schemas"]["TrimItem"] | components["schemas"]["DeleteItem"] | components["schemas"]["SetItemAudio"] | components["schemas"]["AddCaption"] | components["schemas"]["SetCaption"] | components["schemas"]["MoveCaption"] | components["schemas"]["DeleteCaption"] | components["schemas"]["SplitCaption"] | components["schemas"]["MergeCaptions"] | components["schemas"]["SetCaptionTrack"] | components["schemas"]["ClearCaptions"])[];
         };
         /** OperationErrorOut */
         OperationErrorOut: {
@@ -1103,6 +1397,37 @@ export interface components {
         SceneAnalysis: {
             /** Cuts Ms */
             cuts_ms: number[];
+        };
+        /**
+         * SetCaption
+         * @description Edit a caption. New `text` drops the word timings (they no longer match).
+         */
+        SetCaption: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "set_caption";
+            /** Caption Id */
+            caption_id: string;
+            /** Text */
+            text?: string | null;
+            /** Duration Ms */
+            duration_ms?: number | null;
+        };
+        /**
+         * SetCaptionTrack
+         * @description Caption look (whole style) and/or whether captions are burnt into renders.
+         */
+        SetCaptionTrack: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "set_caption_track";
+            style?: components["schemas"]["CaptionStyle"] | null;
+            /** Muted */
+            muted?: boolean | null;
         };
         /**
          * SetClipVolume
@@ -1238,6 +1563,21 @@ export interface components {
             ][];
         };
         /**
+         * SplitCaption
+         * @description Split a caption with word timings at timeline time `at_ms` (between two words).
+         */
+        SplitCaption: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "split_caption";
+            /** Caption Id */
+            caption_id: string;
+            /** At Ms */
+            at_ms: number;
+        };
+        /**
          * SplitClip
          * @description Split the clip under timeline time `at_ms` into two clips.
          */
@@ -1274,10 +1614,10 @@ export interface components {
         Timeline: {
             /**
              * Schema Version
-             * @default 2
+             * @default 3
              * @constant
              */
-            schema_version: 2;
+            schema_version: 3;
             /**
              * @default {
              *       "width": 1920,
@@ -1304,6 +1644,24 @@ export interface components {
              * @default []
              */
             tracks: components["schemas"]["Track"][];
+            /**
+             * @default {
+             *       "muted": false,
+             *       "style": {
+             *         "bold": false,
+             *         "box": false,
+             *         "color": "#FFFFFF",
+             *         "font": "Arial",
+             *         "margin_v": 60,
+             *         "outline": 3,
+             *         "outline_color": "#000000",
+             *         "position": "bottom",
+             *         "size": 48
+             *       },
+             *       "items": []
+             *     }
+             */
+            captions: components["schemas"]["Captions"];
         };
         /** TimelineStateOut */
         TimelineStateOut: {
@@ -2027,6 +2385,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TranscriptMissingOut"] | components["schemas"]["OperationErrorOut"];
+                };
+            };
+        };
+    };
+    captions_from_transcript_route: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaptionsFromTranscriptIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptionsFromTranscriptOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConflictOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscriptMissingOut"] | components["schemas"]["OperationErrorOut"];
+                };
+            };
+        };
+    };
+    captions_srt: {
+        parameters: {
+            query?: {
+                version?: number | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                    "application/x-subrip": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

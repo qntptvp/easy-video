@@ -28,6 +28,8 @@ import {
   lineAt,
   foldText,
   splitWords,
+  placeCaptions,
+  captionAt,
 } from "./timeline-math";
 
 const clips = [
@@ -272,5 +274,29 @@ describe("splitWords", () => {
   it("keeps a single short line", () => {
     expect(splitWords([w(0, 100, " a"), w(100, 200, " b")])).toHaveLength(1);
     expect(splitWords([])).toEqual([]);
+  });
+});
+
+describe("captions", () => {
+  const cap = (id: string, clip_id: string, offset_ms: number, duration_ms: number) => ({
+    id,
+    anchor: { clip_id, offset_ms },
+    duration_ms,
+    text: id,
+  });
+  it("places captions through their anchor and finds the current one", () => {
+    // clp_a 0..4000, clp_b 4000..6000, clp_c 6000..9000
+    const pc = placeCaptions(
+      [cap("cap_late", "clp_c", 2500, 2000), cap("cap_b", "clp_b", 500, 1000), cap("cap_x", "clp_gone", 0, 10)],
+      placeClips(clips),
+    );
+    expect(pc.map((c) => [c.caption.id, c.start, c.end])).toEqual([
+      ["cap_b", 4500, 5500],
+      ["cap_late", 8500, 9000], // cut at the end of the timeline
+    ]);
+    expect(captionAt(pc, 4499)).toBeUndefined();
+    expect(captionAt(pc, 4500)?.caption.id).toBe("cap_b");
+    expect(captionAt(pc, 5500)).toBeUndefined();
+    expect(captionAt(pc, 8999)?.caption.id).toBe("cap_late");
   });
 });

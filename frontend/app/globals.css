@@ -619,3 +619,53 @@ select {
 .transcript-hint {
   font-size: 12px;
 }
+
+/* ---------- captions ---------- */
+
+.caption-overlay {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+.tl-lane.caption .tl-item.caption {
+  background: #6b4fa8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+}
+
+.tl-lane.caption.muted .tl-item.caption {
+  opacity: 0.45;
+}
+
+.caption-style {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.caption-row {
+  cursor: pointer;
+  align-items: center;
+}
+
+.caption-row.selected {
+  outline: 1px solid var(--accent);
+}
+
+.caption-actions {
+  display: flex;
+  gap: 2px;
+  flex: none;
+}
+
+.caption-actions button {
+  padding: 0 5px;
+  font-size: 11px;
+}

@@ -12,6 +12,7 @@ import {
   placeWithOverride,
   silentOffsets,
   trimRange,
+  type PlacedCaption,
   type PlacedClip,
   type ThumbSheet,
   type TrimSide,
@@ -40,6 +41,11 @@ type Props = {
   onSelectItem: (itemId: string | null) => void;
   onMoveItem: (itemId: string, atMs: number) => void;
   startOf: (item: Schemas["TrackItem"]) => number;
+  captions: PlacedCaption<Schemas["Caption"]>[];
+  captionsMuted: boolean;
+  selectedCaptionId: string | null;
+  onSelectCaption: (id: string | null) => void;
+  onMoveCaption: (id: string, atMs: number) => void;
 };
 
 type ItemDrag = { itemId: string; startX: number; origMs: number; deltaMs: number };
@@ -75,6 +81,7 @@ export default function TimelineView(p: Props) {
   const scrubbing = useRef(false);
   const [trim, setTrim] = useState<TrimDrag | null>(null);
   const [itemDrag, setItemDrag] = useState<ItemDrag | null>(null);
+  const [capDrag, setCapDrag] = useState<ItemDrag | null>(null);
 
   const pxPerMs = p.pxPerSec / 1000;
   const widthPx = Math.max(p.durationMs * pxPerMs + 200, 0);
@@ -303,6 +310,47 @@ export default function TimelineView(p: Props) {
             })}
           </div>
         ))}
+
+        {p.captions.length > 0 && (
+          <div
+            className={`tl-lane caption${p.captionsMuted ? " muted" : ""}`}
+            onClick={(e) => e.target === e.currentTarget && p.onSelectCaption(null)}
+          >
+            <span className="tl-lane-name">💬 Phụ đề{p.captionsMuted ? " (không in)" : ""}</span>
+            {p.captions.map((c) => {
+              const dragging = capDrag?.itemId === c.caption.id;
+              const start = dragging ? Math.max(0, c.start + capDrag.deltaMs) : c.start;
+              return (
+                <div
+                  key={c.caption.id}
+                  className={`tl-item caption${c.caption.id === p.selectedCaptionId ? " selected" : ""}`}
+                  style={{ left: start * pxPerMs, width: Math.max((c.end - c.start) * pxPerMs, 3) }}
+                  title={`${c.caption.text}\ngắn vào clip — đi theo khi cắt · kéo để dời`}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    capture(e);
+                    p.onSelectCaption(c.caption.id);
+                    setCapDrag({ itemId: c.caption.id, startX: e.clientX, origMs: c.start, deltaMs: 0 });
+                  }}
+                  onPointerMove={(e) => {
+                    if (capDrag?.itemId === c.caption.id) {
+                      setCapDrag({ ...capDrag, deltaMs: (e.clientX - capDrag.startX) / pxPerMs });
+                    }
+                  }}
+                  onPointerUp={() => {
+                    if (!capDrag) return;
+                    const at = Math.max(0, Math.round(capDrag.origMs + capDrag.deltaMs));
+                    setCapDrag(null);
+                    if (Math.abs(at - capDrag.origMs) >= 1) p.onMoveCaption(c.caption.id, at);
+                    else p.onSeek(c.start);
+                  }}
+                >
+                  {c.caption.text}
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         {markLo !== null && markHi !== null && (
           <div className="tl-mark" style={{ left: markLo * pxPerMs, width: (markHi - markLo) * pxPerMs }} />
