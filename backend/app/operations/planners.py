@@ -34,6 +34,26 @@ def _silences_in(in_ms: int, out_ms: int, speech: Segments) -> list[tuple[int, i
     return gaps
 
 
+def speech_with_words(speech: Segments, transcript: TranscriptAnalysis | None) -> Segments:
+    """VAD speech segments widened by the transcript's word timings (union, sorted).
+
+    Silero VAD often marks speech as starting a little late (first syllable soft); words from
+    the transcript fill that in, so a silence cut never removes the start or end of a word.
+    """
+    if transcript is None:
+        return speech
+    spans = sorted(
+        [*speech, *((w.start_ms, w.end_ms) for seg in transcript.segments for w in seg.words)]
+    )
+    out: list[tuple[int, int]] = []
+    for s, e in spans:
+        if out and s <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], e))
+        else:
+            out.append((s, e))
+    return out
+
+
 def plan_silence_cuts(
     tl: Timeline,
     speech_by_asset: Mapping[str, Segments],

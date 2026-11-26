@@ -8,8 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import AssetAnalysis
 from app.operations import OperationError
-from app.operations.planners import plan_silence_cuts
-from app.schemas.analysis import SilenceRule, SpeechAnalysis
+from app.operations.planners import plan_silence_cuts, speech_with_words
+from app.schemas.analysis import SilenceRule, SpeechAnalysis, TranscriptAnalysis
 from app.schemas.operations import CutRange
 from app.services import timeline_service as ts
 
@@ -42,7 +42,17 @@ async def plan(
         raise ts.ProjectNotFound(f"{project_id} v{version}")
     on_main = {c.asset_id for c in tl.main.clips}  # music on audio tracks needs no analysis
     with_audio = [a for a in on_main if tl.assets[a].has_audio]
-    return plan_silence_cuts(tl, await speech_for(session, with_audio), rule)
+    speech = await speech_for(session, with_audio)
+    # widen VAD speech with transcript word timings where a transcript exists (no cut into words)
+    rows = await session.scalars(
+        select(AssetAnalysis).where(
+            AssetAnalysis.asset_id.in_(sorted(set(with_audio))), AssetAnalysis.kind == "transcript"
+        )
+    )
+    for r in rows:
+        tr = TranscriptAnalysis.model_validate(r.data)
+        speech[r.asset_id] = list(speech_with_words(speech[r.asset_id], tr))
+    return plan_silence_cuts(tl, speech, rule)
 
 
 async def apply(

@@ -159,3 +159,17 @@ def test_filler_rule_validation() -> None:
         FillerRule(words=[])
     with pytest.raises(ValidationError):
         FillerRule(padding_ms=-1)
+
+
+def test_silence_cut_never_cuts_into_transcribed_words() -> None:
+    from app.operations.planners import speech_with_words
+
+    # VAD says speech 1000..3000, but the transcript's first word starts at 850 and the last
+    # one ends at 3080: those soft edges must stay
+    tr = _tr([(850, 1200, "Xin"), (1200, 2900, "chào"), (2900, 3080, "nhé")])
+    speech = speech_with_words([(1000, 3000), (6000, 7000)], tr)
+    assert speech == [(850, 3080), (6000, 7000)]
+    assert speech_with_words([(1, 2)], None) == [(1, 2)]
+    t = tl((A, 0, 8000))
+    ranges = plan_silence_cuts(t, {A: speech}, SilenceRule(min_silence_ms=500, padding_ms=100))
+    assert [(r.start_ms, r.end_ms) for r in ranges] == [(7100, 8000), (3180, 5900), (0, 750)]
