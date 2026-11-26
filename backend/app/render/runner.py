@@ -10,6 +10,7 @@ reused; they are deleted after success or cancellation.
 import logging
 import os
 import shutil
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -22,6 +23,7 @@ from app.media.ffmpeg import (
     ffmpeg_works,
     run_ffmpeg,
 )
+from app.render.audio import MixTrack, SourceAudio, collect_mix, timeline_speech
 from app.render.plan import (
     Encoder,
     RenderSource,
@@ -30,6 +32,7 @@ from app.render.plan import (
     chunk_ranges,
     concat_list,
     frame_boundaries,
+    sample_boundaries,
 )
 from app.schemas.timeline import Timeline
 
@@ -91,9 +94,10 @@ async def _single_pass(
     ffmpeg_bin: str,
     on_progress: ProgressFn | None,
     should_cancel: CancelFn | None,
+    mix: Sequence[MixTrack],
 ) -> int:
     script = work_dir / f"{part.stem}.filtergraph.txt"
-    plan = build_render_plan(tl, sources, part, script, encoder)
+    plan = build_render_plan(tl, sources, part, script, encoder, mix=mix)
     script.write_text(plan.filter_script, encoding="utf-8")
     try:
         await run_ffmpeg(
@@ -118,6 +122,7 @@ async def _chunked(
     max_clips_per_pass: int,
     on_progress: ProgressFn | None,
     should_cancel: CancelFn | None,
+    mix: Sequence[MixTrack],
 ) -> int:
     chunk_dir.mkdir(parents=True, exist_ok=True)
     frames = frame_boundaries(tl)
@@ -154,9 +159,20 @@ async def _chunked(
     list_path = chunk_dir / "concat.txt"
     list_path.write_text(concat_list(paths), encoding="utf-8")
     total_ms = round(total * tl.output.fps.den * 1000 / tl.output.fps.num)
+    num, den = tl.output.fps.num, tl.output.fps.den
+    mix_script = chunk_dir / "mix.filtergraph.txt"
+    concat_args, script_text = build_concat_args(
+        list_path,
+        part,
+        mix=mix,
+        total_samples=sample_boundaries(frames, num, den)[-1],
+        filter_script_path=mix_script,
+    )
+    if script_text is not None:
+        mix_script.write_text(script_text, encoding="utf-8")
     await run_ffmpeg(
         ffmpeg_bin,
-        build_concat_args(list_path, part),
+        concat_args,
         total_ms=total_ms,
         on_progress=_scaled(on_progress, 1 - CONCAT_SHARE, 1.0),
         should_cancel=should_cancel,
@@ -175,12 +191,21 @@ async def render_timeline(
     on_progress: ProgressFn | None = None,
     should_cancel: CancelFn | None = None,
     max_clips_per_pass: int = MAX_CLIPS_PER_PASS,
+    speech_by_asset: Mapping[str, Sequence[tuple[int, int]]] | None = None,
 ) -> RenderOutcome:
     """Render to `output_path`. Writes `<name>.part.mp4` first, renames on success."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     work_dir.mkdir(parents=True, exist_ok=True)
     part = output_path.with_name(output_path.stem + ".part.mp4")
     chunked = len(tl.main.clips) > max_clips_per_pass
+    frames_all = frame_boundaries(tl)
+    total_ms_all = round(frames_all[-1] * tl.output.fps.den * 1000 / tl.output.fps.num)
+    mix = collect_mix(
+        tl,
+        {k: SourceAudio(v.path, v.audio_stream) for k, v in sources.items()},
+        timeline_speech(tl, speech_by_asset or {}),
+        total_ms_all,
+    )
 
     order: list[Encoder]
     if encoder_pref == "x264":
@@ -198,12 +223,13 @@ async def render_timeline(
             if chunked:
                 n_chunks = await _chunked(
                     tl, sources, part, chunk_dir, encoder, ffmpeg_bin,
-                    max_clips_per_pass, on_progress, should_cancel,
+                    max_clips_per_pass, on_progress, should_cancel, mix,
                 )  # fmt: skip
             else:
                 n_chunks = await _single_pass(
-                    tl, sources, part, work_dir, encoder, ffmpeg_bin, on_progress, should_cancel
-                )
+                    tl, sources, part, work_dir, encoder, ffmpeg_bin, on_progress,
+                    should_cancel, mix,
+                )  # fmt: skip
         except FFmpegCancelled:
             part.unlink(missing_ok=True)
             shutil.rmtree(chunk_dir, ignore_errors=True)

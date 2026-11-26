@@ -22,7 +22,7 @@ from app.media.ffmpeg import CancelFn, FFmpegError, ProgressFn, run_ffmpeg
 from app.models import Asset, AssetAnalysis
 from app.render.plan import RenderSource
 from app.render.runner import render_timeline
-from app.schemas.analysis import SceneParams, SpeechParams, ThumbnailParams
+from app.schemas.analysis import SceneParams, SpeechAnalysis, SpeechParams, ThumbnailParams
 from app.services.timeline_service import get_version
 
 
@@ -125,13 +125,15 @@ async def render(ctx: JobContext) -> dict[str, Any]:
             raise PermanentJobError(f"project {project_id} has no version {version}")
         if not tl.main.clips:
             raise PermanentJobError("timeline is empty — nothing to render")
-        if any(t.items for t in tl.tracks) or any(c.volume_db for c in tl.main.clips):
-            # schema v2 step 1a (operations) is in; mixing lands in the next step.
-            # Never render something that silently differs from the timeline.
-            raise PermanentJobError(
-                "this timeline uses audio tracks or clip volume, which render does not mix yet"
-            )
         rows = (await session.scalars(select(Asset).where(Asset.id.in_(list(tl.assets))))).all()
+        speech_by_asset: dict[str, list[tuple[int, int]]] = {}
+        if any(t.ducking for t in tl.tracks):
+            for an in await session.scalars(
+                select(AssetAnalysis).where(
+                    AssetAnalysis.asset_id.in_(list(tl.assets)), AssetAnalysis.kind == "speech"
+                )
+            ):
+                speech_by_asset[an.asset_id] = SpeechAnalysis.model_validate(an.data).segments
     sources: dict[str, RenderSource] = {}
     for a in rows:
         path = from_data(s, a.original_path)
@@ -154,6 +156,7 @@ async def render(ctx: JobContext) -> dict[str, Any]:
         encoder_pref=s.render_encoder,
         on_progress=ctx.progress_fn(0.0, 0.99, "rendering"),
         should_cancel=ctx.is_cancelled,
+        speech_by_asset=speech_by_asset,
     )
     return {
         "output_path": rel_to_data(s, out),

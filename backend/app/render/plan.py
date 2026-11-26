@@ -12,10 +12,12 @@ Algorithm adapted from tkr_backend/app/worker/tasks/render_hls.py::_bake_flat
   (see app/render/runner.py), so ffmpeg never opens hundreds of inputs at once.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from app.render.audio import MixTrack, mix_graph
 from app.schemas.timeline import Timeline
 
 AUDIO_RATE = 48_000
@@ -114,6 +116,7 @@ def build_render_plan(
     *,
     clips: range | None = None,
     kind: OutputKind = "final",
+    mix: Sequence[MixTrack] = (),
 ) -> RenderPlan:
     """Plan an ffmpeg run for `clips` (default: all) of the main track.
 
@@ -129,6 +132,8 @@ def build_render_plan(
     idx = clips if clips is not None else range(len(tl.main.clips))
     if len(idx) == 0 or idx.start < 0 or idx.stop > len(tl.main.clips):
         raise RenderPlanError(f"invalid clip range {idx}")
+    if mix and (kind != "final" or len(idx) != len(tl.main.clips)):
+        raise RenderPlanError("audio tracks are mixed in the final pass only")
     w, h = tl.output.width, tl.output.height
     num, den = tl.output.fps.num, tl.output.fps.den
     rate = f"{num}/{den}"
@@ -165,10 +170,11 @@ def build_render_plan(
                 f"setsar=1,format=yuv420p[v{j}]"
             )
         afmt = f"aformat=sample_fmts=fltp:sample_rates={AUDIO_RATE}:channel_layouts=stereo"
+        vol = f",volume={clip.volume_db:.2f}dB" if clip.volume_db else ""
         if src.audio_stream is not None:
             graph.append(
                 f"[{j}:{src.audio_stream}]asetpts=PTS-STARTPTS,aresample={AUDIO_RATE},{afmt},"
-                f"apad,atrim=end_sample={n_samples},asetpts=PTS-STARTPTS[a{j}]"
+                f"apad,atrim=end_sample={n_samples},asetpts=PTS-STARTPTS{vol}[a{j}]"
             )
         else:
             graph.append(
@@ -176,7 +182,12 @@ def build_render_plan(
             )
         pairs.append(f"[v{j}][a{j}]")
 
-    graph.append(f"{''.join(pairs)}concat=n={len(pairs)}:v=1:a=1[outv][outa]")
+    cat_a = "maina" if mix else "outa"
+    graph.append(f"{''.join(pairs)}concat=n={len(pairs)}:v=1:a=1[outv][{cat_a}]")
+    if mix:
+        mix_inputs, mix_filters = mix_graph(mix, len(idx), cat_a, samples[-1], "outa")
+        inputs += mix_inputs
+        graph += mix_filters
     script = ";\n".join(graph)
 
     if kind == "final":
@@ -217,8 +228,30 @@ def concat_list(chunk_paths: list[Path]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def build_concat_args(list_path: Path, output_path: Path) -> list[str]:
-    """Join chunk files: copy video, encode the continuous PCM audio to AAC once."""
+def build_concat_args(
+    list_path: Path,
+    output_path: Path,
+    *,
+    mix: Sequence[MixTrack] = (),
+    total_samples: int = 0,
+    filter_script_path: Path | None = None,
+) -> tuple[list[str], str | None]:
+    """Join chunk files: copy video, encode the continuous PCM audio to AAC once.
+
+    With `mix`, audio tracks are mixed under the joined main audio in this same pass.
+    Returns (args, filter script text or None).
+    """
+    extra_inputs: list[str] = []
+    audio_map = "0:a:0"
+    script: str | None = None
+    graph_args: list[str] = []
+    if mix:
+        if filter_script_path is None:
+            raise RenderPlanError("filter_script_path is required when mixing")
+        extra_inputs, filters = mix_graph(mix, 1, "0:a:0", total_samples, "outa")
+        script = ";\n".join(filters)
+        graph_args = ["-/filter_complex", str(filter_script_path)]
+        audio_map = "[outa]"
     return [
         "-f",
         "concat",
@@ -226,10 +259,12 @@ def build_concat_args(list_path: Path, output_path: Path) -> list[str]:
         "0",
         "-i",
         str(list_path),
+        *extra_inputs,
+        *graph_args,
         "-map",
         "0:v:0",
         "-map",
-        "0:a:0",
+        audio_map,
         "-c:v",
         "copy",
         "-c:a",
@@ -243,4 +278,4 @@ def build_concat_args(list_path: Path, output_path: Path) -> list[str]:
         "-f",
         "mp4",
         str(output_path),
-    ]
+    ], script
