@@ -82,7 +82,7 @@ video dài có khoảng lặng, 4K60 HEVC, video điện thoại xoay dọc, VFR
 - Backend: 110 test (operation, render tích hợp, API, hàng đợi job, phân tích, tự cắt khoảng lặng). Frontend: 15 test vitest, lint/typecheck sạch.
 - Vài test cần giọng đọc Windows (SAPI) nên tự bỏ qua trên Linux/CI; trên Windows chúng chạy.
 - Khi chạy pytest có thể thấy dòng `Windows fatal exception: access violation` lúc nạp PyAV — vô hại, xem `docs/decisions/0005-local-analysis.md`.
-- Chưa được thử trên Postgres 17 (máy dev chỉ có PG12). Schema chỉ dùng tính năng có từ PG 9.5 nên không dự kiến lỗi.
+- Postgres 17 và Windows sạch: đã kiểm chứng qua CI GitHub Actions (cả 3 job xanh, commit 515ac08). Máy dev dùng PG12 — schema tương thích cả hai.
 - Render timeline dài (hàng trăm clip) chạy theo lô — xem `docs/decisions/0004-job-queue.md`.
 - Giới hạn đã biết: preview có thể khựng nhẹ ở ranh giới clip (render thì chính xác).
 
