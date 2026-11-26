@@ -1,7 +1,9 @@
-# Đề xuất schema timeline — giai đoạn 1
+# Schema timeline
 
-> Trạng thái: **v1 — ĐÃ DUYỆT** (2026-11-26, `docs/decisions/0001`), đang dùng.
-> Đề xuất tiếp theo (track phụ, chờ duyệt): `docs/timeline-schema-v2-proposal.md`.
+> Trạng thái: **đang dùng v2** (`schema_version: 2`, `backend/app/schemas/timeline.py`).
+> - v1 — đã duyệt 2026-11-26 (`docs/decisions/0001`): mục 1–8 bên dưới, vẫn đúng cho track chính.
+> - v2 — đã duyệt và đã làm 2026-11-26 (`docs/decisions/0006`): thêm track phụ, xem **mục 9**.
+>   Thiết kế chi tiết và lý do: `docs/timeline-schema-v2-proposal.md`.
 > Khảo sát hệ cũ: `docs/legacy-notes.md`.
 
 ## 1. Mục tiêu
@@ -260,3 +262,25 @@ fade. Không có thao tác "thay toàn bộ timeline".
 6. **Áp dụng một danh sách operation nguyên tử thành một version**, có `base_version` và trả 409 khi lệch.
 7. **Không chuyển dữ liệu** từ `clipjs_project_state` của hệ cũ.
 8. **Phạm vi giai đoạn 1**: chỉ 7 operation ở mục 5; chữ/phụ đề để sau.
+
+## 9. Schema v2 (đang dùng)
+
+Thêm vào v1, không đổi ý nghĩa của bất kỳ trường hay operation v1 nào.
+
+- `schema_version: 2`.
+- Clip có thêm `volume_db` (mặc định 0).
+- `tracks`: tối đa 8 track phụ, thứ tự trong mảng = thứ tự chồng lớp. Mỗi track:
+  `id`, `kind` (`audio` | `video`), `name`, `volume_db`, `muted`, `ducking?`
+  (`under_speech_db`, `fade_ms` — hạ track khi có lời nói, dựa trên VAD), `items`.
+- Item: `id`, `asset_id`, `in_ms`, `out_ms`, `volume_db`, `fade_in_ms`, `fade_out_ms` và
+  **đúng một** trong hai: `start_ms` (vị trí tuyệt đối — nhạc nền) hoặc
+  `anchor {clip_id, offset_ms}` (neo vào clip của track chính — b-roll; đi theo clip khi cắt,
+  tách, trim, đổi thứ tự; bị xoá theo khi clip bị xoá).
+- Track `video` là cảnh chèn toàn khung (không hình-trong-hình), tiếng tắt mặc định.
+- Item trong một track được sắp theo vị trí bắt đầu; schema **cho phép** item chồng nhau
+  (sau khi cắt, hai điểm neo có thể dồn về một chỗ) — chỉ các thao tác thêm/dời/trim item mới cấm chồng.
+  Khi chồng, item bắt đầu sau che item trước.
+- Operation mới: `set_clip_volume`, `add_track`, `remove_track`, `set_track`, `add_item`,
+  `move_item`, `trim_item`, `delete_item`, `set_item_audio`.
+- Migration v1 → v2 (`backend/app/services/migrations.py`): thêm `"tracks": []` và
+  `volume_db: 0` cho mỗi clip; chạy khi load như mục 6.

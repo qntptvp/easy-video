@@ -78,4 +78,7 @@ Nội dung đã duyệt:
 3. Có lớp **shot / take** và thư viện **nhân vật – phong cách**.
 4. **Mọi lần sinh phải được duyệt kèm ước tính chi phí**; có hạn mức.
 5. Thứ tự G1–G4 và vị trí trong lộ trình (đề xuất: G1 sau khi xong giai đoạn 2 và track phụ).
-6. Nhà cung cấp đầu tiên cho G1: gọi thẳng một hãng, hay qua một dịch vụ gom nhiều mô hình (đổi mô hình dễ hơn, nhưng thêm một bên trung gian)?
+
+Còn mở (quyết khi làm adapter API ngoài ở G2, không chặn G1):
+
+- Nhà cung cấp API ngoài: gọi thẳng một hãng, hay qua một dịch vụ gom nhiều mô hình (đổi mô hình dễ hơn, nhưng thêm một bên trung gian)?

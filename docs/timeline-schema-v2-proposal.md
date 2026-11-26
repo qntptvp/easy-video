@@ -7,7 +7,7 @@
 > - **Bước 2 (xong, 2026-11-26):** track `video` (cảnh chèn toàn khung, tiếng tắt mặc định), item có `anchor {clip_id, offset_ms}` hoặc `start_ms`. Item neo đi theo clip qua `cut_range`, `split_clip`, `insert_clip`, `trim_clip`, `move_clip`; `delete_clip` xoá item neo vào clip đó. Render phủ hình chính xác theo frame, kể cả qua ranh giới lô. Preview: thẻ `<video>` thứ ba phủ lên. Giao diện: nút "▣ B-roll", làn video.
 > - Khác với đề xuất ban đầu ở một điểm: **không còn cấm các item chồng nhau trong schema** (chỉ cấm khi người dùng thêm/dời/trim item). Lý do: sau khi cắt, hai điểm neo có thể dồn về cùng một chỗ; nếu schema cấm thì thao tác cắt (và tự cắt khoảng lặng) sẽ bị từ chối. Khi chồng nhau, item bắt đầu sau che item trước.
 > - Chưa làm: kéo mép để trim item trên giao diện (backend có `trim_item`); hình-trong-hình.
-> Schema đang dùng: v1 (`docs/timeline-schema.md`). Khi được duyệt, nội dung này gộp vào đó.
+> Schema đang dùng: **v2**. Tóm tắt schema đã gộp vào `docs/timeline-schema.md` mục 9; tài liệu này giữ thiết kế và lý do.
 
 ## 1. Vấn đề
 
@@ -120,5 +120,5 @@ Lớn hơn mọi phần đã làm: schema + migration + ~10 operation + render c
 2. **Hai kiểu vị trí:** b-roll/hiệu ứng **neo vào clip**; nhạc nền **tuyệt đối**. Quy tắc khi cắt/tách/xoá như mục 3.
 3. B-roll v2 chỉ là **cảnh chèn toàn khung** (không hình-trong-hình).
 4. Âm lượng bằng dB ở clip, item, track; **ducking dựa trên VAD** đã có.
-5. Đưa vào lộ trình CLAUDE.md thành **giai đoạn 2b "Track phụ"**, làm sau khi xong transcribe (giai đoạn 2), trước agent (giai đoạn 3) —
+5. Đưa vào lộ trình CLAUDE.md thành **giai đoạn 2b "Track phụ"**, trước agent (giai đoạn 3). (Ban đầu định làm sau transcribe; thực tế làm trước, vì transcribe cần máy chính có GPU) —
    để agent sau này chèn được b-roll/nhạc bằng chính các operation này. Làm theo 2 bước ở mục 7.
