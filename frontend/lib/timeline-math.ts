@@ -229,3 +229,17 @@ export function fadeGain(offsetMs: number, durMs: number, fadeInMs: number, fade
   if (fadeOutMs > 0) g = Math.min(g, clamp((durMs - offsetMs) / fadeOutMs, 0, 1));
   return g;
 }
+
+export type ItemPlacement = {
+  start_ms?: number | null;
+  anchor?: { clip_id: string; offset_ms: number } | null;
+};
+
+/** Timeline position of a track item: absolute, or anchored to a main-track clip. */
+export function itemStart(item: ItemPlacement, placed: readonly PlacedClip[]): number {
+  if (item.anchor) {
+    const host = placed.find((p) => p.clip.id === item.anchor!.clip_id);
+    return (host?.start ?? 0) + item.anchor.offset_ms;
+  }
+  return item.start_ms ?? 0;
+}

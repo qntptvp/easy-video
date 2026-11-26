@@ -32,16 +32,64 @@ from app.schemas.operations import (
 )
 from app.schemas.timeline import (
     MAX_TRACKS,
+    Anchor,
     AssetRef,
-    AudioItem,
     Clip,
     MainTrack,
     OutputSettings,
     Timeline,
     Track,
+    TrackItem,
 )
 
 # ---------------------------------------------------------------- helpers
+
+
+Remap = Callable[[Anchor], Anchor | None]
+
+
+def _starts(clips: Sequence[Clip]) -> dict[str, tuple[int, Clip]]:
+    out: dict[str, tuple[int, Clip]] = {}
+    t = 0
+    for c in clips:
+        out[c.id] = (t, c)
+        t += c.duration_ms
+    return out
+
+
+def _item_start(item: TrackItem, starts: Mapping[str, tuple[int, Clip]]) -> int:
+    if item.anchor is None:
+        return item.start_ms or 0
+    return starts[item.anchor.clip_id][0] + item.anchor.offset_ms
+
+
+def _follow(
+    tracks: Sequence[Track], clips: Sequence[Clip], remap: Remap | None
+) -> tuple[Track, ...]:
+    """Make anchored items follow their clips after a main-track edit.
+
+    `remap` says where an anchor goes (None = the item is removed). Anchors to clips that
+    no longer exist are dropped, offsets are kept inside their clip, items are re-sorted.
+    """
+    starts = _starts(clips)
+    out: list[Track] = []
+    for track in tracks:
+        items: list[TrackItem] = []
+        for item in track.items:
+            if item.anchor is not None:
+                anchor = remap(item.anchor) if remap else item.anchor
+                if anchor is None or anchor.clip_id not in starts:
+                    continue
+                host = starts[anchor.clip_id][1]
+                offset = min(anchor.offset_ms, host.duration_ms - 1)
+                if (anchor.clip_id, offset) != (item.anchor.clip_id, item.anchor.offset_ms):
+                    item = item.model_copy(
+                        update={"anchor": Anchor(clip_id=anchor.clip_id, offset_ms=offset)}
+                    )
+            items.append(item)
+        items.sort(key=lambda i: _item_start(i, starts))
+        out.append(track.model_copy(update={"items": tuple(items)}))
+    return tuple(out)
 
 
 def _rebuild(
@@ -51,13 +99,15 @@ def _rebuild(
     output: OutputSettings | None = None,
     extra_assets: Mapping[str, AssetRef] | None = None,
     tracks: Sequence[Track] | None = None,
+    remap: Remap | None = None,
 ) -> Timeline:
     """Build the new timeline, pruning unused assets, and validate all invariants.
 
-    Audio tracks are absolute: edits of the main track leave them untouched.
+    Absolute items (music) are untouched by main-track edits; anchored items (b-roll)
+    follow their clip, see `_follow`.
     """
     pool = {**tl.assets, **(extra_assets or {})}
-    new_tracks = tuple(tracks) if tracks is not None else tl.tracks
+    new_tracks = _follow(tracks if tracks is not None else tl.tracks, clips, remap)
     used = {c.asset_id for c in clips} | {i.asset_id for t in new_tracks for i in t.items}
     try:
         return Timeline(
@@ -71,6 +121,15 @@ def _rebuild(
         raise OperationError(
             "invalid_result", f"operation would produce an invalid timeline: {msg}"
         ) from None
+
+
+def _split_remap(clip_id: str, offset: int, right_id: str) -> Remap:
+    def remap(a: Anchor) -> Anchor | None:
+        if a.clip_id == clip_id and a.offset_ms >= offset:
+            return Anchor(clip_id=right_id, offset_ms=a.offset_ms - offset)
+        return a
+
+    return remap
 
 
 def _locate(tl: Timeline, at_ms: int) -> tuple[int, int]:
@@ -158,13 +217,15 @@ def insert_clip(tl: Timeline, op: InsertClip, ctx: OpContext) -> Timeline:
     at_ms = op.at_ms if op.at_ms is not None else tl.duration_ms
     index, offset = _locate(tl, at_ms)
     clips = list(tl.main.clips)
+    remap: Remap | None = None
     if offset > 0:
         left, right = _split(tl, index, offset, ctx)
         clips[index : index + 1] = [left, right]
+        remap = _split_remap(left.id, offset, right.id)
         index += 1
     new = Clip(id=ctx.new_id("clp"), asset_id=op.asset_id, in_ms=in_ms, out_ms=out_ms)
     clips.insert(index, new)
-    return _rebuild(tl, clips, extra_assets={op.asset_id: asset})
+    return _rebuild(tl, clips, extra_assets={op.asset_id: asset}, remap=remap)
 
 
 def cut_range(tl: Timeline, op: CutRange, ctx: OpContext) -> Timeline:
@@ -177,6 +238,8 @@ def cut_range(tl: Timeline, op: CutRange, ctx: OpContext) -> Timeline:
         )
     min_ms = tl.output.fps.min_clip_ms
     clips: list[Clip] = []
+    # per affected clip: (removed offsets [oa, ob), left part, right part, index of what follows)
+    fate: dict[str, tuple[int, int, Clip | None, Clip | None, int]] = {}
     for p in tl.placed():
         c = p.clip
         if p.end_ms <= op.start_ms or p.start_ms >= op.end_ms:
@@ -197,8 +260,32 @@ def cut_range(tl: Timeline, op: CutRange, ctx: OpContext) -> Timeline:
                 right = None
             elif left is not None:
                 right = right.model_copy(update={"id": ctx.new_id("clp")})
+        oa = max(0, op.start_ms - p.start_ms)
+        ob = min(c.duration_ms, op.end_ms - p.start_ms)
+        fate[c.id] = (oa, ob, left, right, len(clips))
         clips.extend(x for x in (left, right) if x is not None)
-    return _rebuild(tl, clips)
+
+    def remap(a: Anchor) -> Anchor | None:
+        f = fate.get(a.clip_id)
+        if f is None:
+            return a
+        oa, ob, left, right, nxt = f
+        if a.offset_ms < oa and left is not None:
+            return Anchor(clip_id=left.id, offset_ms=a.offset_ms)
+        if a.offset_ms >= ob and right is not None:
+            return Anchor(clip_id=right.id, offset_ms=a.offset_ms - ob)
+        # the anchor point itself was cut away: snap to the cut point
+        if right is not None:
+            return Anchor(clip_id=right.id, offset_ms=0)
+        if left is not None:
+            return Anchor(clip_id=left.id, offset_ms=left.duration_ms - 1)
+        if nxt < len(clips):
+            return Anchor(clip_id=clips[nxt].id, offset_ms=0)
+        if clips:
+            return Anchor(clip_id=clips[-1].id, offset_ms=clips[-1].duration_ms - 1)
+        return None
+
+    return _rebuild(tl, clips, remap=remap)
 
 
 def split_clip(tl: Timeline, op: SplitClip, ctx: OpContext) -> Timeline:
@@ -218,14 +305,15 @@ def split_clip(tl: Timeline, op: SplitClip, ctx: OpContext) -> Timeline:
     left, right = _split(tl, index, offset, ctx)
     clips = list(tl.main.clips)
     clips[index : index + 1] = [left, right]
-    return _rebuild(tl, clips)
+    return _rebuild(tl, clips, remap=_split_remap(left.id, offset, right.id))
 
 
 def delete_clip(tl: Timeline, op: DeleteClip, ctx: OpContext) -> Timeline:
     index = _find(tl, op.clip_id)
     clips = list(tl.main.clips)
     del clips[index]
-    return _rebuild(tl, clips)
+    # items attached to the deleted clip go with it (same version, so undo restores them)
+    return _rebuild(tl, clips, remap=lambda a: None if a.clip_id == op.clip_id else a)
 
 
 def move_clip(tl: Timeline, op: MoveClip, ctx: OpContext) -> Timeline:
@@ -257,7 +345,14 @@ def trim_clip(tl: Timeline, op: TrimClip, ctx: OpContext) -> Timeline:
     )
     clips = list(tl.main.clips)
     clips[index] = clip.model_copy(update={"in_ms": in_ms, "out_ms": out_ms})
-    return _rebuild(tl, clips)
+    shift = in_ms - clip.in_ms  # keep items on the same source moment of the clip
+
+    def remap(a: Anchor) -> Anchor | None:
+        if a.clip_id != clip.id:
+            return a
+        return Anchor(clip_id=a.clip_id, offset_ms=max(0, a.offset_ms - shift))
+
+    return _rebuild(tl, clips, remap=remap)
 
 
 def set_output(tl: Timeline, op: SetOutput, ctx: OpContext) -> Timeline:
@@ -301,17 +396,33 @@ def _item_pos(tl: Timeline, item_id: str) -> tuple[int, int]:
     )
 
 
-def _with_items(track: Track, items: Sequence[AudioItem]) -> Track:
-    """Track with `items` sorted by start; overlapping items are an error."""
-    ordered = sorted(items, key=lambda i: i.start_ms)
+def _with_items(tl: Timeline, track: Track, items: Sequence[TrackItem]) -> Track:
+    """Track with `items` sorted by start. Used by item operations, which refuse overlaps."""
+    starts = _starts(tl.main.clips)
+    ordered = sorted(items, key=lambda i: _item_start(i, starts))
     for a, b in itertools.pairwise(ordered):
-        if b.start_ms < a.end_ms:
+        if _item_start(b, starts) < _item_start(a, starts) + a.duration_ms:
             raise OperationError(
                 "item_overlap",
                 f"items {a.id} and {b.id} would overlap on track {track.id}",
                 details={"track_id": track.id, "items": [a.id, b.id]},
             )
     return track.model_copy(update={"items": tuple(ordered)})
+
+
+def _placement(tl: Timeline, at_ms: int, anchored: bool) -> dict[str, object]:
+    """Placement fields of an item put at timeline time `at_ms`."""
+    if not anchored:
+        return {"start_ms": at_ms, "anchor": None}
+    index, offset = _locate(tl, at_ms)
+    if index >= len(tl.main.clips):
+        raise OperationError(
+            "range_out_of_bounds",
+            "an anchored item must be placed over a clip of the main track",
+            details={"at_ms": at_ms, "duration_ms": tl.duration_ms},
+        )
+    clip_id = tl.main.clips[index].id
+    return {"start_ms": None, "anchor": Anchor(clip_id=clip_id, offset_ms=offset)}
 
 
 def _replace_track(tl: Timeline, index: int, track: Track) -> list[Track]:
@@ -323,7 +434,8 @@ def _replace_track(tl: Timeline, index: int, track: Track) -> list[Track]:
 def add_track(tl: Timeline, op: AddTrack, ctx: OpContext) -> Timeline:
     if len(tl.tracks) >= MAX_TRACKS:
         raise OperationError("too_many_tracks", f"at most {MAX_TRACKS} tracks are allowed")
-    track = Track(id=ctx.new_id("trk"), name=op.name)
+    # b-roll is a picture cutaway: its own sound is off unless the track is unmuted
+    track = Track(id=ctx.new_id("trk"), name=op.name, kind=op.kind, muted=op.kind == "video")
     return _rebuild(tl, tl.main.clips, tracks=[*tl.tracks, track])
 
 
@@ -349,16 +461,23 @@ def set_track(tl: Timeline, op: SetTrack, ctx: OpContext) -> Timeline:
     return _rebuild(tl, tl.main.clips, tracks=_replace_track(tl, index, track))
 
 
-def _audio_range(asset_id: str, asset: AssetRef, in_ms: int, out_ms: int, min_ms: int) -> None:
-    if not asset.has_audio:
+def _check_item_source(
+    track: Track, asset_id: str, asset: AssetRef, in_ms: int, out_ms: int, min_ms: int
+) -> None:
+    if track.kind == "audio" and not asset.has_audio:
         raise OperationError(
             "no_audio", f"asset {asset_id} has no audio", details={"asset_id": asset_id}
+        )
+    if track.kind == "video" and not asset.has_video:
+        raise OperationError(
+            "no_video", f"asset {asset_id} has no video", details={"asset_id": asset_id}
         )
     _check_source_range(asset_id, asset, in_ms, out_ms, min_ms)
 
 
 def add_item(tl: Timeline, op: AddItem, ctx: OpContext) -> Timeline:
     index = _track_index(tl, op.track_id)
+    track = tl.tracks[index]
     asset = tl.assets.get(op.asset_id) or ctx.assets.get(op.asset_id)
     if asset is None:
         raise OperationError(
@@ -368,15 +487,22 @@ def add_item(tl: Timeline, op: AddItem, ctx: OpContext) -> Timeline:
         )
     in_ms = op.in_ms if op.in_ms is not None else 0
     out_ms = op.out_ms if op.out_ms is not None else asset.duration_ms
-    _audio_range(op.asset_id, asset, in_ms, out_ms, tl.output.fps.min_clip_ms)
-    item = AudioItem(
-        id=ctx.new_id("itm"), asset_id=op.asset_id, in_ms=in_ms, out_ms=out_ms, start_ms=op.at_ms
+    _check_item_source(track, op.asset_id, asset, in_ms, out_ms, tl.output.fps.min_clip_ms)
+    placement = op.placement or ("anchored" if track.kind == "video" else "absolute")
+    item = TrackItem.model_validate(
+        {
+            "id": ctx.new_id("itm"),
+            "asset_id": op.asset_id,
+            "in_ms": in_ms,
+            "out_ms": out_ms,
+            **_placement(tl, op.at_ms, placement == "anchored"),
+        }
     )
-    track = _with_items(tl.tracks[index], [*tl.tracks[index].items, item])
+    new_track = _with_items(tl, track, [*track.items, item])
     return _rebuild(
         tl,
         tl.main.clips,
-        tracks=_replace_track(tl, index, track),
+        tracks=_replace_track(tl, index, new_track),
         extra_assets={op.asset_id: asset},
     )
 
@@ -385,14 +511,14 @@ def move_item(tl: Timeline, op: MoveItem, ctx: OpContext) -> Timeline:
     ti, ii = _item_pos(tl, op.item_id)
     target = _track_index(tl, op.track_id) if op.track_id is not None else ti
     item = tl.tracks[ti].items[ii]
-    if target == ti and item.start_ms == op.at_ms:
+    if target == ti and tl.item_start_ms(item) == op.at_ms:
         raise OperationError("no_op", f"item {item.id} is already there")
-    moved = item.model_copy(update={"start_ms": op.at_ms})
+    moved = item.model_copy(update=_placement(tl, op.at_ms, item.anchor is not None))
     tracks = list(tl.tracks)
     tracks[ti] = tracks[ti].model_copy(
         update={"items": tuple(x for x in tracks[ti].items if x.id != item.id)}
     )
-    tracks[target] = _with_items(tracks[target], [*tracks[target].items, moved])
+    tracks[target] = _with_items(tl, tracks[target], [*tracks[target].items, moved])
     return _rebuild(tl, tl.main.clips, tracks=tracks)
 
 
@@ -400,7 +526,7 @@ def _update_item(tl: Timeline, item_id: str, update: Mapping[str, object]) -> Ti
     ti, ii = _item_pos(tl, item_id)
     old = tl.tracks[ti].items[ii]
     try:
-        new = AudioItem.model_validate({**old.model_dump(), **update})
+        new = TrackItem.model_validate({**old.model_dump(), **update})
     except ValidationError as e:
         msg = "; ".join(err["msg"] for err in e.errors())
         raise OperationError("invalid_result", f"invalid item settings: {msg}") from None
@@ -408,7 +534,7 @@ def _update_item(tl: Timeline, item_id: str, update: Mapping[str, object]) -> Ti
         raise OperationError("no_op", f"item {item_id} unchanged")
     items = [new if x.id == item_id else x for x in tl.tracks[ti].items]
     return _rebuild(
-        tl, tl.main.clips, tracks=_replace_track(tl, ti, _with_items(tl.tracks[ti], items))
+        tl, tl.main.clips, tracks=_replace_track(tl, ti, _with_items(tl, tl.tracks[ti], items))
     )
 
 
@@ -417,7 +543,10 @@ def trim_item(tl: Timeline, op: TrimItem, ctx: OpContext) -> Timeline:
     item = tl.tracks[ti].items[ii]
     in_ms = op.in_ms if op.in_ms is not None else item.in_ms
     out_ms = op.out_ms if op.out_ms is not None else item.out_ms
-    _audio_range(item.asset_id, tl.assets[item.asset_id], in_ms, out_ms, tl.output.fps.min_clip_ms)
+    _check_item_source(
+        tl.tracks[ti], item.asset_id, tl.assets[item.asset_id], in_ms, out_ms,
+        tl.output.fps.min_clip_ms,
+    )  # fmt: skip
     return _update_item(tl, op.item_id, {"in_ms": in_ms, "out_ms": out_ms})
 
 

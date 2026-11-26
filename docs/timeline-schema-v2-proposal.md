@@ -4,7 +4,9 @@
 > - **Bước 1a (xong, 2026-11-26):** schema v2 trong code (`tracks` âm thanh với item tuyệt đối, `volume_db` cho clip), migration v1→v2 khi load, các operation `set_clip_volume`, `add_track`, `remove_track`, `set_track`, `add_item`, `move_item`, `trim_item`, `delete_item`, `set_item_audio`, có test. Track video và item neo (b-roll) **chưa** có trong model — thêm ở bước 2.
 > - **Bước 1b (xong, 2026-11-26):** render trộn âm thanh (âm lượng dB, fade, ducking theo VAD; render theo lô trộn ở bước nối), preview bằng thẻ `<audio>` đồng bộ theo đồng hồ preview, giao diện: nút "♪ Nhạc nền" trong thư viện, làn nhạc kéo-dời được, thanh chỉnh track/đoạn nhạc, âm lượng clip. Công thức ducking giống nhau ở `backend/app/render/audio.py` và `frontend/lib/timeline-math.ts`.
 > - Giới hạn preview: không khuếch đại được quá 0 dB (render thì được); nhạc có thể lệch vài chục ms.
-> - **Bước 2 (chưa):** track video, b-roll neo vào clip.
+> - **Bước 2 (xong, 2026-11-26):** track `video` (cảnh chèn toàn khung, tiếng tắt mặc định), item có `anchor {clip_id, offset_ms}` hoặc `start_ms`. Item neo đi theo clip qua `cut_range`, `split_clip`, `insert_clip`, `trim_clip`, `move_clip`; `delete_clip` xoá item neo vào clip đó. Render phủ hình chính xác theo frame, kể cả qua ranh giới lô. Preview: thẻ `<video>` thứ ba phủ lên. Giao diện: nút "▣ B-roll", làn video.
+> - Khác với đề xuất ban đầu ở một điểm: **không còn cấm các item chồng nhau trong schema** (chỉ cấm khi người dùng thêm/dời/trim item). Lý do: sau khi cắt, hai điểm neo có thể dồn về cùng một chỗ; nếu schema cấm thì thao tác cắt (và tự cắt khoảng lặng) sẽ bị từ chối. Khi chồng nhau, item bắt đầu sau che item trước.
+> - Chưa làm: kéo mép để trim item trên giao diện (backend có `trim_item`); hình-trong-hình.
 > Schema đang dùng: v1 (`docs/timeline-schema.md`). Khi được duyệt, nội dung này gộp vào đó.
 
 ## 1. Vấn đề

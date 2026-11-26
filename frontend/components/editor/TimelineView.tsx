@@ -39,6 +39,7 @@ type Props = {
   selectedItemId: string | null;
   onSelectItem: (itemId: string | null) => void;
   onMoveItem: (itemId: string, atMs: number) => void;
+  startOf: (item: Schemas["TrackItem"]) => number;
 };
 
 type ItemDrag = { itemId: string; startX: number; origMs: number; deltaMs: number };
@@ -262,24 +263,27 @@ export default function TimelineView(p: Props) {
         {p.tracks.map((track, n) => (
           <div
             key={track.id}
-            className={`tl-lane${track.muted ? " muted" : ""}`}
+            className={`tl-lane ${track.kind}${track.muted && track.kind === "audio" ? " muted" : ""}`}
             onClick={(e) => e.target === e.currentTarget && p.onSelectItem(null)}
           >
-            <span className="tl-lane-name">♪ {track.name || `Track ${n + 1}`}</span>
+            <span className="tl-lane-name">
+              {track.kind === "video" ? "▣" : "♪"} {track.name || `Track ${n + 1}`}
+            </span>
             {(track.items ?? []).map((item) => {
               const dragging = itemDrag?.itemId === item.id;
-              const start = dragging ? Math.max(0, item.start_ms + itemDrag.deltaMs) : item.start_ms;
+              const base = p.startOf(item);
+              const start = dragging ? Math.max(0, base + itemDrag.deltaMs) : base;
               return (
                 <div
                   key={item.id}
                   className={`tl-item${item.id === p.selectedItemId ? " selected" : ""}`}
                   style={{ left: start * pxPerMs, width: Math.max((item.out_ms - item.in_ms) * pxPerMs, 4) }}
-                  title={`${p.assets.get(item.asset_id)?.original_name ?? item.asset_id}\nkéo để dời`}
+                  title={`${p.assets.get(item.asset_id)?.original_name ?? item.asset_id}\n${item.anchor ? "gắn vào clip — đi theo khi cắt" : "vị trí cố định"} · kéo để dời`}
                   onPointerDown={(e) => {
                     e.stopPropagation();
                     capture(e);
                     p.onSelectItem(item.id);
-                    setItemDrag({ itemId: item.id, startX: e.clientX, origMs: item.start_ms, deltaMs: 0 });
+                    setItemDrag({ itemId: item.id, startX: e.clientX, origMs: base, deltaMs: 0 });
                   }}
                   onPointerMove={(e) => {
                     if (itemDrag?.itemId === item.id) {

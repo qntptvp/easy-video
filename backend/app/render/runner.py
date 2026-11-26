@@ -30,6 +30,7 @@ from app.render.plan import (
     build_concat_args,
     build_render_plan,
     chunk_ranges,
+    collect_overlays,
     concat_list,
     frame_boundaries,
     sample_boundaries,
@@ -97,7 +98,9 @@ async def _single_pass(
     mix: Sequence[MixTrack],
 ) -> int:
     script = work_dir / f"{part.stem}.filtergraph.txt"
-    plan = build_render_plan(tl, sources, part, script, encoder, mix=mix)
+    plan = build_render_plan(
+        tl, sources, part, script, encoder, mix=mix, overlays=collect_overlays(tl, sources)
+    )
     script.write_text(plan.filter_script, encoding="utf-8")
     try:
         await run_ffmpeg(
@@ -129,6 +132,7 @@ async def _chunked(
     total = frames[-1]
     ranges = chunk_ranges(len(tl.main.clips), max_clips_per_pass)
     paths: list[Path] = []
+    overlays = collect_overlays(tl, sources)
     for k, r in enumerate(ranges):
         chunk = chunk_dir / f"chunk_{k:04d}.mov"
         paths.append(chunk)
@@ -139,7 +143,9 @@ async def _chunked(
             continue
         chunk_part = chunk.with_name(chunk.stem + ".part.mov")
         script = chunk_dir / f"chunk_{k:04d}.filtergraph.txt"
-        plan = build_render_plan(tl, sources, chunk_part, script, encoder, clips=r, kind="chunk")
+        plan = build_render_plan(
+            tl, sources, chunk_part, script, encoder, clips=r, kind="chunk", overlays=overlays
+        )
         script.write_text(plan.filter_script, encoding="utf-8")
         try:
             await run_ffmpeg(

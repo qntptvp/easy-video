@@ -12,6 +12,7 @@ import {
   trimRange,
   silentOffsets,
   cutOffsets,
+  itemStart,
   dbToGain,
   duckGain,
   duckIntervals,
@@ -190,5 +191,13 @@ describe("audio math", () => {
     expect(fadeGain(250, 4000, 1000, 2000)).toBeCloseTo(0.25);
     expect(fadeGain(3000, 4000, 1000, 2000)).toBeCloseTo(0.5);
     expect(fadeGain(2000, 4000, 0, 0)).toBe(1);
+  });
+});
+
+describe("itemStart", () => {
+  const p = placeClips(clips);
+  it("resolves anchors through the clip position", () => {
+    expect(itemStart({ anchor: { clip_id: "clp_b", offset_ms: 500 } }, p)).toBe(4500);
+    expect(itemStart({ start_ms: 1234 }, p)).toBe(1234);
   });
 });

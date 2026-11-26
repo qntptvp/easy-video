@@ -504,7 +504,10 @@ export interface components {
     schemas: {
         /**
          * AddItem
-         * @description Place a source range on an audio track at ABSOLUTE timeline time `at_ms`.
+         * @description Place a source range on a track at timeline time `at_ms`.
+         *
+         *     placement "anchored": attached to the main-track clip under `at_ms`, follows it on edits
+         *     (default on video tracks). "absolute": fixed timeline position (default on audio tracks).
          */
         AddItem: {
             /**
@@ -525,10 +528,12 @@ export interface components {
              * @default 0
              */
             at_ms: number;
+            /** Placement */
+            placement?: ("anchored" | "absolute") | null;
         };
         /**
          * AddTrack
-         * @description Add an empty audio track (music, ambience, sound effects).
+         * @description Add an empty track: "audio" (music, sound effects) or "video" (b-roll cutaways).
          */
         AddTrack: {
             /**
@@ -541,6 +546,12 @@ export interface components {
              * @default
              */
             name: string;
+            /**
+             * Kind
+             * @default audio
+             * @enum {string}
+             */
+            kind: "audio" | "video";
         };
         /** AnalysisMissingOut */
         AnalysisMissingOut: {
@@ -554,6 +565,16 @@ export interface components {
             message: string;
             /** Asset Ids */
             asset_ids: string[];
+        };
+        /**
+         * Anchor
+         * @description Attachment point on the main storyline: `offset_ms` after the start of clip `clip_id`.
+         */
+        Anchor: {
+            /** Clip Id */
+            clip_id: string;
+            /** Offset Ms */
+            offset_ms: number;
         };
         /**
          * AssetAnalysisOut
@@ -644,40 +665,6 @@ export interface components {
              * @description Used by the project's current (head) version
              */
             in_current: boolean;
-        };
-        /**
-         * AudioItem
-         * @description A piece of audio at an ABSOLUTE timeline position (music, ambience).
-         *
-         *     Cutting the main track never moves or cuts it; whatever extends past the end of
-         *     the main track is simply not rendered.
-         */
-        AudioItem: {
-            /** Id */
-            id: string;
-            /** Asset Id */
-            asset_id: string;
-            /** In Ms */
-            in_ms: number;
-            /** Out Ms */
-            out_ms: number;
-            /** Start Ms */
-            start_ms: number;
-            /**
-             * Volume Db
-             * @default 0
-             */
-            volume_db: number;
-            /**
-             * Fade In Ms
-             * @default 0
-             */
-            fade_in_ms: number;
-            /**
-             * Fade Out Ms
-             * @default 0
-             */
-            fade_out_ms: number;
         };
         /** Clip */
         Clip: {
@@ -879,6 +866,8 @@ export interface components {
         /**
          * MoveItem
          * @description Move an item to timeline time `at_ms`, optionally onto another track.
+         *
+         *     An anchored item is re-anchored to the clip under the new position.
          */
         MoveItem: {
             /**
@@ -1224,9 +1213,9 @@ export interface components {
             /**
              * Kind
              * @default audio
-             * @constant
+             * @enum {string}
              */
-            kind: "audio";
+            kind: "audio" | "video";
             /**
              * Name
              * @default
@@ -1247,7 +1236,45 @@ export interface components {
              * Items
              * @default []
              */
-            items: components["schemas"]["AudioItem"][];
+            items: components["schemas"]["TrackItem"][];
+        };
+        /**
+         * TrackItem
+         * @description A piece of media on a secondary track.
+         *
+         *     Exactly one placement:
+         *     - `start_ms`: ABSOLUTE timeline position (music). Edits of the main track never move it.
+         *     - `anchor`: attached to a main-track clip (b-roll, sound effects). It follows that clip
+         *       when the main track is cut, split, trimmed or reordered.
+         *     Whatever extends past the end of the main track is not rendered.
+         */
+        TrackItem: {
+            /** Id */
+            id: string;
+            /** Asset Id */
+            asset_id: string;
+            /** In Ms */
+            in_ms: number;
+            /** Out Ms */
+            out_ms: number;
+            /** Start Ms */
+            start_ms?: number | null;
+            anchor?: components["schemas"]["Anchor"] | null;
+            /**
+             * Volume Db
+             * @default 0
+             */
+            volume_db: number;
+            /**
+             * Fade In Ms
+             * @default 0
+             */
+            fade_in_ms: number;
+            /**
+             * Fade Out Ms
+             * @default 0
+             */
+            fade_out_ms: number;
         };
         /**
          * TrimClip

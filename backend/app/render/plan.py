@@ -100,6 +100,36 @@ def sample_boundaries(frames: list[int], num: int, den: int) -> list[int]:
 OutputKind = Literal["final", "chunk"]
 
 
+@dataclass(frozen=True)
+class Overlay:
+    """A full-frame cutaway (b-roll) covering output frames [start_frame, end_frame)."""
+
+    path: Path
+    video_stream: int
+    in_ms: int
+    start_frame: int
+    end_frame: int
+
+
+def collect_overlays(tl: Timeline, sources: dict[str, RenderSource]) -> list[Overlay]:
+    """Video-track items as frame ranges, in stacking order (later ones cover earlier ones)."""
+    num, den = tl.output.fps.num, tl.output.fps.den
+    total = frame_boundaries(tl)[-1]
+    out: list[Overlay] = []
+    for track in tl.tracks:
+        if track.kind != "video":
+            continue
+        for item in track.items:
+            src = sources.get(item.asset_id)
+            start = tl.item_start_ms(item)
+            sf = _round_div(start * num, 1000 * den)
+            ef = min(total, _round_div((start + item.duration_ms) * num, 1000 * den))
+            if src is None or src.video_stream is None or ef <= sf:
+                continue
+            out.append(Overlay(src.path, src.video_stream, item.in_ms, sf, ef))
+    return out
+
+
 def chunk_ranges(n_clips: int, max_per_chunk: int) -> list[range]:
     """Split clip indexes 0..n-1 into consecutive ranges of at most `max_per_chunk`."""
     if max_per_chunk < 1:
@@ -117,6 +147,7 @@ def build_render_plan(
     clips: range | None = None,
     kind: OutputKind = "final",
     mix: Sequence[MixTrack] = (),
+    overlays: Sequence[Overlay] = (),
 ) -> RenderPlan:
     """Plan an ffmpeg run for `clips` (default: all) of the main track.
 
@@ -182,10 +213,36 @@ def build_render_plan(
             )
         pairs.append(f"[v{j}][a{j}]")
 
+    # b-roll cutaways that fall inside this pass's frame window [f0, f1)
+    f0, f1 = frames[idx.start], frames[idx.stop]
+    active = [(max(o.start_frame, f0), min(o.end_frame, f1), o) for o in overlays]
+    active = [(a, b, o) for a, b, o in active if b > a]
+
     cat_a = "maina" if mix else "outa"
-    graph.append(f"{''.join(pairs)}concat=n={len(pairs)}:v=1:a=1[outv][{cat_a}]")
+    cat_v = "catv" if active else "outv"
+    graph.append(f"{''.join(pairs)}concat=n={len(pairs)}:v=1:a=1[{cat_v}][{cat_a}]")
+    base = cat_v
+    for n_ov, (a, b, o) in enumerate(active):
+        k = len(idx) + n_ov
+        n = b - a
+        src_ms = o.in_ms + _round_div((a - o.start_frame) * den * 1000, num)
+        inputs += ["-ss", f"{src_ms / 1000:.3f}", "-t", f"{n * den / num + 0.5:.3f}",
+                   "-i", str(o.path)]  # fmt: skip
+        graph.append(
+            f"[{k}:{o.video_stream}]setpts=PTS-STARTPTS,"
+            f"scale={w}:{h}:force_original_aspect_ratio=decrease,"
+            f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,"
+            f"fps={rate},tpad=stop=-1:stop_mode=clone,trim=end_frame={n},"
+            f"setpts=PTS-STARTPTS+{a - f0}/({rate})/TB,format=yuv420p[ov{n_ov}]"
+        )
+        out_v = "outv" if n_ov == len(active) - 1 else f"base{n_ov}"
+        graph.append(
+            f"[{base}][ov{n_ov}]overlay=eof_action=pass:"
+            f"enable='between(n,{a - f0},{b - f0 - 1})'[{out_v}]"
+        )
+        base = out_v
     if mix:
-        mix_inputs, mix_filters = mix_graph(mix, len(idx), cat_a, samples[-1], "outa")
+        mix_inputs, mix_filters = mix_graph(mix, len(idx) + len(active), cat_a, samples[-1], "outa")
         inputs += mix_inputs
         graph += mix_filters
     script = ";\n".join(graph)

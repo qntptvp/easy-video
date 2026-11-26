@@ -17,6 +17,7 @@ type Props = {
   onAppend: (assetId: string) => void;
   onInsertAtPlayhead: (assetId: string) => void;
   onAddMusic: (assetId: string) => void;
+  onAddBroll: (assetId: string) => void;
   onError: (msg: string) => void;
 };
 
@@ -140,6 +141,14 @@ function AssetCard({ a, p, children }: { a: Asset; p: Props; children: React.Rea
         <div className="row" style={{ marginTop: 6 }}>
           <button onClick={() => p.onAppend(a.id)}>+ Cuối</button>
           <button onClick={() => p.onInsertAtPlayhead(a.id)}>+ Tại playhead</button>
+          {a.ref?.has_video && (
+            <button
+              title="Chèn làm cảnh minh hoạ che lên hình chính tại playhead; gắn vào clip nên đi theo khi cắt"
+              onClick={() => p.onAddBroll(a.id)}
+            >
+              ▣ B-roll
+            </button>
+          )}
           {a.ref?.has_audio && (
             <button
               title="Đặt làm nhạc nền / âm thanh trên track riêng, bắt đầu tại playhead"

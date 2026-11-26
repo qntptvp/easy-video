@@ -6,7 +6,7 @@ import type { Operation, Schemas } from "@/lib/api";
 import { formatMs } from "@/lib/timeline-math";
 
 type Track = Schemas["Track"];
-type Item = Schemas["AudioItem"];
+type Item = Schemas["TrackItem"];
 
 type Props = {
   tracks: Track[];
@@ -14,6 +14,7 @@ type Props = {
   assetName: (assetId: string) => string;
   run: (ops: Operation[]) => Promise<boolean>;
   onItemDeleted: () => void;
+  startOf: (item: Item) => number;
 };
 
 /** A number field that commits on Enter / blur (one operation per change, not per keystroke). */
@@ -42,7 +43,7 @@ function NumField(p: { value: number; step?: number; width?: number; onCommit: (
   );
 }
 
-export default function TrackBar({ tracks, selectedItemId, assetName, run, onItemDeleted }: Props) {
+export default function TrackBar({ tracks, selectedItemId, assetName, run, onItemDeleted, startOf }: Props) {
   let selected: { track: Track; item: Item } | undefined;
   for (const t of tracks) for (const i of t.items ?? []) if (i.id === selectedItemId) selected = { track: t, item: i };
 
@@ -50,7 +51,9 @@ export default function TrackBar({ tracks, selectedItemId, assetName, run, onIte
     <>
       {tracks.map((t, n) => (
         <div key={t.id} className="tl-tools track-bar">
-          <strong>♪ {t.name || `Track ${n + 1}`}</strong>
+          <strong>
+            {t.kind === "video" ? "▣" : "♪"} {t.name || `Track ${n + 1}`}
+          </strong>
           <label className="row">
             <input
               type="checkbox"
@@ -70,7 +73,11 @@ export default function TrackBar({ tracks, selectedItemId, assetName, run, onIte
             />
             dB
           </label>
-          <label className="row" title="Tự hạ nhạc khi có lời nói ở mạch chính (dùng kết quả phân tích lời nói)">
+          <label
+            className="row"
+            style={t.kind === "video" ? { display: "none" } : undefined}
+            title="Tự hạ nhạc khi có lời nói ở mạch chính (dùng kết quả phân tích lời nói)"
+          >
             <input
               type="checkbox"
               checked={!!t.ducking}
@@ -115,10 +122,13 @@ export default function TrackBar({ tracks, selectedItemId, assetName, run, onIte
       ))}
       {selected && (
         <div className="tl-tools track-bar">
-          <strong>Đoạn nhạc: {assetName(selected.item.asset_id)}</strong>
+          <strong>
+            {selected.track.kind === "video" ? "B-roll" : "Đoạn nhạc"}: {assetName(selected.item.asset_id)}
+          </strong>
           <span className="muted mono">
-            {formatMs(selected.item.start_ms)} →{" "}
-            {formatMs(selected.item.start_ms + selected.item.out_ms - selected.item.in_ms)}
+            {formatMs(startOf(selected.item))} →{" "}
+            {formatMs(startOf(selected.item) + selected.item.out_ms - selected.item.in_ms)}
+            {selected.item.anchor ? " · gắn vào clip" : ""}
           </span>
           <label className="row">
             âm lượng
@@ -155,7 +165,7 @@ export default function TrackBar({ tracks, selectedItemId, assetName, run, onIte
               void run([{ op: "delete_item", item_id: selected.item.id }]).then((ok) => ok && onItemDeleted())
             }
           >
-            Xoá đoạn nhạc
+            Xoá đoạn này
           </button>
         </div>
       )}

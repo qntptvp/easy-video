@@ -23,6 +23,7 @@ import {
   type TimelineState,
 } from "@/lib/api";
 import { AudioTracksPlayer } from "@/lib/audio-tracks-player";
+import { BrollPlayer } from "@/lib/broll-player";
 import { PreviewPlayer } from "@/lib/preview-player";
 import {
   clamp,
@@ -30,6 +31,7 @@ import {
   fitZoom,
   formatMs,
   frameMs,
+  itemStart,
   placeClips,
   sliderToZoom,
   timelineSpeech,
@@ -61,6 +63,7 @@ export default function Editor({ projectId }: { projectId: string }) {
 
   const videoA = useRef<HTMLVideoElement>(null);
   const videoB = useRef<HTMLVideoElement>(null);
+  const videoBroll = useRef<HTMLVideoElement>(null);
   const playerRef = useRef<PreviewPlayer | null>(null);
 
   const notify = useCallback((text: string, kind: "error" | "info" = "error") => {
@@ -216,19 +219,30 @@ export default function Editor({ projectId }: { projectId: string }) {
     audioRef.current = new AudioTracksPlayer(proxyUrl);
     return () => audioRef.current?.destroy();
   }, []);
+  const startOf = useCallback((item: Parameters<typeof itemStart>[0]) => itemStart(item, placed), [placed]);
+  const brollRef = useRef<BrollPlayer | null>(null);
   useEffect(() => {
-    audioRef.current?.sync(playhead, playing, tracks, speechTl);
-  }, [playhead, playing, tracks, speechTl]);
+    if (!videoBroll.current) return;
+    brollRef.current = new BrollPlayer(videoBroll.current, proxyUrl);
+    return () => brollRef.current?.destroy();
+  }, []);
+  useEffect(() => {
+    audioRef.current?.sync(playhead, playing, tracks, speechTl, startOf);
+    brollRef.current?.sync(playhead, playing, tracks, startOf);
+  }, [playhead, playing, tracks, speechTl, startOf]);
   // if the video stalls (buffering) the clock stops: hold the music instead of letting it run ahead
-  const clockRef = useRef({ playhead, tracks, speechTl, lastSeen: -1 });
+  const clockRef = useRef({ playhead, tracks, speechTl, startOf, lastSeen: -1 });
   useEffect(() => {
-    clockRef.current = { ...clockRef.current, playhead, tracks, speechTl };
-  }, [playhead, tracks, speechTl]);
+    clockRef.current = { ...clockRef.current, playhead, tracks, speechTl, startOf };
+  }, [playhead, tracks, speechTl, startOf]);
   useEffect(() => {
     if (!playing) return;
     const id = window.setInterval(() => {
       const c = clockRef.current;
-      if (c.lastSeen === c.playhead) audioRef.current?.sync(c.playhead, false, c.tracks, c.speechTl);
+      if (c.lastSeen === c.playhead) {
+        audioRef.current?.sync(c.playhead, false, c.tracks, c.speechTl, c.startOf);
+        brollRef.current?.sync(c.playhead, false, c.tracks, c.startOf);
+      }
       c.lastSeen = c.playhead;
     }, 250);
     return () => window.clearInterval(id);
@@ -265,22 +279,26 @@ export default function Editor({ projectId }: { projectId: string }) {
   );
   const run = useCallback(async (ops: Operation[]) => (await runState(ops)) !== null, [runState]);
 
-  /** Put an asset on an audio track at the playhead (creating the first track if needed). */
-  const addMusic = useCallback(
-    async (assetId: string) => {
+  /** Put an asset on a secondary track at the playhead (creating the track if needed). */
+  const addToTrack = useCallback(
+    async (assetId: string, kind: "audio" | "video") => {
       let cur = state;
       if (!cur) return;
-      if (!(cur.timeline.tracks ?? []).length) {
-        cur = await runState([{ op: "add_track", name: "Nhạc nền" }]);
+      const ofKind = (st: TimelineState) => (st.timeline.tracks ?? []).filter((t) => (t.kind ?? "audio") === kind);
+      if (!ofKind(cur).length) {
+        cur = await runState([{ op: "add_track", kind, name: kind === "video" ? "B-roll" : "Nhạc nền" }]);
         if (!cur) return;
       }
-      const tracks = cur.timeline.tracks ?? [];
       const at = Math.round(playhead);
-      // first track where the playhead is free
-      const free = tracks.find((t) =>
-        (t.items ?? []).every((i) => at < i.start_ms || at >= i.start_ms + i.out_ms - i.in_ms),
+      const pl = placeClips(cur.timeline.main?.clips ?? []);
+      // first track of that kind where the playhead is free
+      const free = ofKind(cur).find((t) =>
+        (t.items ?? []).every((i) => {
+          const s0 = itemStart(i, pl);
+          return at < s0 || at >= s0 + i.out_ms - i.in_ms;
+        }),
       );
-      const track = free ?? tracks[0];
+      const track = free ?? ofKind(cur)[0];
       await runState([{ op: "add_item", track_id: track.id, asset_id: assetId, at_ms: at }], cur);
     },
     [state, runState, playhead],
@@ -438,7 +456,8 @@ export default function Editor({ projectId }: { projectId: string }) {
         }}
         onAppend={(id) => void run([{ op: "insert_clip", asset_id: id }])}
         onInsertAtPlayhead={(id) => void run([{ op: "insert_clip", asset_id: id, at_ms: Math.round(playhead) }])}
-        onAddMusic={(id) => void addMusic(id)}
+        onAddMusic={(id) => void addToTrack(id, "audio")}
+        onAddBroll={(id) => void addToTrack(id, "video")}
         onError={notify}
       />
 
@@ -446,6 +465,7 @@ export default function Editor({ projectId }: { projectId: string }) {
         <div className="stage" onClick={() => playerRef.current?.toggle()}>
           <video ref={videoA} playsInline preload="auto" />
           <video ref={videoB} playsInline preload="auto" />
+          <video ref={videoBroll} className="broll" playsInline preload="auto" />
         </div>
         <div className="transport">
           <button onClick={() => playerRef.current?.toggle()} disabled={!placed.length}>
@@ -568,6 +588,7 @@ export default function Editor({ projectId }: { projectId: string }) {
           assetName={(id) => assetMap.get(id)?.original_name ?? id}
           run={run}
           onItemDeleted={() => setSelectedItemId(null)}
+          startOf={startOf}
         />
         <TimelineView
           placed={placed}
@@ -588,6 +609,7 @@ export default function Editor({ projectId }: { projectId: string }) {
           tracks={tracks}
           selectedItemId={selectedItemId}
           onSelectItem={setSelectedItemId}
+          startOf={startOf}
           onMoveItem={(itemId, atMs) => void run([{ op: "move_item", item_id: itemId, at_ms: atMs }])}
         />
       </section>

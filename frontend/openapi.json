@@ -1483,6 +1483,21 @@
             "minimum": 0.0,
             "title": "At Ms",
             "default": 0
+          },
+          "placement": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "anchored",
+                  "absolute"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Placement"
           }
         },
         "additionalProperties": false,
@@ -1492,7 +1507,7 @@
           "asset_id"
         ],
         "title": "AddItem",
-        "description": "Place a source range on an audio track at ABSOLUTE timeline time `at_ms`."
+        "description": "Place a source range on a track at timeline time `at_ms`.\n\nplacement \"anchored\": attached to the main-track clip under `at_ms`, follows it on edits\n(default on video tracks). \"absolute\": fixed timeline position (default on audio tracks)."
       },
       "AddTrack": {
         "properties": {
@@ -1507,12 +1522,21 @@
             "maxLength": 100,
             "title": "Name",
             "default": ""
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "audio",
+              "video"
+            ],
+            "title": "Kind",
+            "default": "audio"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "AddTrack",
-        "description": "Add an empty audio track (music, ambience, sound effects)."
+        "description": "Add an empty track: \"audio\" (music, sound effects) or \"video\" (b-roll cutaways)."
       },
       "AnalysisMissingOut": {
         "properties": {
@@ -1540,6 +1564,28 @@
           "asset_ids"
         ],
         "title": "AnalysisMissingOut"
+      },
+      "Anchor": {
+        "properties": {
+          "clip_id": {
+            "type": "string",
+            "pattern": "^clp_[A-Za-z0-9]{4,32}$",
+            "title": "Clip Id"
+          },
+          "offset_ms": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Offset Ms"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "clip_id",
+          "offset_ms"
+        ],
+        "title": "Anchor",
+        "description": "Attachment point on the main storyline: `offset_ms` after the start of clip `clip_id`."
       },
       "AssetAnalysisOut": {
         "properties": {
@@ -1774,65 +1820,6 @@
           "in_current"
         ],
         "title": "AssetUsageProject"
-      },
-      "AudioItem": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^itm_[A-Za-z0-9]{4,32}$",
-            "title": "Id"
-          },
-          "asset_id": {
-            "type": "string",
-            "pattern": "^ast_[A-Za-z0-9]{4,32}$",
-            "title": "Asset Id"
-          },
-          "in_ms": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "In Ms"
-          },
-          "out_ms": {
-            "type": "integer",
-            "exclusiveMinimum": 0.0,
-            "title": "Out Ms"
-          },
-          "start_ms": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Start Ms"
-          },
-          "volume_db": {
-            "type": "number",
-            "maximum": 12.0,
-            "minimum": -60.0,
-            "title": "Volume Db",
-            "default": 0
-          },
-          "fade_in_ms": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Fade In Ms",
-            "default": 0
-          },
-          "fade_out_ms": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Fade Out Ms",
-            "default": 0
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "asset_id",
-          "in_ms",
-          "out_ms",
-          "start_ms"
-        ],
-        "title": "AudioItem",
-        "description": "A piece of audio at an ABSOLUTE timeline position (music, ambience).\n\nCutting the main track never moves or cuts it; whatever extends past the end of\nthe main track is simply not rendered."
       },
       "Clip": {
         "properties": {
@@ -2313,7 +2300,7 @@
           "at_ms"
         ],
         "title": "MoveItem",
-        "description": "Move an item to timeline time `at_ms`, optionally onto another track."
+        "description": "Move an item to timeline time `at_ms`, optionally onto another track.\n\nAn anchored item is re-anchored to the clip under the new position."
       },
       "OperationBatch": {
         "properties": {
@@ -3137,7 +3124,10 @@
           },
           "kind": {
             "type": "string",
-            "const": "audio",
+            "enum": [
+              "audio",
+              "video"
+            ],
             "title": "Kind",
             "default": "audio"
           },
@@ -3171,7 +3161,7 @@
           },
           "items": {
             "items": {
-              "$ref": "#/components/schemas/AudioItem"
+              "$ref": "#/components/schemas/TrackItem"
             },
             "type": "array",
             "title": "Items",
@@ -3184,6 +3174,81 @@
           "id"
         ],
         "title": "Track"
+      },
+      "TrackItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^itm_[A-Za-z0-9]{4,32}$",
+            "title": "Id"
+          },
+          "asset_id": {
+            "type": "string",
+            "pattern": "^ast_[A-Za-z0-9]{4,32}$",
+            "title": "Asset Id"
+          },
+          "in_ms": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "In Ms"
+          },
+          "out_ms": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Out Ms"
+          },
+          "start_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Ms"
+          },
+          "anchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Anchor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "volume_db": {
+            "type": "number",
+            "maximum": 12.0,
+            "minimum": -60.0,
+            "title": "Volume Db",
+            "default": 0
+          },
+          "fade_in_ms": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Fade In Ms",
+            "default": 0
+          },
+          "fade_out_ms": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Fade Out Ms",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "asset_id",
+          "in_ms",
+          "out_ms"
+        ],
+        "title": "TrackItem",
+        "description": "A piece of media on a secondary track.\n\nExactly one placement:\n- `start_ms`: ABSOLUTE timeline position (music). Edits of the main track never move it.\n- `anchor`: attached to a main-track clip (b-roll, sound effects). It follows that clip\n  when the main track is cut, split, trimmed or reordered.\nWhatever extends past the end of the main track is not rendered."
       },
       "TrimClip": {
         "properties": {

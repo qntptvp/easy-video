@@ -99,10 +99,11 @@ class SetClipVolume(_Op):
 
 
 class AddTrack(_Op):
-    """Add an empty audio track (music, ambience, sound effects)."""
+    """Add an empty track: "audio" (music, sound effects) or "video" (b-roll cutaways)."""
 
     op: Literal["add_track"] = "add_track"
     name: str = Field(default="", max_length=100)
+    kind: Literal["audio", "video"] = "audio"
 
 
 class RemoveTrack(_Op):
@@ -139,7 +140,11 @@ class SetTrack(_Op):
 
 
 class AddItem(_Op):
-    """Place a source range on an audio track at ABSOLUTE timeline time `at_ms`."""
+    """Place a source range on a track at timeline time `at_ms`.
+
+    placement "anchored": attached to the main-track clip under `at_ms`, follows it on edits
+    (default on video tracks). "absolute": fixed timeline position (default on audio tracks).
+    """
 
     op: Literal["add_item"] = "add_item"
     track_id: TrackId
@@ -147,10 +152,13 @@ class AddItem(_Op):
     in_ms: int | None = Field(default=None, ge=0)
     out_ms: int | None = Field(default=None, gt=0)
     at_ms: int = Field(default=0, ge=0)
+    placement: Literal["anchored", "absolute"] | None = None
 
 
 class MoveItem(_Op):
-    """Move an item to timeline time `at_ms`, optionally onto another track."""
+    """Move an item to timeline time `at_ms`, optionally onto another track.
+
+    An anchored item is re-anchored to the clip under the new position."""
 
     op: Literal["move_item"] = "move_item"
     item_id: ItemId

@@ -8,6 +8,7 @@ import type { Schemas } from "./api";
 import { clamp, dbToGain, duckGain, duckIntervals, fadeGain, type Interval } from "./timeline-math";
 
 type Track = Schemas["Track"];
+type Item = Schemas["TrackItem"];
 
 const RESYNC_MS = 150;
 
@@ -17,14 +18,21 @@ export class AudioTracksPlayer {
   constructor(private readonly srcFor: (assetId: string) => string) {}
 
   /** Call on every clock update and whenever tracks or play state change. */
-  sync(tMs: number, playing: boolean, tracks: readonly Track[], speech: readonly Interval[]): void {
+  sync(
+    tMs: number,
+    playing: boolean,
+    tracks: readonly Track[],
+    speech: readonly Interval[],
+    startOf: (item: Item) => number,
+  ): void {
     const alive = new Set<string>();
     for (const track of tracks) {
+      if (track.kind === "video") continue; // b-roll sound comes from the b-roll video element
       const held = track.ducking ? duckIntervals(speech, track.ducking.fade_ms ?? 300) : [];
       for (const item of track.items ?? []) {
         alive.add(item.id);
         const dur = item.out_ms - item.in_ms;
-        const offset = tMs - item.start_ms;
+        const offset = tMs - startOf(item);
         const el = this.element(item.id, this.srcFor(item.asset_id));
         if (track.muted || offset < 0 || offset >= dur) {
           if (!el.paused) el.pause();

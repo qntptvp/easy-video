@@ -11,6 +11,7 @@ ErrorCode = Literal[
     "item_not_found",
     "item_overlap",
     "no_audio",
+    "no_video",
     "too_many_tracks",
     "no_op",
     "invalid_result",

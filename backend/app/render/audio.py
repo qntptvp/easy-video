@@ -111,10 +111,11 @@ def collect_mix(
         items: list[MixItem] = []
         for it in track.items:
             src = sources.get(it.asset_id)
-            dur = min(it.duration_ms, total_ms - it.start_ms)
+            start = tl.item_start_ms(it)
+            dur = min(it.duration_ms, total_ms - start)
             if src is None or src.audio_stream is None or dur <= 0:
                 continue
-            items.append(MixItem(src.path, src.audio_stream, it.in_ms, dur, it.start_ms,
+            items.append(MixItem(src.path, src.audio_stream, it.in_ms, dur, start,
                                  it.volume_db, it.fade_in_ms, it.fade_out_ms))  # fmt: skip
         if not items:
             continue

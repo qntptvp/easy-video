@@ -478,3 +478,11 @@ select {
   background: var(--panel-2);
   font-size: 12px;
 }
+
+.preview video.broll {
+  z-index: 2;
+}
+
+.tl-lane.video .tl-item {
+  background: #7a4fb5;
+}
