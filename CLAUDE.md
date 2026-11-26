@@ -126,8 +126,9 @@ docker-compose.yml
 | Giai đoạn | Nội dung | Trạng thái |
 |---|---|---|
 | 1. Nền tảng | Schema timeline, operations, API, hệ thống job, render, giao diện dựng tay tối thiểu | Xong (2026-11-26, chờ kiểm chứng trên máy chính) |
-| 2. Phân tích local | Transcribe, khoảng lặng, chuyển cảnh, nút tự cắt khoảng lặng theo quy tắc | Xong (2026-11-26): khoảng lặng, chuyển cảnh, tự cắt; transcribe trên GPU (`docs/decisions/0007-transcription.md`). Giai đoạn tiếp theo: chờ người dùng chọn |
+| 2. Phân tích local | Transcribe, khoảng lặng, chuyển cảnh, nút tự cắt khoảng lặng theo quy tắc | Xong (2026-11-26): khoảng lặng, chuyển cảnh, tự cắt; transcribe trên GPU (`docs/decisions/0007-transcription.md`). Tiếp theo: xem `docs/next-phases-plan.md` (chờ duyệt) |
 | 2b. Track phụ | Schema timeline v2 kiểu Final Cut: nhạc nền (bước 1), b-roll neo vào clip (bước 2) — `docs/timeline-schema-v2-proposal.md` | Xong (2026-11-26): nhạc nền, b-roll neo vào clip |
+| 2c. Lời thoại & phụ đề | Chép lời sạch hơn, cắt theo chữ, bỏ tiếng đệm, phụ đề (schema v3) in vào video, xuất SRT — `docs/captions-proposal.md`, `docs/decisions/0008-captions.md` | Xong (2026-11-26), **chờ người dùng xác nhận** các điểm trong 0008 |
 | 3. Agent | Claude Agent SDK (Python), tool bọc quanh `operations`, hook để validate và ghi log | Chưa |
 | 4. YouTube | Upload, hẹn lịch, bình luận, có bước duyệt | Chưa |
 

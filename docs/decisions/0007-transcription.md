@@ -70,6 +70,20 @@ Kết luận: **giữ `large-v3-turbo` làm mặc định.** Model `large-v3` v�
 
 Cả hai model nghe sai cùng một số từ riêng (ví dụ "cá chích" thay vì "cá trích"), nên cần cách sửa chữ bằng tay.
 
+### Sau khi sửa (bước A của `captions-proposal.md`)
+
+Hai thay đổi:
+- Thêm tuỳ chọn giải mã `condition_on_previous_text=False` và `hallucination_silence_threshold=2.0`.
+- Thêm bộ lọc bỏ chuỗi từ 4 từ đệm liên tiếp trở lên.
+
+Kết quả trên video 17 phút:
+- Hết chuỗi "ừ ừ à à…" ở cuối.
+- 96 đoạn thay vì 43, có dấu câu.
+- Câu cuối "Xin cảm ơn" vẫn còn.
+- Thời gian chép lời 17 s.
+
+Vẫn còn vài đoạn dài; phần hiển thị trên giao diện chia dòng theo chỗ nghỉ và theo độ dài.
+
 ## Ghi nhận
 
 Trên giọng đọc SAPI tiếng Anh, `large-v3-turbo` bỏ mất câu cuối "Thanks for watching." (model `tiny` thì vẫn nghe ra). Cần thử trên video thật của kênh trước khi kết luận về chất lượng.

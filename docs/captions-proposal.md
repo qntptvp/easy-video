@@ -1,6 +1,7 @@
 # Kế hoạch tiếp theo: lời thoại tốt hơn → cắt theo chữ → phụ đề
 
-> Trạng thái: **CHỜ DUYỆT** (viết 2026-11-26). Chưa có code.
+> Trạng thái: **ĐÃ LÀM A, B, C, D** (2026-11-26), cùng một sửa lỗi phát sinh: tự cắt khoảng lặng không cắt vào từ. Chi tiết, chỗ làm khác đề xuất, và những gì chờ xác nhận: `docs/decisions/0008-captions.md`.
+> Trả lời mục C.6 khi làm: 1 có (nhưng để ở trường riêng `captions`); 2 có; 3 có; 4 Arial (chưa chốt); 5 trắng viền đen.
 > Bối cảnh: transcribe đã xong (`docs/decisions/0007-transcription.md`). Lời thoại mới chỉ hiện trên giao diện; render chưa có chữ, chưa xuất phụ đề.
 
 ## Tóm tắt

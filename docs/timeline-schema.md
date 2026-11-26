@@ -1,9 +1,10 @@
 # Schema timeline
 
-> Trạng thái: **đang dùng v2** (`schema_version: 2`, `backend/app/schemas/timeline.py`).
+> Trạng thái: **đang dùng v3** (`schema_version: 3`, `backend/app/schemas/timeline.py`).
 > - v1 — đã duyệt 2026-11-26 (`docs/decisions/0001`): mục 1–8 bên dưới, vẫn đúng cho track chính.
 > - v2 — đã duyệt và đã làm 2026-11-26 (`docs/decisions/0006`): thêm track phụ, xem **mục 9**.
 >   Thiết kế chi tiết và lý do: `docs/timeline-schema-v2-proposal.md`.
+> - v3 — đã làm 2026-11-26 (`docs/decisions/0008-captions.md`): thêm phụ đề, xem **mục 10**.
 > Khảo sát hệ cũ: `docs/legacy-notes.md`.
 
 ## 1. Mục tiêu
@@ -263,7 +264,7 @@ fade. Không có thao tác "thay toàn bộ timeline".
 7. **Không chuyển dữ liệu** từ `clipjs_project_state` của hệ cũ.
 8. **Phạm vi giai đoạn 1**: chỉ 7 operation ở mục 5; chữ/phụ đề để sau.
 
-## 9. Schema v2 (đang dùng)
+## 9. Schema v2
 
 Thêm vào v1, không đổi ý nghĩa của bất kỳ trường hay operation v1 nào.
 
@@ -284,3 +285,34 @@ Thêm vào v1, không đổi ý nghĩa của bất kỳ trường hay operation 
   `move_item`, `trim_item`, `delete_item`, `set_item_audio`.
 - Migration v1 → v2 (`backend/app/services/migrations.py`): thêm `"tracks": []` và
   `volume_db: 0` cho mỗi clip; chạy khi load như mục 6.
+
+## 10. Schema v3 (đang dùng)
+
+Thêm vào v2, không đổi ý nghĩa của bất kỳ trường hay operation nào đã có.
+
+```json
+"captions": {
+  "muted": false,
+  "style": { "font": "Arial", "size": 48, "bold": false, "color": "#FFFFFF",
+             "outline_color": "#000000", "outline": 3, "box": false,
+             "position": "bottom", "margin_v": 60 },
+  "items": [
+    { "id": "cap_a1", "anchor": { "clip_id": "clp_a1", "offset_ms": 6700 }, "duration_ms": 2600,
+      "text": "Xin chào các bạn",
+      "words": [ { "offset_ms": 0, "duration_ms": 400, "text": "Xin" } ] }
+  ]
+}
+```
+
+- **Một track phụ đề**, nằm ở trường riêng `captions`, không nằm trong `tracks`. Lý do xem 0008.
+- **Câu phụ đề luôn neo vào một clip** của track chính, không có vị trí tuyệt đối.
+- `words` là tuỳ chọn, chỉ có khi câu được tạo từ transcript. Offset của từng từ tính từ đầu câu.
+- `style` có cỡ chữ và lề tính cho khung cao 1080 px; khi render thì co giãn theo chiều cao đầu ra. `muted` = không in chữ vào video khi render.
+- **Bất biến:** câu được sắp theo thời điểm bắt đầu; điểm neo phải nằm trong clip của nó; từ phải nằm trong câu.
+- Schema cho phép hai câu chồng lên nhau, vì sau khi cắt các câu có thể dồn sát vào nhau. Chỉ các thao tác thêm, dời, sửa câu mới từ chối chồng (`caption_overlap`).
+- **Khi track chính bị sửa:**
+  - `cut_range`, `delete_clip`, `trim_clip` (phần bị bỏ): câu nằm trọn trong phần bị bỏ thì bị xoá; câu bị chạm một phần thì ngắn lại, và bỏ những từ có điểm giữa nằm trong phần bị bỏ, `text` dựng lại từ các từ còn lại. Câu mất hết từ thì bị xoá.
+  - Câu bắt đầu trong phần bị cắt thì dời về điểm cắt.
+  - `split_clip`, `insert_clip`, `move_clip`: câu đi theo clip, giống b-roll.
+- **Operation mới:** `add_caption`, `set_caption` (sửa chữ thì bỏ `words`), `move_caption`, `delete_caption`, `split_caption` (cần có `words`), `merge_captions`, `set_caption_track`, `clear_captions`.
+- **Migration v2 → v3:** không phải đổi dữ liệu, vì `captions` có giá trị mặc định.
