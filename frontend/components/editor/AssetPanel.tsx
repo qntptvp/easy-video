@@ -16,6 +16,7 @@ type Props = {
   onChanged: () => void; // hidden / unhidden / deleted
   onAppend: (assetId: string) => void;
   onInsertAtPlayhead: (assetId: string) => void;
+  onAddMusic: (assetId: string) => void;
   onError: (msg: string) => void;
 };
 
@@ -139,6 +140,14 @@ function AssetCard({ a, p, children }: { a: Asset; p: Props; children: React.Rea
         <div className="row" style={{ marginTop: 6 }}>
           <button onClick={() => p.onAppend(a.id)}>+ Cuối</button>
           <button onClick={() => p.onInsertAtPlayhead(a.id)}>+ Tại playhead</button>
+          {a.ref?.has_audio && (
+            <button
+              title="Đặt làm nhạc nền / âm thanh trên track riêng, bắt đầu tại playhead"
+              onClick={() => p.onAddMusic(a.id)}
+            >
+              ♪ Nhạc nền
+            </button>
+          )}
         </div>
       )}
       {a.status === "ready" && <AnalysisStatus job={p.analyzeJobs.get(a.id)} onRun={() => p.onAnalyze(a.id)} />}

@@ -9,7 +9,7 @@
  * The render is always exact; this is only the preview.
  */
 
-import { clamp, clipAt, type PlacedClip } from "./timeline-math";
+import { clamp, clipAt, dbToGain, type PlacedClip } from "./timeline-math";
 
 export type PreviewCallbacks = {
   onTime: (ms: number) => void;
@@ -136,6 +136,7 @@ export class PreviewPlayer {
 
   /** Load the clip's proxy into `slot` and seek to `offset` ms inside the clip. */
   private async position(slot: Slot, p: PlacedClip, offset: number): Promise<void> {
+    slot.el.volume = clamp(dbToGain(p.clip.volume_db ?? 0), 0, 1); // HTML media cannot amplify
     const src = this.srcFor(p.clip.asset_id);
     if (slot.src !== src) {
       slot.src = src;

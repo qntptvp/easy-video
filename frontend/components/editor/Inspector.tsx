@@ -53,6 +53,29 @@ function TrimForm({ clip, run }: { clip: PlacedClip["clip"]; run: Props["run"] }
   );
 }
 
+function ClipVolume({ clip, run }: { clip: PlacedClip["clip"]; run: Props["run"] }) {
+  const [text, setText] = useState(String(clip.volume_db ?? 0));
+  const commit = () => {
+    const v = parseFloat(text.replace(",", "."));
+    if (Number.isFinite(v) && v !== (clip.volume_db ?? 0))
+      void run([{ op: "set_clip_volume", clip_id: clip.id, volume_db: v }]);
+  };
+  return (
+    <label className="row" title="dB: 0 = giữ nguyên, −6 ≈ nhỏ một nửa, tối đa +12">
+      Âm lượng clip
+      <input
+        className="mono"
+        style={{ width: 70 }}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+      />
+      dB
+    </label>
+  );
+}
+
 export default function Inspector({ timeline, selected, clipCount, playheadMs, assets, run }: Props) {
   const out = timeline.output;
   const presetIndex = OUTPUT_PRESETS.findIndex(
@@ -79,6 +102,7 @@ export default function Inspector({ timeline, selected, clipCount, playheadMs, a
             clip={selected.clip}
             run={run}
           />
+          <ClipVolume key={`${selected.clip.id}:${selected.clip.volume_db ?? 0}`} clip={selected.clip} run={run} />
           <div className="row">
             <button
               disabled={!playheadInside}

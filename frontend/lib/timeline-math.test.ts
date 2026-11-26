@@ -12,6 +12,11 @@ import {
   trimRange,
   silentOffsets,
   cutOffsets,
+  dbToGain,
+  duckGain,
+  duckIntervals,
+  fadeGain,
+  timelineSpeech,
   filmstripTiles,
   fitZoom,
   sliderToZoom,
@@ -147,5 +152,43 @@ describe("filmstripTiles", () => {
   });
   it("caps the tile count", () => {
     expect(filmstripTiles({ id: "c", asset_id: "a", in_ms: 0, out_ms: 20000 }, 10, sheet, 48, 50).length).toBe(50);
+  });
+});
+
+describe("audio math", () => {
+  it("converts dB", () => {
+    expect(dbToGain(0)).toBe(1);
+    expect(dbToGain(-20)).toBeCloseTo(0.1);
+  });
+  it("maps speech to the timeline", () => {
+    const p = placeClips(clips);
+    const speech = timelineSpeech(p, (id) => (id === "ast_A" ? [[3000, 7000]] : undefined));
+    // clip a = A[0..4000] at 0, clip c = A[6000..9000] at 6000
+    expect(speech).toEqual([
+      [3000, 4000],
+      [6000, 7000],
+    ]);
+  });
+  it("matches the backend duck envelope", () => {
+    const held = duckIntervals(
+      [
+        [2000, 2500],
+        [2700, 3000],
+        [8000, 9000],
+      ],
+      300,
+    );
+    expect(held).toEqual([
+      [2000, 3000],
+      [8000, 9000],
+    ]);
+    expect(duckGain(1000, held, -20, 300)).toBeCloseTo(1);
+    expect(duckGain(2500, held, -20, 300)).toBeCloseTo(0.1);
+    expect(duckGain(1850, held, -20, 300)).toBeCloseTo(0.55);
+  });
+  it("fades", () => {
+    expect(fadeGain(250, 4000, 1000, 2000)).toBeCloseTo(0.25);
+    expect(fadeGain(3000, 4000, 1000, 2000)).toBeCloseTo(0.5);
+    expect(fadeGain(2000, 4000, 0, 0)).toBe(1);
   });
 });

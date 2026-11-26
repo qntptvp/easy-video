@@ -8,6 +8,7 @@ import Inspector from "./Inspector";
 import RenderPanel from "./RenderPanel";
 import SilenceCutBar from "./SilenceCutBar";
 import TimelineView, { type ClipAnalysis } from "./TimelineView";
+import TrackBar from "./TrackBar";
 import VersionHistory from "./VersionHistory";
 
 import {
@@ -21,6 +22,7 @@ import {
   type Project,
   type TimelineState,
 } from "@/lib/api";
+import { AudioTracksPlayer } from "@/lib/audio-tracks-player";
 import { PreviewPlayer } from "@/lib/preview-player";
 import {
   clamp,
@@ -30,6 +32,7 @@ import {
   frameMs,
   placeClips,
   sliderToZoom,
+  timelineSpeech,
   ZOOM_STEP,
   zoomToSlider,
 } from "@/lib/timeline-math";
@@ -45,6 +48,7 @@ export default function Editor({ projectId }: { projectId: string }) {
   const [playhead, setPlayhead] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [markIn, setMarkIn] = useState<number | null>(null);
   const [markOut, setMarkOut] = useState<number | null>(null);
   const [pxPerSec, setPxPerSec] = useState(60);
@@ -204,20 +208,47 @@ export default function Editor({ projectId }: { projectId: string }) {
 
   const seek = useCallback((ms: number) => void playerRef.current?.seek(Math.round(ms)), []);
 
+  // audio tracks follow the preview clock
+  const audioRef = useRef<AudioTracksPlayer | null>(null);
+  const tracks = useMemo(() => timeline?.tracks ?? [], [timeline]);
+  const speechTl = useMemo(() => timelineSpeech(placed, (id) => analyses.get(id)?.speech), [placed, analyses]);
+  useEffect(() => {
+    audioRef.current = new AudioTracksPlayer(proxyUrl);
+    return () => audioRef.current?.destroy();
+  }, []);
+  useEffect(() => {
+    audioRef.current?.sync(playhead, playing, tracks, speechTl);
+  }, [playhead, playing, tracks, speechTl]);
+  // if the video stalls (buffering) the clock stops: hold the music instead of letting it run ahead
+  const clockRef = useRef({ playhead, tracks, speechTl, lastSeen: -1 });
+  useEffect(() => {
+    clockRef.current = { ...clockRef.current, playhead, tracks, speechTl };
+  }, [playhead, tracks, speechTl]);
+  useEffect(() => {
+    if (!playing) return;
+    const id = window.setInterval(() => {
+      const c = clockRef.current;
+      if (c.lastSeen === c.playhead) audioRef.current?.sync(c.playhead, false, c.tracks, c.speechTl);
+      c.lastSeen = c.playhead;
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [playing]);
+
   // ------------------------------------------------------------ editing
 
-  const run = useCallback(
-    async (ops: Operation[]): Promise<boolean> => {
-      if (!state || busy) return false;
+  const runState = useCallback(
+    async (ops: Operation[], base?: TimelineState): Promise<TimelineState | null> => {
+      const cur = base ?? state;
+      if (!cur || (busy && !base)) return null;
       setBusy(true);
       try {
         const { data, error, response } = await api.POST("/api/projects/{project_id}/timeline/ops", {
           params: { path: { project_id: projectId } },
-          body: { base_version: state.version, ops },
+          body: { base_version: cur.version, ops },
         });
         if (data) {
           setState(data);
-          return true;
+          return data;
         }
         if (response.status === 409) {
           await loadTimeline();
@@ -225,12 +256,34 @@ export default function Editor({ projectId }: { projectId: string }) {
         } else {
           notify(errorMessage(error));
         }
-        return false;
+        return null;
       } finally {
         setBusy(false);
       }
     },
     [state, busy, projectId, loadTimeline, notify],
+  );
+  const run = useCallback(async (ops: Operation[]) => (await runState(ops)) !== null, [runState]);
+
+  /** Put an asset on an audio track at the playhead (creating the first track if needed). */
+  const addMusic = useCallback(
+    async (assetId: string) => {
+      let cur = state;
+      if (!cur) return;
+      if (!(cur.timeline.tracks ?? []).length) {
+        cur = await runState([{ op: "add_track", name: "Nhạc nền" }]);
+        if (!cur) return;
+      }
+      const tracks = cur.timeline.tracks ?? [];
+      const at = Math.round(playhead);
+      // first track where the playhead is free
+      const free = tracks.find((t) =>
+        (t.items ?? []).every((i) => at < i.start_ms || at >= i.start_ms + i.out_ms - i.in_ms),
+      );
+      const track = free ?? tracks[0];
+      await runState([{ op: "add_item", track_id: track.id, asset_id: assetId, at_ms: at }], cur);
+    },
+    [state, runState, playhead],
   );
 
   const undoRedo = useCallback(
@@ -385,6 +438,7 @@ export default function Editor({ projectId }: { projectId: string }) {
         }}
         onAppend={(id) => void run([{ op: "insert_clip", asset_id: id }])}
         onInsertAtPlayhead={(id) => void run([{ op: "insert_clip", asset_id: id, at_ms: Math.round(playhead) }])}
+        onAddMusic={(id) => void addMusic(id)}
         onError={notify}
       />
 
@@ -508,6 +562,13 @@ export default function Editor({ projectId }: { projectId: string }) {
             onClose={() => setSilenceOpen(false)}
           />
         )}
+        <TrackBar
+          tracks={tracks}
+          selectedItemId={selectedItemId}
+          assetName={(id) => assetMap.get(id)?.original_name ?? id}
+          run={run}
+          onItemDeleted={() => setSelectedItemId(null)}
+        />
         <TimelineView
           placed={placed}
           durationMs={duration}
@@ -524,6 +585,10 @@ export default function Editor({ projectId }: { projectId: string }) {
           minClipMs={Math.ceil(frame)}
           analyses={analyses}
           previewCuts={previewCuts}
+          tracks={tracks}
+          selectedItemId={selectedItemId}
+          onSelectItem={setSelectedItemId}
+          onMoveItem={(itemId, atMs) => void run([{ op: "move_item", item_id: itemId, at_ms: atMs }])}
         />
       </section>
 

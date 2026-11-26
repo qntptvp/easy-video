@@ -116,7 +116,7 @@ select {
 .editor {
   display: grid;
   grid-template-columns: 280px 1fr 300px;
-  grid-template-rows: auto 1fr 230px;
+  grid-template-rows: auto 1fr minmax(230px, auto);
   grid-template-areas:
     "head head head"
     "lib preview side"
@@ -430,5 +430,51 @@ select {
   margin-top: 12px;
   cursor: pointer;
   color: var(--muted);
+  font-size: 12px;
+}
+
+/* audio tracks */
+.tl-lane {
+  position: relative;
+  height: 30px;
+  margin-top: 4px;
+  background: rgba(255, 255, 255, 0.03);
+  border-top: 1px solid var(--border);
+}
+
+.tl-lane.muted {
+  opacity: 0.45;
+}
+
+.tl-lane-name {
+  position: sticky;
+  left: 4px;
+  font-size: 10px;
+  color: var(--muted);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.tl-item {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  border-radius: 4px;
+  background: #2f7d5b;
+  border: 2px solid transparent;
+  color: #fff;
+  font-size: 11px;
+  padding: 2px 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: grab;
+}
+
+.tl-item.selected {
+  border-color: #fff;
+}
+
+.track-bar {
+  background: var(--panel-2);
   font-size: 12px;
 }

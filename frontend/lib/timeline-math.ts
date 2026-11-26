@@ -3,7 +3,7 @@
  * The backend is the source of truth; this is only for display and preview.
  */
 
-export type ClipLike = { id: string; asset_id: string; in_ms: number; out_ms: number };
+export type ClipLike = { id: string; asset_id: string; in_ms: number; out_ms: number; volume_db?: number };
 
 export type PlacedClip<C extends ClipLike = ClipLike> = {
   index: number;
@@ -176,4 +176,56 @@ export function filmstripTiles(
     out.push({ left: j * width, k, width });
   }
   return out;
+}
+
+// ---------------------------------------------------------------- audio (mirrors backend app/render/audio.py)
+
+export type Interval = [number, number];
+export const DUCK_MERGE_GAP_MS = 400;
+
+export function dbToGain(db: number): number {
+  return Math.pow(10, db / 20);
+}
+
+/** Speech intervals in TIMELINE ms from per-asset speech (source ms). */
+export function timelineSpeech(
+  placed: readonly PlacedClip[],
+  speechByAsset: (assetId: string) => readonly (readonly [number, number])[] | undefined,
+): Interval[] {
+  const out: Interval[] = [];
+  for (const p of placed) {
+    for (const [s0, e0] of speechByAsset(p.clip.asset_id) ?? []) {
+      const s = Math.max(s0, p.clip.in_ms);
+      const e = Math.min(e0, p.clip.out_ms);
+      if (e > s) out.push([p.start + s - p.clip.in_ms, p.start + e - p.clip.in_ms]);
+    }
+  }
+  return out;
+}
+
+export function duckIntervals(speech: readonly Interval[], fadeMs: number): Interval[] {
+  const gap = Math.max(DUCK_MERGE_GAP_MS, 2 * fadeMs);
+  const out: Interval[] = [];
+  for (const [s, e] of [...speech].sort((a, b) => a[0] - b[0])) {
+    const last = out[out.length - 1];
+    if (last && s - last[1] <= gap) last[1] = Math.max(last[1], e);
+    else out.push([s, e]);
+  }
+  return out;
+}
+
+/** Linear gain of a ducked track at timeline time t. */
+export function duckGain(tMs: number, held: readonly Interval[], underDb: number, fadeMs: number): number {
+  const f = Math.max(fadeMs, 1);
+  let w = 0;
+  for (const [a, b] of held) w += clamp((tMs - (a - f)) / f, 0, 1) * clamp((b + f - tMs) / f, 0, 1);
+  return 1 - (1 - dbToGain(underDb)) * Math.min(w, 1);
+}
+
+/** Fade gain of an item at `offsetMs` inside it. */
+export function fadeGain(offsetMs: number, durMs: number, fadeInMs: number, fadeOutMs: number): number {
+  let g = 1;
+  if (fadeInMs > 0) g = Math.min(g, clamp(offsetMs / fadeInMs, 0, 1));
+  if (fadeOutMs > 0) g = Math.min(g, clamp((durMs - offsetMs) / fadeOutMs, 0, 1));
+  return g;
 }

@@ -2,7 +2,9 @@
 
 > Trạng thái: **ĐÃ DUYỆT** (2026-11-26, mô hình Final Cut Pro — `docs/decisions/0006-product-direction.md`). Tiến độ:
 > - **Bước 1a (xong, 2026-11-26):** schema v2 trong code (`tracks` âm thanh với item tuyệt đối, `volume_db` cho clip), migration v1→v2 khi load, các operation `set_clip_volume`, `add_track`, `remove_track`, `set_track`, `add_item`, `move_item`, `trim_item`, `delete_item`, `set_item_audio`, có test. Track video và item neo (b-roll) **chưa** có trong model — thêm ở bước 2.
-> - **Bước 1b (chưa):** render trộn âm thanh (âm lượng, fade, ducking theo VAD), preview, giao diện làn nhạc. Cho tới lúc đó render **từ chối** timeline có track nhạc/âm lượng clip thay vì render sai.
+> - **Bước 1b (xong, 2026-11-26):** render trộn âm thanh (âm lượng dB, fade, ducking theo VAD; render theo lô trộn ở bước nối), preview bằng thẻ `<audio>` đồng bộ theo đồng hồ preview, giao diện: nút "♪ Nhạc nền" trong thư viện, làn nhạc kéo-dời được, thanh chỉnh track/đoạn nhạc, âm lượng clip. Công thức ducking giống nhau ở `backend/app/render/audio.py` và `frontend/lib/timeline-math.ts`.
+> - Giới hạn preview: không khuếch đại được quá 0 dB (render thì được); nhạc có thể lệch vài chục ms.
+> - **Bước 2 (chưa):** track video, b-roll neo vào clip.
 > Schema đang dùng: v1 (`docs/timeline-schema.md`). Khi được duyệt, nội dung này gộp vào đó.
 
 ## 1. Vấn đề

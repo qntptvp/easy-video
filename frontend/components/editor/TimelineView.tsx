@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 
-import type { Asset } from "@/lib/api";
+import type { Asset, Schemas } from "@/lib/api";
 import {
   assetColor,
   clamp,
@@ -35,7 +35,13 @@ type Props = {
   analyses: Map<string, ClipAnalysis>;
   /** timeline ranges an automatic cut would remove (dry-run preview) */
   previewCuts: { start_ms: number; end_ms: number }[];
+  tracks: Schemas["Track"][];
+  selectedItemId: string | null;
+  onSelectItem: (itemId: string | null) => void;
+  onMoveItem: (itemId: string, atMs: number) => void;
 };
+
+type ItemDrag = { itemId: string; startX: number; origMs: number; deltaMs: number };
 
 export type ClipAnalysis = {
   speech?: [number, number][];
@@ -67,6 +73,7 @@ export default function TimelineView(p: Props) {
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const scrubbing = useRef(false);
   const [trim, setTrim] = useState<TrimDrag | null>(null);
+  const [itemDrag, setItemDrag] = useState<ItemDrag | null>(null);
 
   const pxPerMs = p.pxPerSec / 1000;
   const widthPx = Math.max(p.durationMs * pxPerMs + 200, 0);
@@ -251,6 +258,47 @@ export default function TimelineView(p: Props) {
             );
           })}
         </div>
+
+        {p.tracks.map((track, n) => (
+          <div
+            key={track.id}
+            className={`tl-lane${track.muted ? " muted" : ""}`}
+            onClick={(e) => e.target === e.currentTarget && p.onSelectItem(null)}
+          >
+            <span className="tl-lane-name">♪ {track.name || `Track ${n + 1}`}</span>
+            {(track.items ?? []).map((item) => {
+              const dragging = itemDrag?.itemId === item.id;
+              const start = dragging ? Math.max(0, item.start_ms + itemDrag.deltaMs) : item.start_ms;
+              return (
+                <div
+                  key={item.id}
+                  className={`tl-item${item.id === p.selectedItemId ? " selected" : ""}`}
+                  style={{ left: start * pxPerMs, width: Math.max((item.out_ms - item.in_ms) * pxPerMs, 4) }}
+                  title={`${p.assets.get(item.asset_id)?.original_name ?? item.asset_id}\nkéo để dời`}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    capture(e);
+                    p.onSelectItem(item.id);
+                    setItemDrag({ itemId: item.id, startX: e.clientX, origMs: item.start_ms, deltaMs: 0 });
+                  }}
+                  onPointerMove={(e) => {
+                    if (itemDrag?.itemId === item.id) {
+                      setItemDrag({ ...itemDrag, deltaMs: (e.clientX - itemDrag.startX) / pxPerMs });
+                    }
+                  }}
+                  onPointerUp={() => {
+                    if (!itemDrag) return;
+                    const at = Math.max(0, Math.round(itemDrag.origMs + itemDrag.deltaMs));
+                    setItemDrag(null);
+                    if (at !== itemDrag.origMs) p.onMoveItem(item.id, at);
+                  }}
+                >
+                  {p.assets.get(item.asset_id)?.original_name ?? item.asset_id}
+                </div>
+              );
+            })}
+          </div>
+        ))}
 
         {markLo !== null && markHi !== null && (
           <div className="tl-mark" style={{ left: markLo * pxPerMs, width: (markHi - markLo) * pxPerMs }} />
