@@ -126,7 +126,7 @@ docker-compose.yml
 | Giai đoạn | Nội dung | Trạng thái |
 |---|---|---|
 | 1. Nền tảng | Schema timeline, operations, API, hệ thống job, render, giao diện dựng tay tối thiểu | Xong (2026-11-26, chờ kiểm chứng trên máy chính) |
-| 2. Phân tích local | Transcribe, khoảng lặng, chuyển cảnh, nút tự cắt khoảng lặng theo quy tắc | **Đang làm** — khoảng lặng, chuyển cảnh, tự cắt: xong; transcribe (GPU): làm trên máy chính |
+| 2. Phân tích local | Transcribe, khoảng lặng, chuyển cảnh, nút tự cắt khoảng lặng theo quy tắc | Xong (2026-11-26): khoảng lặng, chuyển cảnh, tự cắt; transcribe trên GPU (`docs/decisions/0007-transcription.md`). Giai đoạn tiếp theo: chờ người dùng chọn |
 | 2b. Track phụ | Schema timeline v2 kiểu Final Cut: nhạc nền (bước 1), b-roll neo vào clip (bước 2) — `docs/timeline-schema-v2-proposal.md` | Xong (2026-11-26): nhạc nền, b-roll neo vào clip |
 | 3. Agent | Claude Agent SDK (Python), tool bọc quanh `operations`, hook để validate và ghi log | Chưa |
 | 4. YouTube | Upload, hẹn lịch, bình luận, có bước duyệt | Chưa |
@@ -170,8 +170,8 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1   [-Prod]
 # lint + type check:        cd backend; uv run ruff check app tests; uv run ruff format --check app tests; uv run mypy app
 #                           cd frontend; pnpm lint; pnpm typecheck; pnpm format:check
 # sinh lại type TS từ API:  cd frontend; pnpm gen:api    (sau mỗi lần đổi schema/API backend)
-# dọn file trung gian:      cd backend; uv run python -m app.cli clean [--renders]
-# phân tích bù file cũ:     cd backend; uv run python -m app.cli analyze-missing
+# dọn file trung gian:      cd backend; uv run python -m app.cli clean [--renders] [--models]   (--models: xoá model Whisper đã tải)
+# phân tích + chép lời bù:  cd backend; uv run python -m app.cli analyze-missing
 ```
 
 ## 12. Không làm

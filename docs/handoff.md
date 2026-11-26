@@ -37,6 +37,7 @@ Cần có (cài một lần, mở terminal mới sau khi cài):
 | FFmpeg ≥ 7 | `winget install Gyan.FFmpeg` | phải nằm trong PATH; bản "full" có `h264_nvenc` |
 | Docker Desktop | `winget install Docker.DockerDesktop` | chỉ để chạy Postgres 17 |
 | Driver NVIDIA mới | | để NVENC chạy; không có thì render tự lùi về x264. **FFmpeg 9.x cần driver ≥ 610** (NVENC API 13.1); driver cũ hơn thì `h264_nvenc` vẫn hiện trong `ffmpeg -encoders` nhưng mở encoder bị lỗi. Kiểm tra: `ffmpeg -f lavfi -i testsrc2 -t 1 -c:v h264_nvenc -f null -` |
+| CUDA cho transcribe | (tự động) | `uv sync` cài cuBLAS (`nvidia-cublas-cu12`), không cần CUDA Toolkit. Model Whisper tự tải vào `data\models` lần đầu (~1,6 GB) |
 
 Rồi:
 
@@ -61,7 +62,7 @@ psql -U postgres -c "CREATE ROLE easyvideo LOGIN PASSWORD 'easyvideo';" -c "CREA
 
 ```powershell
 cd backend
-uv run pytest            # 145 test (2026-11-26); dùng DB easyvideo_test (TEST_DATABASE_URL, bị xoá sạch mỗi lần chạy)
+uv run pytest            # 159 test (2026-11-26, sau khi có transcribe); dùng DB easyvideo_test (TEST_DATABASE_URL, bị xoá sạch mỗi lần chạy)
 cd ..\frontend
 pnpm test; pnpm lint; pnpm typecheck
 ```
@@ -79,7 +80,7 @@ video dài có khoảng lặng, 4K60 HEVC, video điện thoại xoay dọc, VFR
 ## 4. Trạng thái khi bàn giao
 
 - Giai đoạn 1 đã chạy được toàn bộ tiêu chí trong CLAUDE.md §9 trên máy dev (thử qua giao diện thật, render NVENC, kiểm tra nội dung bằng PSNR).
-- Backend: 110 test (operation, render tích hợp, API, hàng đợi job, phân tích, tự cắt khoảng lặng). Frontend: 15 test vitest, lint/typecheck sạch. (Lúc bàn giao giai đoạn 1; sau giai đoạn 2b: 145 backend, 25 frontend.)
+- Backend: 110 test (operation, render tích hợp, API, hàng đợi job, phân tích, tự cắt khoảng lặng). Frontend: 15 test vitest, lint/typecheck sạch. (Lúc bàn giao giai đoạn 1; sau giai đoạn 2b: 145 backend, 25 frontend; sau transcribe: 159 backend, 29 frontend.)
 - Vài test cần giọng đọc Windows (SAPI) nên tự bỏ qua trên Linux/CI; trên Windows chúng chạy.
 - Khi chạy pytest có thể thấy dòng `Windows fatal exception: access violation` lúc nạp PyAV — vô hại, xem `docs/decisions/0005-local-analysis.md`.
 - Postgres 17 và Windows sạch: đã kiểm chứng qua CI GitHub Actions (cả 3 job xanh, commit 515ac08). Máy dev dùng PG12 — schema tương thích cả hai.

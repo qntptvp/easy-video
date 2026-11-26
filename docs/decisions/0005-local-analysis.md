@@ -31,4 +31,4 @@ Ghi chú: `import faster_whisper` nạp PyAV; trên Windows việc nạp DLL c�
 
 ## Còn lại của giai đoạn 2
 
-Transcribe (faster-whisper trên GPU) làm trên máy chính: chọn model vừa 6GB VRAM, cấu hình được.
+Transcribe (faster-whisper trên GPU) làm trên máy chính: chọn model vừa 6GB VRAM, cấu hình được. → Đã xong: `0007-transcription.md`.
