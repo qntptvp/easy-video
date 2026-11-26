@@ -70,6 +70,11 @@ Với Docker, `setup.ps1` đã tự tạo DB `easyvideo_test`.
 Thử tay: tạo project → kéo một video vào Thư viện → đợi "sẵn sàng" → `+ Cuối` → `I`/`O`/`X` để cắt, `S` để tách, kéo thả clip để đổi thứ tự → `Ctrl+Z` → `Render MP4` → `Tải MP4`.
 Ô render ghi `nvenc` hay `x264` cho biết GPU có được dùng không.
 
+Video test: bucket video mẫu của Google (`gtv-videos-bucket`) đã đóng (403 AccessDenied từ 2026), nên dùng
+`powershell -ExecutionPolicy Bypass -File scripts\make-test-media.ps1 [-Minutes 10]` để sinh 7 file vào `data	est-media\`:
+video dài có khoảng lặng, 4K60 HEVC, video điện thoại xoay dọc, VFR MKV, 29.97 fps 4:3 PCM, không tiếng, chỉ có tiếng.
+Đã thử cả 7 qua ingest + render trên máy dev: đều đúng.
+
 ## 4. Trạng thái khi bàn giao
 
 - Giai đoạn 1 đã chạy được toàn bộ tiêu chí trong CLAUDE.md §9 trên máy dev (thử qua giao diện thật, render NVENC, kiểm tra nội dung bằng PSNR).
