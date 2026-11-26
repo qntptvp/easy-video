@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: backend (Linux, Postgres 17)
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: easyvideo
+          POSTGRES_PASSWORD: easyvideo
+          POSTGRES_DB: easyvideo_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U easyvideo" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      # the app DB is never touched by tests; conftest points everything at TEST_DATABASE_URL
+      DATABASE_URL: postgresql+asyncpg://easyvideo:easyvideo@127.0.0.1:5432/easyvideo_unused
+      TEST_DATABASE_URL: postgresql+asyncpg://easyvideo:easyvideo@127.0.0.1:5432/easyvideo_test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - name: Install FFmpeg >= 7 (Ubuntu's apt package is too old)
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -sSL -o ffmpeg.tar.xz https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz
+          mkdir ffmpeg && tar -xJf ffmpeg.tar.xz -C ffmpeg --strip-components=1
+          echo "$PWD/ffmpeg/bin" >> "$GITHUB_PATH"
+      - run: ffmpeg -hide_banner -version | head -1
+      - run: uv python install 3.12
+      - run: uv sync --locked
+      - name: Lint and types
+        run: |
+          uv run ruff check app tests
+          uv run ruff format --check app tests
+          uv run mypy app
+      - name: Migrations apply and match the models
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
+      - run: uv run pytest -ra
+      - name: OpenAPI schema committed for the frontend is up to date
+        run: |
+          uv run python -m app.cli export-openapi "$RUNNER_TEMP/openapi.json"
+          diff -u ../frontend/openapi.json "$RUNNER_TEMP/openapi.json"
+
+  backend-windows:
+    name: backend (Windows, no DB)
+    runs-on: windows-2025
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - run: choco install ffmpeg -y --no-progress
+      - run: uv python install 3.12
+      - run: uv sync --locked
+      # DB tests skip themselves without TEST_DATABASE_URL; this run guards Windows paths/subprocess
+      - run: uv run pytest -ra
+
+  frontend:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Generated API types match openapi.json
+        run: |
+          pnpm exec openapi-typescript openapi.json -o lib/api-types.ts
+          git diff --exit-code -- lib/api-types.ts
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm format:check
+      - run: pnpm test
+      - run: pnpm build
