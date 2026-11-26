@@ -65,3 +65,32 @@ export function assetColor(assetId: string): string {
   for (let i = 0; i < assetId.length; i++) h = (h * 31 + assetId.charCodeAt(i)) >>> 0;
   return `hsl(${h % 360} 55% 42%)`;
 }
+
+export type TrimSide = "in" | "out";
+
+/**
+ * New source range when dragging a clip edge by `deltaMs` (timeline ms, + = rightwards).
+ * Clamped to the asset bounds and to a minimum clip length (one output frame).
+ */
+export function trimRange(
+  clip: ClipLike,
+  side: TrimSide,
+  deltaMs: number,
+  assetDurationMs: number,
+  minMs: number,
+): { in_ms: number; out_ms: number } {
+  const d = Math.round(deltaMs);
+  if (side === "in") {
+    return { in_ms: clamp(clip.in_ms + d, 0, clip.out_ms - minMs), out_ms: clip.out_ms };
+  }
+  return { in_ms: clip.in_ms, out_ms: clamp(clip.out_ms + d, clip.in_ms + minMs, assetDurationMs) };
+}
+
+/** Placement with one clip's range replaced (live preview while dragging; ripples later clips). */
+export function placeWithOverride<C extends ClipLike>(
+  clips: readonly C[],
+  clipId: string,
+  range: { in_ms: number; out_ms: number },
+): PlacedClip<C>[] {
+  return placeClips(clips.map((c) => (c.id === clipId ? { ...c, ...range } : c)));
+}

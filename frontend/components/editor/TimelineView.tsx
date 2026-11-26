@@ -3,7 +3,15 @@
 import { useRef, useState } from "react";
 
 import type { Asset } from "@/lib/api";
-import { assetColor, clamp, formatMs, type PlacedClip } from "@/lib/timeline-math";
+import {
+  assetColor,
+  clamp,
+  formatMs,
+  placeWithOverride,
+  trimRange,
+  type PlacedClip,
+  type TrimSide,
+} from "@/lib/timeline-math";
 
 type Props = {
   placed: PlacedClip[];
@@ -17,7 +25,19 @@ type Props = {
   onSeek: (ms: number) => void;
   onSelect: (clipId: string | null) => void;
   onMove: (clipId: string, toIndex: number) => void;
+  onTrim: (clipId: string, range: { in_ms: number; out_ms: number }) => void;
+  minClipMs: number;
 };
+
+type TrimDrag = { clipId: string; side: TrimSide; startX: number; deltaMs: number };
+
+function capture(e: React.PointerEvent): void {
+  try {
+    (e.target as Element).setPointerCapture(e.pointerId);
+  } catch {
+    // some pointer types (or synthetic events) cannot be captured; dragging still works
+  }
+}
 
 function tickStep(pxPerSec: number): number {
   // choose a tick spacing (seconds) that leaves ~80px between labels
@@ -30,6 +50,7 @@ export default function TimelineView(p: Props) {
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const scrubbing = useRef(false);
+  const [trim, setTrim] = useState<TrimDrag | null>(null);
 
   const pxPerMs = p.pxPerSec / 1000;
   const widthPx = Math.max(p.durationMs * pxPerMs + 200, 0);
@@ -48,6 +69,55 @@ export default function TimelineView(p: Props) {
     return clamp(Math.round(x / pxPerMs), 0, p.durationMs);
   };
 
+  // Dragging an edge by +d ms moves that edge's source time by +d: the in-point
+  // rightwards shortens the clip, the out-point rightwards lengthens it.
+  const trimmedRange = (pc: PlacedClip, t: TrimDrag) =>
+    trimRange(
+      pc.clip,
+      t.side,
+      t.deltaMs,
+      p.assets.get(pc.clip.asset_id)?.ref?.duration_ms ?? pc.clip.out_ms,
+      p.minClipMs,
+    );
+
+  // while an edge is dragged, show the clip and everything after it at the new positions
+  const trimmedClip = trim ? p.placed.find((pc) => pc.clip.id === trim.clipId) : undefined;
+  const shown =
+    trim && trimmedClip
+      ? placeWithOverride(
+          p.placed.map((x) => x.clip),
+          trim.clipId,
+          trimmedRange(trimmedClip, trim),
+        )
+      : p.placed;
+
+  const handle = (pc: PlacedClip, side: TrimSide) => (
+    <div
+      className={`tl-handle ${side}`}
+      title={side === "in" ? "Kéo để đổi điểm vào" : "Kéo để đổi điểm ra"}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        capture(e);
+        setTrim({ clipId: pc.clip.id, side, startX: e.clientX, deltaMs: 0 });
+      }}
+      onPointerMove={(e) => {
+        if (trim && trim.clipId === pc.clip.id && trim.side === side) {
+          setTrim({ ...trim, deltaMs: (e.clientX - trim.startX) / pxPerMs });
+        }
+      }}
+      onPointerUp={() => {
+        if (!trim) return;
+        const original = p.placed.find((x) => x.clip.id === trim.clipId) ?? pc;
+        const r = trimmedRange(original, trim);
+        setTrim(null);
+        // compare with the ORIGINAL clip: `pc` comes from the live (already trimmed) preview
+        if (r.in_ms !== original.clip.in_ms || r.out_ms !== original.clip.out_ms) p.onTrim(original.clip.id, r);
+      }}
+      onClick={(e) => e.stopPropagation()}
+    />
+  );
+
   const markLo = p.markIn !== null && p.markOut !== null ? Math.min(p.markIn, p.markOut) : null;
   const markHi = p.markIn !== null && p.markOut !== null ? Math.max(p.markIn, p.markOut) : null;
 
@@ -58,7 +128,7 @@ export default function TimelineView(p: Props) {
           className="tl-ruler"
           onPointerDown={(e) => {
             scrubbing.current = true;
-            (e.target as Element).setPointerCapture(e.pointerId);
+            capture(e);
             p.onSeek(msAtEvent(e));
           }}
           onPointerMove={(e) => scrubbing.current && p.onSeek(msAtEvent(e))}
@@ -80,7 +150,7 @@ export default function TimelineView(p: Props) {
             }
           }}
         >
-          {p.placed.map((pc) => {
+          {shown.map((pc) => {
             const asset = p.assets.get(pc.clip.asset_id);
             const classes = ["tl-clip"];
             if (pc.clip.id === p.selectedId) classes.push("selected");
@@ -95,8 +165,9 @@ export default function TimelineView(p: Props) {
                   background: assetColor(pc.clip.asset_id),
                 }}
                 title={`${asset?.original_name ?? pc.clip.asset_id}\nnguồn ${formatMs(pc.clip.in_ms)} → ${formatMs(pc.clip.out_ms)}\nkéo thả để đổi thứ tự`}
-                draggable
+                draggable={!trim}
                 onDragStart={(e) => {
+                  if (trim) return e.preventDefault();
                   setDragId(pc.clip.id);
                   e.dataTransfer.effectAllowed = "move";
                   e.dataTransfer.setData("text/plain", pc.clip.id);
@@ -122,8 +193,10 @@ export default function TimelineView(p: Props) {
                   p.onSeek(msAtEvent(e));
                 }}
               >
+                {handle(pc, "in")}
                 <div>{asset?.original_name ?? pc.clip.asset_id}</div>
                 <div style={{ opacity: 0.8 }}>{formatMs(pc.end - pc.start)}</div>
+                {handle(pc, "out")}
               </div>
             );
           })}

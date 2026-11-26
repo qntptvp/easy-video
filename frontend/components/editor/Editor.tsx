@@ -7,6 +7,7 @@ import AssetPanel from "./AssetPanel";
 import Inspector from "./Inspector";
 import RenderPanel from "./RenderPanel";
 import TimelineView from "./TimelineView";
+import VersionHistory from "./VersionHistory";
 
 import {
   api,
@@ -39,7 +40,8 @@ export default function Editor({ projectId }: { projectId: string }) {
   const [toast, setToast] = useState<Toast>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const videoA = useRef<HTMLVideoElement>(null);
+  const videoB = useRef<HTMLVideoElement>(null);
   const playerRef = useRef<PreviewPlayer | null>(null);
 
   const notify = useCallback((text: string, kind: "error" | "info" = "error") => {
@@ -118,8 +120,8 @@ export default function Editor({ projectId }: { projectId: string }) {
   // ------------------------------------------------------------ preview
 
   useEffect(() => {
-    if (!videoRef.current) return;
-    const player = new PreviewPlayer(videoRef.current, proxyUrl, {
+    if (!videoA.current || !videoB.current) return;
+    const player = new PreviewPlayer([videoA.current, videoB.current], proxyUrl, {
       onTime: setPlayhead,
       onPlayingChange: setPlaying,
     });
@@ -300,7 +302,10 @@ export default function Editor({ projectId }: { projectId: string }) {
       />
 
       <section className="preview">
-        <video ref={videoRef} playsInline preload="auto" onClick={() => playerRef.current?.toggle()} />
+        <div className="stage" onClick={() => playerRef.current?.toggle()}>
+          <video ref={videoA} playsInline preload="auto" />
+          <video ref={videoB} playsInline preload="auto" />
+        </div>
         <div className="transport">
           <button onClick={() => playerRef.current?.toggle()} disabled={!placed.length}>
             {playing ? "⏸" : "▶"}
@@ -332,6 +337,23 @@ export default function Editor({ projectId }: { projectId: string }) {
               jobs={renderJobs}
               onError={notify}
               onChanged={() => void loadJobs()}
+            />
+          )}
+          {state && (
+            <VersionHistory
+              projectId={projectId}
+              headVersion={state.version}
+              onRender={(version) =>
+                void api
+                  .POST("/api/projects/{project_id}/renders", {
+                    params: { path: { project_id: projectId } },
+                    body: { version },
+                  })
+                  .then(({ error }) => {
+                    if (error) notify(errorMessage(error));
+                    void loadJobs();
+                  })
+              }
             />
           )}
         </div>
@@ -384,6 +406,8 @@ export default function Editor({ projectId }: { projectId: string }) {
           onSeek={seek}
           onSelect={setSelectedId}
           onMove={(clipId, toIndex) => void run([{ op: "move_clip", clip_id: clipId, to_index: toIndex }])}
+          onTrim={(clipId, r) => void run([{ op: "trim_clip", clip_id: clipId, in_ms: r.in_ms, out_ms: r.out_ms }])}
+          minClipMs={Math.ceil(frame)}
         />
       </section>
 

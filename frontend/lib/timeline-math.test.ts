@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { assetColor, clipAt, formatMs, frameMs, placeClips, sourceTimeAt, totalDuration } from "./timeline-math";
+import {
+  assetColor,
+  clipAt,
+  formatMs,
+  frameMs,
+  placeClips,
+  placeWithOverride,
+  sourceTimeAt,
+  totalDuration,
+  trimRange,
+} from "./timeline-math";
 
 const clips = [
   { id: "clp_a", asset_id: "ast_A", in_ms: 0, out_ms: 4000 },
@@ -51,5 +61,31 @@ describe("formatting", () => {
   });
   it("gives stable colours", () => {
     expect(assetColor("ast_A")).toBe(assetColor("ast_A"));
+  });
+});
+
+describe("trimRange", () => {
+  const clip = { id: "clp_a", asset_id: "ast_A", in_ms: 1000, out_ms: 4000 };
+  it("moves the in point", () => {
+    expect(trimRange(clip, "in", 500, 10_000, 34)).toEqual({ in_ms: 1500, out_ms: 4000 });
+    expect(trimRange(clip, "in", -5000, 10_000, 34)).toEqual({ in_ms: 0, out_ms: 4000 });
+  });
+  it("keeps at least one frame", () => {
+    expect(trimRange(clip, "in", 9999, 10_000, 34)).toEqual({ in_ms: 3966, out_ms: 4000 });
+    expect(trimRange(clip, "out", -9999, 10_000, 34)).toEqual({ in_ms: 1000, out_ms: 1034 });
+  });
+  it("stops at the end of the asset", () => {
+    expect(trimRange(clip, "out", 99_999, 10_000, 34)).toEqual({ in_ms: 1000, out_ms: 10_000 });
+  });
+});
+
+describe("placeWithOverride", () => {
+  it("ripples later clips", () => {
+    const p = placeWithOverride(clips, "clp_a", { in_ms: 0, out_ms: 1000 });
+    expect(p.map((x) => [x.start, x.end])).toEqual([
+      [0, 1000],
+      [1000, 3000],
+      [3000, 6000],
+    ]);
   });
 });
