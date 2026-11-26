@@ -7,7 +7,9 @@ Algorithm adapted from tkr_backend/app/worker/tasks/render_hls.py::_bake_flat
   never force ffmpeg to buffer a whole file;
 - clip boundaries are rounded to output frames on the *cumulative* timeline
   position, so rounding never drifts;
-- audio is cut to an exact sample count per clip, matching the video frames.
+- audio is cut to an exact sample count per clip, matching the video frames;
+- long timelines are rendered in chunks of consecutive clips and then joined
+  (see app/render/runner.py), so ffmpeg never opens hundreds of inputs at once.
 """
 
 from dataclasses import dataclass
@@ -17,6 +19,7 @@ from typing import Literal
 from app.schemas.timeline import Timeline
 
 AUDIO_RATE = 48_000
+AAC_BITRATE = "192k"
 Encoder = Literal["nvenc", "x264"]
 
 ENCODER_ARGS: dict[Encoder, list[str]] = {
@@ -92,15 +95,40 @@ def sample_boundaries(frames: list[int], num: int, den: int) -> list[int]:
     return [_round_div(f * den * AUDIO_RATE, num) for f in frames]
 
 
+OutputKind = Literal["final", "chunk"]
+
+
+def chunk_ranges(n_clips: int, max_per_chunk: int) -> list[range]:
+    """Split clip indexes 0..n-1 into consecutive ranges of at most `max_per_chunk`."""
+    if max_per_chunk < 1:
+        raise ValueError("max_per_chunk must be >= 1")
+    return [range(i, min(i + max_per_chunk, n_clips)) for i in range(0, n_clips, max_per_chunk)]
+
+
 def build_render_plan(
     tl: Timeline,
     sources: dict[str, RenderSource],
     output_path: Path,
     filter_script_path: Path,
     encoder: Encoder,
+    *,
+    clips: range | None = None,
+    kind: OutputKind = "final",
 ) -> RenderPlan:
+    """Plan an ffmpeg run for `clips` (default: all) of the main track.
+
+    Frame/sample boundaries always come from the WHOLE timeline, so rendering a
+    timeline in chunks gives exactly the same lengths as a single pass.
+
+    kind="final": H.264 + AAC in MP4 (the deliverable).
+    kind="chunk": H.264 + PCM in MOV (intermediate; audio is encoded once at the concat step,
+    so chunk joins have no AAC priming gaps).
+    """
     if not tl.main.clips:
         raise RenderPlanError("timeline is empty")
+    idx = clips if clips is not None else range(len(tl.main.clips))
+    if len(idx) == 0 or idx.start < 0 or idx.stop > len(tl.main.clips):
+        raise RenderPlanError(f"invalid clip range {idx}")
     w, h = tl.output.width, tl.output.height
     num, den = tl.output.fps.num, tl.output.fps.den
     rate = f"{num}/{den}"
@@ -110,7 +138,8 @@ def build_render_plan(
     inputs: list[str] = []
     graph: list[str] = []
     pairs: list[str] = []
-    for i, clip in enumerate(tl.main.clips):
+    for j, i in enumerate(idx):  # j: ffmpeg input index, i: clip index in the timeline
+        clip = tl.main.clips[i]
         src = sources.get(clip.asset_id)
         if src is None:
             raise RenderPlanError(f"no source file for asset {clip.asset_id}")
@@ -124,32 +153,38 @@ def build_render_plan(
 
         if src.video_stream is not None:
             graph.append(
-                f"[{i}:{src.video_stream}]setpts=PTS-STARTPTS,"
+                f"[{j}:{src.video_stream}]setpts=PTS-STARTPTS,"
                 f"scale={w}:{h}:force_original_aspect_ratio=decrease,"
                 f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,"
                 f"fps={rate},tpad=stop=-1:stop_mode=clone,trim=end_frame={n_frames},"
-                f"setpts=PTS-STARTPTS,format=yuv420p[v{i}]"
+                f"setpts=PTS-STARTPTS,format=yuv420p[v{j}]"
             )
         else:
             graph.append(
                 f"color=c=black:s={w}x{h}:r={rate},trim=end_frame={n_frames},"
-                f"setsar=1,format=yuv420p[v{i}]"
+                f"setsar=1,format=yuv420p[v{j}]"
             )
         afmt = f"aformat=sample_fmts=fltp:sample_rates={AUDIO_RATE}:channel_layouts=stereo"
         if src.audio_stream is not None:
             graph.append(
-                f"[{i}:{src.audio_stream}]asetpts=PTS-STARTPTS,aresample={AUDIO_RATE},{afmt},"
-                f"apad,atrim=end_sample={n_samples},asetpts=PTS-STARTPTS[a{i}]"
+                f"[{j}:{src.audio_stream}]asetpts=PTS-STARTPTS,aresample={AUDIO_RATE},{afmt},"
+                f"apad,atrim=end_sample={n_samples},asetpts=PTS-STARTPTS[a{j}]"
             )
         else:
             graph.append(
-                f"anullsrc=r={AUDIO_RATE}:cl=stereo,{afmt},atrim=end_sample={n_samples}[a{i}]"
+                f"anullsrc=r={AUDIO_RATE}:cl=stereo,{afmt},atrim=end_sample={n_samples}[a{j}]"
             )
-        pairs.append(f"[v{i}][a{i}]")
+        pairs.append(f"[v{j}][a{j}]")
 
     graph.append(f"{''.join(pairs)}concat=n={len(pairs)}:v=1:a=1[outv][outa]")
     script = ";\n".join(graph)
 
+    if kind == "final":
+        audio = ["-c:a", "aac", "-b:a", AAC_BITRATE, "-ar", str(AUDIO_RATE)]
+        container = ["-movflags", "+faststart", "-f", "mp4"]
+    else:
+        audio = ["-c:a", "pcm_s16le", "-ar", str(AUDIO_RATE)]
+        container = ["-f", "mov"]
     args = [
         *inputs,
         "-/filter_complex",
@@ -161,10 +196,46 @@ def build_render_plan(
         *ENCODER_ARGS[encoder],
         "-r",
         rate,
+        *audio,
+        *container,
+        str(output_path),
+    ]
+    n_frames_total = frames[idx.stop] - frames[idx.start]
+    total_ms = _round_div(n_frames_total * den * 1000, num)
+    return RenderPlan(
+        args=args, filter_script=script, total_frames=n_frames_total, total_ms=total_ms
+    )
+
+
+def concat_list(chunk_paths: list[Path]) -> str:
+    """Content of an ffmpeg concat-demuxer list file."""
+    lines = []
+    for p in chunk_paths:
+        # concat-demuxer quoting: ' inside a quoted path becomes '\''
+        path = p.resolve().as_posix().replace("'", "'\\''")
+        lines.append(f"file '{path}'")
+    return "\n".join(lines) + "\n"
+
+
+def build_concat_args(list_path: Path, output_path: Path) -> list[str]:
+    """Join chunk files: copy video, encode the continuous PCM audio to AAC once."""
+    return [
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-i",
+        str(list_path),
+        "-map",
+        "0:v:0",
+        "-map",
+        "0:a:0",
+        "-c:v",
+        "copy",
         "-c:a",
         "aac",
         "-b:a",
-        "192k",
+        AAC_BITRATE,
         "-ar",
         str(AUDIO_RATE),
         "-movflags",
@@ -173,5 +244,3 @@ def build_render_plan(
         "mp4",
         str(output_path),
     ]
-    total_ms = _round_div(frames[-1] * den * 1000, num)
-    return RenderPlan(args=args, filter_script=script, total_frames=frames[-1], total_ms=total_ms)

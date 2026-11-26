@@ -1,7 +1,15 @@
-"""Execute a render: pick encoder (NVENC if it really works, else x264), run ffmpeg atomically."""
+"""Execute a render: pick encoder (NVENC if it really works, else x264), run ffmpeg atomically.
+
+Short timelines render in one ffmpeg pass. Long ones (more than `max_clips_per_pass`
+clips, e.g. after automatic silence cutting) render chunk by chunk into intermediate
+MOV files (H.264 + PCM), which are then joined with the concat demuxer: video is
+copied, audio is encoded to AAC once. Finished chunks survive a crash/retry and are
+reused; they are deleted after success or cancellation.
+"""
 
 import logging
 import os
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -14,10 +22,21 @@ from app.media.ffmpeg import (
     ffmpeg_works,
     run_ffmpeg,
 )
-from app.render.plan import Encoder, RenderSource, build_render_plan
+from app.render.plan import (
+    Encoder,
+    RenderSource,
+    build_concat_args,
+    build_render_plan,
+    chunk_ranges,
+    concat_list,
+    frame_boundaries,
+)
 from app.schemas.timeline import Timeline
 
 logger = logging.getLogger(__name__)
+
+MAX_CLIPS_PER_PASS = 40
+CONCAT_SHARE = 0.03  # share of the progress bar given to the final join
 
 _nvenc_ok: bool | None = None
 
@@ -50,6 +69,99 @@ class RenderOutcome:
     fallback_reason: str | None
     duration_ms: int
     frames: int
+    chunks: int  # 1 = single pass
+
+
+def _scaled(on_progress: ProgressFn | None, lo: float, hi: float) -> ProgressFn | None:
+    if on_progress is None:
+        return None
+
+    async def _p(p: float) -> None:
+        await on_progress(lo + (hi - lo) * p)
+
+    return _p
+
+
+async def _single_pass(
+    tl: Timeline,
+    sources: dict[str, RenderSource],
+    part: Path,
+    work_dir: Path,
+    encoder: Encoder,
+    ffmpeg_bin: str,
+    on_progress: ProgressFn | None,
+    should_cancel: CancelFn | None,
+) -> int:
+    script = work_dir / f"{part.stem}.filtergraph.txt"
+    plan = build_render_plan(tl, sources, part, script, encoder)
+    script.write_text(plan.filter_script, encoding="utf-8")
+    try:
+        await run_ffmpeg(
+            ffmpeg_bin,
+            plan.args,
+            total_ms=plan.total_ms,
+            on_progress=on_progress,
+            should_cancel=should_cancel,
+        )
+    finally:
+        script.unlink(missing_ok=True)
+    return 1
+
+
+async def _chunked(
+    tl: Timeline,
+    sources: dict[str, RenderSource],
+    part: Path,
+    chunk_dir: Path,
+    encoder: Encoder,
+    ffmpeg_bin: str,
+    max_clips_per_pass: int,
+    on_progress: ProgressFn | None,
+    should_cancel: CancelFn | None,
+) -> int:
+    chunk_dir.mkdir(parents=True, exist_ok=True)
+    frames = frame_boundaries(tl)
+    total = frames[-1]
+    ranges = chunk_ranges(len(tl.main.clips), max_clips_per_pass)
+    paths: list[Path] = []
+    for k, r in enumerate(ranges):
+        chunk = chunk_dir / f"chunk_{k:04d}.mov"
+        paths.append(chunk)
+        lo = (1 - CONCAT_SHARE) * frames[r.start] / total
+        hi = (1 - CONCAT_SHARE) * frames[r.stop] / total
+        if chunk.exists():  # finished in an earlier attempt
+            logger.info("reusing %s", chunk.name)
+            continue
+        chunk_part = chunk.with_name(chunk.stem + ".part.mov")
+        script = chunk_dir / f"chunk_{k:04d}.filtergraph.txt"
+        plan = build_render_plan(tl, sources, chunk_part, script, encoder, clips=r, kind="chunk")
+        script.write_text(plan.filter_script, encoding="utf-8")
+        try:
+            await run_ffmpeg(
+                ffmpeg_bin,
+                plan.args,
+                total_ms=plan.total_ms,
+                on_progress=_scaled(on_progress, lo, hi),
+                should_cancel=should_cancel,
+            )
+        except BaseException:
+            chunk_part.unlink(missing_ok=True)
+            raise
+        finally:
+            script.unlink(missing_ok=True)
+        os.replace(chunk_part, chunk)
+
+    list_path = chunk_dir / "concat.txt"
+    list_path.write_text(concat_list(paths), encoding="utf-8")
+    total_ms = round(total * tl.output.fps.den * 1000 / tl.output.fps.num)
+    await run_ffmpeg(
+        ffmpeg_bin,
+        build_concat_args(list_path, part),
+        total_ms=total_ms,
+        on_progress=_scaled(on_progress, 1 - CONCAT_SHARE, 1.0),
+        should_cancel=should_cancel,
+    )
+    return len(ranges)
 
 
 async def render_timeline(
@@ -62,12 +174,13 @@ async def render_timeline(
     encoder_pref: Literal["auto", "nvenc", "x264"],
     on_progress: ProgressFn | None = None,
     should_cancel: CancelFn | None = None,
+    max_clips_per_pass: int = MAX_CLIPS_PER_PASS,
 ) -> RenderOutcome:
-    """Render to `output_path`. Writes `<name>.part` first, renames on success (safe to re-run)."""
+    """Render to `output_path`. Writes `<name>.part.mp4` first, renames on success."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     work_dir.mkdir(parents=True, exist_ok=True)
     part = output_path.with_name(output_path.stem + ".part.mp4")
-    script_path = work_dir / f"{output_path.stem}.filtergraph.txt"
+    chunked = len(tl.main.clips) > max_clips_per_pass
 
     order: list[Encoder]
     if encoder_pref == "x264":
@@ -78,29 +191,34 @@ async def render_timeline(
         order = ["nvenc", "x264"] if await nvenc_available(ffmpeg_bin) else ["x264"]
 
     fallback_reason: str | None = None
-    try:
-        for i, encoder in enumerate(order):
-            plan = build_render_plan(tl, sources, part, script_path, encoder)
-            script_path.write_text(plan.filter_script, encoding="utf-8")
-            try:
-                await run_ffmpeg(
-                    ffmpeg_bin,
-                    plan.args,
-                    total_ms=plan.total_ms,
-                    on_progress=on_progress,
-                    should_cancel=should_cancel,
+    for i, encoder in enumerate(order):
+        # chunks of different encoders must never be mixed in one file
+        chunk_dir = work_dir / f"{output_path.stem}.chunks-{encoder}"
+        try:
+            if chunked:
+                n_chunks = await _chunked(
+                    tl, sources, part, chunk_dir, encoder, ffmpeg_bin,
+                    max_clips_per_pass, on_progress, should_cancel,
+                )  # fmt: skip
+            else:
+                n_chunks = await _single_pass(
+                    tl, sources, part, work_dir, encoder, ffmpeg_bin, on_progress, should_cancel
                 )
-            except FFmpegError as e:
-                if i + 1 < len(order):
-                    fallback_reason = f"{encoder} failed: {str(e)[-500:]}"
-                    logger.warning("render with %s failed, falling back: %s", encoder, e)
-                    continue
-                raise
-            os.replace(part, output_path)
-            return RenderOutcome(encoder, fallback_reason, plan.total_ms, plan.total_frames)
-        raise AssertionError("unreachable")  # pragma: no cover
-    except (FFmpegError, FFmpegCancelled):
-        part.unlink(missing_ok=True)
-        raise
-    finally:
-        script_path.unlink(missing_ok=True)
+        except FFmpegCancelled:
+            part.unlink(missing_ok=True)
+            shutil.rmtree(chunk_dir, ignore_errors=True)
+            raise
+        except FFmpegError as e:
+            part.unlink(missing_ok=True)
+            if i + 1 < len(order):
+                fallback_reason = f"{encoder} failed: {str(e)[-500:]}"
+                logger.warning("render with %s failed, falling back: %s", encoder, e)
+                shutil.rmtree(chunk_dir, ignore_errors=True)
+                continue
+            raise  # keep finished chunks: a retry of this job reuses them
+        os.replace(part, output_path)
+        shutil.rmtree(chunk_dir, ignore_errors=True)
+        frames = frame_boundaries(tl)[-1]
+        duration_ms = round(frames * tl.output.fps.den * 1000 / tl.output.fps.num)
+        return RenderOutcome(encoder, fallback_reason, duration_ms, frames, n_chunks)
+    raise AssertionError("unreachable")  # pragma: no cover

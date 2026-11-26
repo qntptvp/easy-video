@@ -4,14 +4,15 @@ Viết ngày 2026-11-26, khi giai đoạn 1 vừa xong trên máy dev (Windows, 
 
 ## 1. Copy cái gì
 
-**Cách sạch nhất — dùng git** (tự bỏ qua mọi file không nên mang theo):
+**Cách sạch nhất — qua GitHub** (tự bỏ qua mọi file không nên mang theo):
 
 ```powershell
-# trên máy dev
+# trên máy dev (một lần)
 cd D:\code\easy-video
-git bundle create D:\easy-video.bundle --all
-# copy D:\easy-video.bundle sang máy mới, rồi trên máy mới:
-git clone D:\easy-video.bundle D:\code\easy-video
+git remote add origin https://github.com/qntptvp/easy-video.git
+git push -u origin main
+# trên máy mới
+git clone https://github.com/qntptvp/easy-video.git D:\code\easy-video
 ```
 
 **Nếu copy cả thư mục**, KHÔNG mang theo (hoặc xoá sau khi copy):
@@ -60,7 +61,7 @@ psql -U postgres -c "CREATE ROLE easyvideo LOGIN PASSWORD 'easyvideo';" -c "CREA
 
 ```powershell
 cd backend
-uv run pytest            # 88 test; dùng DB easyvideo_test (TEST_DATABASE_URL, bị xoá sạch mỗi lần chạy)
+uv run pytest            # 93 test; dùng DB easyvideo_test (TEST_DATABASE_URL, bị xoá sạch mỗi lần chạy)
 cd ..\frontend
 pnpm test; pnpm lint; pnpm typecheck
 ```
@@ -80,7 +81,8 @@ video dài có khoảng lặng, 4K60 HEVC, video điện thoại xoay dọc, VFR
 - Giai đoạn 1 đã chạy được toàn bộ tiêu chí trong CLAUDE.md §9 trên máy dev (thử qua giao diện thật, render NVENC, kiểm tra nội dung bằng PSNR).
 - Backend: 88 test (operation, render tích hợp, API, hàng đợi job). Frontend: 8 test vitest, lint/typecheck sạch.
 - Chưa được thử trên Postgres 17 (máy dev chỉ có PG12). Schema chỉ dùng tính năng có từ PG 9.5 nên không dự kiến lỗi.
-- Giới hạn đã biết: xem `docs/decisions/0004-job-queue.md` (render nhiều trăm clip) và preview có thể khựng nhẹ ở ranh giới clip (render thì chính xác).
+- Render timeline dài (hàng trăm clip) chạy theo lô — xem `docs/decisions/0004-job-queue.md`.
+- Giới hạn đã biết: preview có thể khựng nhẹ ở ranh giới clip (render thì chính xác).
 
 ## 5. Memory của Claude Code
 

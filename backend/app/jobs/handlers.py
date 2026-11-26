@@ -149,6 +149,7 @@ async def render(ctx: JobContext) -> dict[str, Any]:
         "fallback_reason": outcome.fallback_reason,
         "duration_ms": outcome.duration_ms,
         "frames": outcome.frames,
+        "chunks": outcome.chunks,
         "size_bytes": out.stat().st_size,
     }
 

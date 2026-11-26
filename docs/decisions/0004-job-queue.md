@@ -15,4 +15,5 @@
 ## Render
 
 - Mỗi clip là một input riêng `-ss/-t` (seek nhanh, không phải đệm cả file), ghép bằng `concat` trong một `filter_complex` ghi ra file (`-/filter_complex`, cần FFmpeg ≥ 7, tránh giới hạn độ dài dòng lệnh Windows).
-- Giới hạn đã biết: số clip rất lớn (hàng trăm, ví dụ sau khi tự cắt khoảng lặng ở giai đoạn 2) làm ffmpeg mở hàng trăm decoder cùng lúc. Khi đó cần chuyển sang render theo lô rồi nối — xử lý ở giai đoạn 2.
+- Timeline dài (> 40 clip, ví dụ sau khi tự cắt khoảng lặng): render theo lô 40 clip liên tiếp ra file trung gian MOV (H.264 + PCM), rồi nối bằng concat demuxer — video copy, audio encode AAC **một lần** (không có khoảng hụt AAC ở chỗ nối). Ranh giới frame/mẫu âm thanh vẫn tính trên toàn timeline nên độ dài khớp tuyệt đối với render một lượt. Lô xong được giữ lại khi job lỗi và dùng lại khi chạy lại; xoá khi thành công hoặc bị huỷ. Lô của NVENC và x264 không bao giờ trộn với nhau.
+- Đã đo (2026-11-26, laptop RTX A500): 300 clip từ nguồn 1080p → 8 lô, 3600 frame, audio đúng 120,000 s, 83 giây với NVENC.
