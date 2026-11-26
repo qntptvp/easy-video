@@ -1,0 +1,261 @@
+# Đề xuất schema timeline — giai đoạn 1
+
+> Trạng thái: **BẢN ĐỀ XUẤT, CHỜ DUYỆT.** Chưa có code nào dựa trên tài liệu này.
+> Khảo sát hệ cũ: `docs/legacy-notes.md`.
+
+## 1. Mục tiêu
+
+Schema phải đủ cho tiêu chí xong giai đoạn 1 (tạo project, nhập video, cắt và ghép
+vài đoạn, hoàn tác, render MP4 đúng timeline) và không chặn đường các giai đoạn sau
+(phụ đề, nhạc, overlay, agent). Mọi thứ chưa cần thì **không có trong schema**;
+thêm sau bằng cách tăng `schema_version` kèm migration.
+
+## 2. Schema v1
+
+### Ví dụ
+
+```json
+{
+  "schema_version": 1,
+  "output": {
+    "width": 1920,
+    "height": 1080,
+    "fps": { "num": 30, "den": 1 }
+  },
+  "assets": {
+    "ast_7Kq2": {
+      "duration_ms": 734512,
+      "has_video": true,
+      "has_audio": true,
+      "width": 3840,
+      "height": 2160,
+      "fps": { "num": 30000, "den": 1001 }
+    }
+  },
+  "main": {
+    "clips": [
+      { "id": "clp_a1", "asset_id": "ast_7Kq2", "in_ms": 0,      "out_ms": 12500 },
+      { "id": "clp_b2", "asset_id": "ast_7Kq2", "in_ms": 15200,  "out_ms": 98000 },
+      { "id": "clp_c3", "asset_id": "ast_7Kq2", "in_ms": 120000, "out_ms": 130000 }
+    ]
+  }
+}
+```
+
+Timeline trên có thời lượng 12,5 + 82,8 + 10 = 105,3 giây. Clip thứ hai bắt đầu ở
+giây 12,5 trên timeline — vị trí **suy ra từ thứ tự**, không lưu.
+
+### Mô hình Pydantic (phác thảo, chưa phải code thật)
+
+```python
+class Rational(BaseModel):          # fps chính xác, vd 30000/1001
+    num: PositiveInt
+    den: PositiveInt
+
+class OutputSettings(BaseModel):
+    width: int  = Field(ge=16, le=7680, multiple_of=2)
+    height: int = Field(ge=16, le=4320, multiple_of=2)
+    fps: Rational
+
+class AssetRef(BaseModel):          # ảnh chụp kết quả ffprobe, bất biến
+    duration_ms: PositiveInt
+    has_video: bool
+    has_audio: bool
+    width: PositiveInt | None
+    height: PositiveInt | None
+    fps: Rational | None
+
+class Clip(BaseModel):
+    id: ClipId                      # "clp_" + chuỗi ngắn, duy nhất trong timeline
+    asset_id: AssetId
+    in_ms: NonNegativeInt           # đoạn [in_ms, out_ms) trong file nguồn
+    out_ms: PositiveInt
+
+class MainTrack(BaseModel):
+    clips: list[Clip]
+
+class Timeline(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    schema_version: Literal[1]
+    output: OutputSettings
+    assets: dict[AssetId, AssetRef]
+    main: MainTrack
+```
+
+### Bất biến (kiểm tra sau **mỗi** operation, không chỉ khi load)
+
+1. `0 ≤ in_ms < out_ms ≤ assets[asset_id].duration_ms`.
+2. Độ dài clip `out_ms − in_ms` ≥ 1 frame của `output.fps`.
+3. `asset_id` của mọi clip có trong `assets`; asset không còn clip nào dùng thì được dọn khỏi `assets`.
+4. `id` clip duy nhất.
+5. `extra="forbid"`: trường lạ là lỗi, không lặng lẽ bỏ qua.
+
+## 3. Lý do cho từng lựa chọn (và khác gì hệ cũ)
+
+### 3.1 Thời gian: số nguyên mili-giây (`*_ms`)
+
+- **Hệ cũ**: float giây cho clip, mili-giây cho transition, `startMs` cho caption.
+- **Lý do**: số nguyên không có sai số cộng dồn khi so sánh/cộng; một đơn vị duy nhất
+  cho mọi trường; dễ đọc cho người và cho LLM ở giai đoạn 3 ("cắt 12500–15200").
+  Mili-giây mịn hơn một frame (33 ms ở 30 fps) đủ nhiều; timestamp của Whisper/VAD
+  ở giai đoạn 2 cũng ở cỡ chục mili-giây.
+- **Frame-accurate ở đâu**: khi render, ranh giới **cộng dồn** của các clip được làm
+  tròn về frame gần nhất (làm tròn điểm cuối cộng dồn, không làm tròn từng độ dài),
+  nên lệch tối đa nửa frame và không trôi dần.
+- **Phương án khác đã cân nhắc**: số frame (phụ thuộc fps, đổi fps là phải đổi dữ liệu);
+  micro-giây (chính xác hơn nhưng khó đọc, không có lợi ích thực tế ở giai đoạn 1);
+  RationalTime kiểu OpenTimelineIO (chuẩn nhưng nặng cho một người dùng).
+
+### 3.2 Track chính "nam châm" (magnetic): clip nối tiếp, vị trí suy ra từ thứ tự
+
+- **Hệ cũ**: mỗi clip có `positionStart/positionEnd` tuyệt đối và `row`; có thể có
+  khoảng trống và chồng lấn; render bỏ qua `row`.
+- **Lý do**: video YouTube kiểu nói trước máy quay chủ yếu là một chuỗi đoạn được giữ
+  lại. Với track nối tiếp:
+  - "Cắt" luôn là ripple delete — không có khoảng trống, không chồng lấn, không cần
+    bất biến nào về vị trí.
+  - Không thể có dữ liệu mâu thuẫn kiểu `positionEnd` lệch với `endTime`.
+  - Tự cắt khoảng lặng ở giai đoạn 2 chỉ là một loạt `cut_range`.
+  - Render là `trim` + `concat`, đúng thuật toán đã kiểm chứng của hệ cũ.
+- **Đánh đổi**: chưa làm được b-roll đè lên, nhạc nền, chữ. Các thứ đó sẽ là track
+  **bổ sung** có thời điểm tuyệt đối (thêm ở giai đoạn sau bằng một version schema mới),
+  không thay đổi track chính.
+
+### 3.3 Clip chỉ có `asset_id`, `in_ms`, `out_ms`
+
+- **Hệ cũ**: ~40 trường mỗi clip (vị trí, crop, chroma, hiệu ứng, transition, z-index...).
+- **Lý do**: giai đoạn 1 chỉ cắt/ghép. Mỗi trường thêm vào là một thứ render phải
+  làm đúng và test phải phủ. Không có `speed`, `volume`, `mute`, `fade` — thêm khi có nhu
+  cầu thật, kèm migration (giá trị mặc định cho timeline cũ là đơn giản).
+- Clip mang cả hình lẫn tiếng của nguồn. Asset chỉ có audio cũng chèn được (render
+  phủ hình đen); asset chỉ có hình thì render chèn im lặng.
+
+### 3.4 `assets` là ảnh chụp metadata ngay trong timeline
+
+- **Hệ cũ**: tham chiếu bằng URL (`src`) và chuỗi `"remote:<id>"`; render dò ngược key bằng regex.
+- **Lý do**: operation là hàm thuần — cần biết thời lượng asset để validate mà không
+  truy vấn DB. Vì file gốc không bao giờ bị ghi đè (nguyên tắc 1), metadata probe là
+  bất biến, ảnh chụp không bao giờ lỗi thời.
+- Đường dẫn file, proxy, thumbnail **không** nằm trong timeline — chúng ở bảng `assets`
+  trong DB. Timeline chỉ biết `asset_id`, nên di chuyển thư mục `data/` không phải sửa timeline.
+
+### 3.5 Không có trạng thái giao diện trong timeline
+
+- **Hệ cũ**: `currentTime`, zoom, selection, panel đang mở... đều bị lưu xuống DB.
+- **Lý do**: timeline là nguồn sự thật để render và để agent đọc. Playhead, zoom,
+  selection thuộc về frontend (có thể lưu riêng trong localStorage nếu cần).
+
+### 3.6 `output` thuộc timeline, cấu hình encode thì không
+
+- Độ phân giải và fps quyết định nội dung (làm tròn frame, scale/pad) nên nằm trong
+  timeline. Codec, CRF, NVENC/x264, bitrate là tham số của **job render**.
+- Nguồn khác tỉ lệ khung hình: scale giữ tỉ lệ + pad đen (như hệ cũ). Crop/fit chọn
+  được là việc của giai đoạn sau.
+
+## 4. Phiên bản, hoàn tác, đồng thời
+
+### Lưu trữ
+
+```
+projects(id, name, head_version, created_at, ...)
+timeline_versions(
+  project_id, version,            -- version tăng dần trong project, PK kép
+  parent_version,                 -- null với bản đầu tiên
+  timeline JSONB,                 -- snapshot đầy đủ, đã validate
+  ops JSONB,                      -- danh sách operation đã tạo ra version này
+  actor,                          -- "user" | "agent" | "system"
+  created_at)
+```
+
+- **Snapshot đầy đủ mỗi version**, không lưu diff. Timeline giai đoạn 1 cỡ vài KB;
+  snapshot đơn giản, đọc O(1), không có lỗi khi phát lại diff.
+- Version **không bao giờ bị sửa hay xoá** khi chỉnh sửa bình thường.
+
+### Hoàn tác
+
+- Undo = chuyển `head_version` về `parent_version`. Redo = chuyển về con mới nhất của head.
+- Undo/redo **không phải operation** và không tạo version mới — nó chỉ dời con trỏ.
+- Sau khi undo rồi làm thao tác mới, nhánh cũ vẫn còn trong DB nhưng không redo tới được
+  nữa (giống mọi trình chỉnh sửa thông thường).
+- Khác hệ cũ: lịch sử nằm ở backend, sống sót qua F5, và agent dùng chung với người.
+
+### Đồng thời (người và agent cùng sửa)
+
+- Mỗi request áp dụng operation phải gửi `base_version`. Khác `head_version` → **409**,
+  client tải lại rồi thử lại. Không gộp tự động.
+
+## 5. Danh sách operation giai đoạn 1
+
+Quy ước chung:
+
+- Mọi thời điểm `*_ms` trên timeline tính theo timeline (sau khi đã cắt), không theo file nguồn.
+  Riêng `in_ms/out_ms` là thời điểm trong file nguồn.
+- Mọi thao tác là hàm thuần `apply(timeline, op, ctx) -> Timeline`. `ctx` cung cấp bộ
+  sinh id (test dùng bộ sinh cố định) và tra metadata asset (cho `insert_clip`).
+- Lỗi trả mã có cấu trúc (`clip_not_found`, `range_out_of_bounds`, `clip_too_short`,
+  `asset_not_found`, `no_op`...) để UI hiển thị và agent tự sửa tham số.
+- Thao tác không làm thay đổi gì (vd cắt một khoảng rỗng) là lỗi `no_op`, không tạo version.
+
+| Operation | Tham số | Hành vi |
+|---|---|---|
+| `insert_clip` | `asset_id`, `in_ms?` (mặc định 0), `out_ms?` (mặc định hết file), `at_ms?` (mặc định cuối timeline) | Chèn đoạn nguồn vào vị trí `at_ms`. Nếu `at_ms` rơi giữa một clip thì tách clip đó trước. Thêm asset vào `assets` nếu chưa có |
+| `cut_range` | `start_ms`, `end_ms` | Xoá khoảng `[start, end)` trên timeline, dồn phần sau lên (ripple). Tách clip ở hai đầu nếu cần. **Thao tác cắt chính** |
+| `split_clip` | `at_ms` | Tách clip đang chứa `at_ms` thành hai. Lỗi nếu `at_ms` trùng ranh giới clip |
+| `delete_clip` | `clip_id` | Xoá cả clip, dồn lên |
+| `move_clip` | `clip_id`, `to_index` | Đổi thứ tự clip (ghép theo thứ tự khác) |
+| `trim_clip` | `clip_id`, `in_ms?`, `out_ms?` | Đặt lại đoạn nguồn của một clip (kéo mép clip trên UI) |
+| `set_output` | `width?`, `height?`, `fps?` | Đổi thiết lập đầu ra |
+
+Gom thao tác: API nhận **một danh sách** operation, áp dụng tuần tự và nguyên tử
+(lỗi ở bất kỳ bước nào thì không có gì được ghi), tạo **một** version. Một cú kéo trên
+UI hay "cắt 40 khoảng lặng" ở giai đoạn 2 là một lần undo.
+
+Định dạng gửi lên (discriminated union theo trường `op`):
+
+```json
+{
+  "base_version": 12,
+  "ops": [
+    { "op": "cut_range", "start_ms": 12500, "end_ms": 15200 },
+    { "op": "move_clip", "clip_id": "clp_c3", "to_index": 0 }
+  ]
+}
+```
+
+Không có trong giai đoạn 1: chữ, phụ đề, nhạc, overlay, tốc độ, âm lượng, transition,
+fade. Không có thao tác "thay toàn bộ timeline".
+
+## 6. Migration
+
+- `schema_version` là số nguyên. Mỗi lần đổi schema: tăng số, viết hàm
+  `migrate_v{n}_to_v{n+1}`, có test với timeline mẫu của version cũ, cập nhật tài liệu này.
+- Migration chạy khi **load** (lazy) và kết quả chỉ được ghi thành version mới khi có
+  chỉnh sửa tiếp theo; version cũ trong DB giữ nguyên. Gặp `schema_version` lớn hơn bản
+  code hiện tại → từ chối load (học từ `project-state-schema.ts` của hệ cũ).
+- Không có migration từ `clipjs_project_state` của hệ cũ: hai hệ khác mục đích, không có
+  dữ liệu cũ cần chuyển. (Cần xác nhận — xem mục 8, câu 7.)
+
+## 7. Tóm tắt khác biệt với hệ cũ
+
+| Khía cạnh | Hệ cũ | Đề xuất |
+|---|---|---|
+| Nơi sửa timeline | Reducer Redux ở trình duyệt | Operation thuần ở backend, UI và agent dùng chung |
+| Lưu | Ghi đè cả cục JSON client gửi | Mỗi thao tác tạo một version mới, snapshot bất biến |
+| Validate | Envelope Zod lỏng ở FE | Pydantic `extra="forbid"` + bất biến sau mỗi thao tác, ở backend |
+| Undo | Trong RAM trình duyệt, mất khi F5 | Con trỏ version trong DB |
+| Đơn vị thời gian | Giây float + ms + 0–100 lẫn lộn | Số nguyên ms ở mọi nơi |
+| Vị trí clip | Tuyệt đối, nhiều hàng, có gap/chồng lấn | Nối tiếp trên một track chính |
+| Tham chiếu file | URL + `"remote:<id>"` | `asset_id` + ảnh chụp metadata |
+| UI state | Lưu chung với dữ liệu | Không có trong timeline |
+| Render | HLS, chỉ ghép clip video, không MP4 | MP4 từ đúng timeline, NVENC → x264 |
+
+## 8. Quyết định chờ duyệt
+
+1. **Đơn vị thời gian**: số nguyên mili-giây, làm tròn về frame khi render.
+2. **Track chính nối tiếp (magnetic)** thay cho vị trí tuyệt đối nhiều hàng như hệ cũ.
+3. **Clip tối giản** (`asset_id`, `in_ms`, `out_ms`): chưa có speed/volume/mute/fade.
+4. **Ảnh chụp metadata asset nằm trong timeline**; đường dẫn file chỉ nằm trong DB.
+5. **Snapshot đầy đủ mỗi version**; undo/redo là dời con trỏ; làm thao tác mới sau undo thì bỏ nhánh redo.
+6. **Áp dụng một danh sách operation nguyên tử thành một version**, có `base_version` và trả 409 khi lệch.
+7. **Không chuyển dữ liệu** từ `clipjs_project_state` của hệ cũ.
+8. **Phạm vi giai đoạn 1**: chỉ 7 operation ở mục 5; chữ/phụ đề để sau.

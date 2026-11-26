@@ -1,0 +1,65 @@
+"""Maintenance commands.  uv run python -m app.cli <command>
+
+export-openapi [PATH]   write the OpenAPI schema (default: ../frontend/openapi.json)
+clean [--renders]       delete intermediate files (data/tmp, data/derived) and re-queue
+                        proxy generation; --renders also deletes rendered MP4s.
+                        Original media in data/originals is never touched.
+"""
+
+import argparse
+import asyncio
+import json
+import shutil
+from pathlib import Path
+
+from sqlalchemy import select
+
+from app.config import REPO_ROOT, get_settings
+
+
+def export_openapi(path: Path) -> None:
+    from app.main import app
+
+    path.write_text(
+        json.dumps(app.openapi(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    print(f"wrote {path}")
+
+
+async def clean(renders: bool) -> None:
+    from app.db import get_sessionmaker
+    from app.jobs.queue import new_job
+    from app.models import Asset
+
+    s = get_settings()
+    targets = [s.tmp_dir, s.derived_dir] + ([s.renders_dir] if renders else [])
+    for d in targets:
+        if d.exists():
+            shutil.rmtree(d)
+            print(f"deleted {d}")
+    async with get_sessionmaker()() as session:
+        assets = list(await session.scalars(select(Asset).where(Asset.proxy_path.is_not(None))))
+        for a in assets:
+            a.proxy_path = None
+            a.status = "pending"
+            session.add(new_job("ingest_asset", {"asset_id": a.id}, asset_id=a.id))
+        await session.commit()
+    print(f"re-queued proxy generation for {len(assets)} asset(s); run the cpu worker")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="python -m app.cli")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    p_api = sub.add_parser("export-openapi")
+    p_api.add_argument("path", nargs="?", default=str(REPO_ROOT / "frontend" / "openapi.json"))
+    p_clean = sub.add_parser("clean")
+    p_clean.add_argument("--renders", action="store_true")
+    args = parser.parse_args()
+    if args.cmd == "export-openapi":
+        export_openapi(Path(args.path))
+    elif args.cmd == "clean":
+        asyncio.run(clean(args.renders))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,43 @@
+"""Timeline schema migrations (docs/timeline-schema.md §6).
+
+Stored versions are never rewritten. Old JSON is migrated lazily on load; the
+migrated form is only persisted as part of the next new version.
+
+To change the schema:
+  1. bump SCHEMA_VERSION in app/schemas/timeline.py;
+  2. add MIGRATIONS[old] = function(old_json) -> json at old + 1;
+  3. add a test with a sample timeline at the old version;
+  4. update docs/timeline-schema.md.
+"""
+
+from collections.abc import Callable
+from typing import Any
+
+from app.schemas.timeline import SCHEMA_VERSION, Timeline
+
+Json = dict[str, Any]
+
+MIGRATIONS: dict[int, Callable[[Json], Json]] = {}
+
+
+class UnsupportedSchemaVersion(Exception):
+    pass
+
+
+def migrate(data: Json) -> Json:
+    v = data.get("schema_version")
+    if not isinstance(v, int) or v < 1:
+        raise UnsupportedSchemaVersion(f"invalid schema_version {v!r}")
+    if v > SCHEMA_VERSION:
+        raise UnsupportedSchemaVersion(
+            f"timeline schema_version {v} is newer than this code supports ({SCHEMA_VERSION})"
+        )
+    while v < SCHEMA_VERSION:
+        data = MIGRATIONS[v](data)
+        v += 1
+        data["schema_version"] = v
+    return data
+
+
+def load_timeline(data: Json) -> Timeline:
+    return Timeline.model_validate(migrate(dict(data)))

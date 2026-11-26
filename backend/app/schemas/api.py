@@ -1,0 +1,110 @@
+"""Request/response models of the REST API (also the source of the frontend's TS types)."""
+
+import uuid
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.schemas.timeline import AssetRef, OutputSettings, Timeline
+
+
+class ProjectCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=200)
+    output: OutputSettings | None = None
+
+
+class ProjectUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=200)
+
+
+class ProjectOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    name: str
+    head_version: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class TimelineStateOut(BaseModel):
+    project_id: uuid.UUID
+    version: int
+    can_undo: bool
+    can_redo: bool
+    duration_ms: int
+    timeline: Timeline
+
+
+class UndoRedoIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    base_version: int | None = Field(default=None, ge=1)
+
+
+class VersionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    version: int
+    parent_version: int | None
+    actor: Literal["user", "agent", "system"]
+    ops: list[dict[str, Any]]
+    created_at: datetime
+
+
+class AssetOut(BaseModel):
+    id: str
+    original_name: str
+    size_bytes: int
+    status: Literal["pending", "ready", "failed"]
+    error: str | None
+    ref: AssetRef | None
+    has_proxy: bool
+    created_at: datetime
+
+
+JobStatus = Literal["queued", "running", "succeeded", "failed", "waiting_quota", "cancelled"]
+
+
+class JobOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    kind: str
+    queue: Literal["cpu", "gpu"]
+    status: JobStatus
+    project_id: uuid.UUID | None
+    asset_id: str | None
+    payload: dict[str, Any]
+    result: dict[str, Any] | None
+    progress: float
+    message: str | None
+    error: str | None
+    attempts: int
+    max_attempts: int
+    cancel_requested: bool
+    created_at: datetime
+    updated_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+class RenderCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: int | None = Field(default=None, ge=1, description="Default: current head version")
+
+
+class OperationErrorOut(BaseModel):
+    code: str
+    message: str
+    op_index: int | None = None
+    details: dict[str, Any] = {}
+
+
+class ConflictOut(BaseModel):
+    code: Literal["version_conflict"] = "version_conflict"
+    message: str
+    head_version: int
+
+
+class ErrorOut(BaseModel):
+    detail: Any

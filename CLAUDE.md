@@ -1,0 +1,162 @@
+# CLAUDE.md
+
+Hướng dẫn cho Claude Code khi làm việc trong repo này. Trả lời và viết tài liệu bằng tiếng Việt; code, tên biến, commit message bằng tiếng Anh.
+
+## 1. Dự án này là gì
+
+Hệ thống dựng video có agent hỗ trợ, phục vụ một người dùng duy nhất (chủ kênh YouTube), chạy trên máy cá nhân.
+
+- Người dùng dựng video bằng tay trên giao diện web, hoặc giao cho agent (Claude) dựng thô rồi sửa lại.
+- Agent không bao giờ đụng trực tiếp vào file video. Agent chỉ chỉnh **timeline dạng JSON** thông qua đúng các thao tác mà giao diện dùng.
+- Hệ thống phải dùng được hoàn toàn bằng tay khi không có LLM (hết hạn mức, mất mạng).
+
+Đây là repo **xây mới** (monorepo gồm backend và frontend). Hai repo cũ chỉ để tham khảo.
+
+## 2. Repo tham khảo (CHỈ ĐỌC)
+
+| Repo | Đường dẫn | Vai trò |
+|---|---|---|
+| Frontend cũ | `D:\code\tkr_nextjs` | Trình chỉnh sửa video đơn giản bằng Next.js |
+| Backend cũ | `D:\code\tkr_backend` | Backend của hệ thống cũ |
+
+Quy tắc:
+
+- Không sửa, không tạo, không xóa file nào trong hai repo này. Không chạy lệnh ghi (install, build, git commit) ở đó.
+- Không import chéo sang repo cũ. Logic nào đáng dùng lại thì chép sang repo này, viết lại cho hợp kiến trúc mới, và ghi nguồn trong `docs/legacy-notes.md`.
+- Không mặc định repo cũ là đúng. Nếu thiết kế cũ mâu thuẫn với các nguyên tắc ở mục 4, theo mục 4.
+
+## 3. Việc đầu tiên phải làm
+
+Trước khi viết code, khảo sát hai repo cũ và ghi kết quả vào `docs/legacy-notes.md`:
+
+1. Định dạng project/timeline hiện tại (cấu trúc dữ liệu, lưu ở đâu).
+2. Cách render (Remotion, ffmpeg.wasm, canvas, hay render phía server).
+3. Các tính năng chỉnh sửa đang có (cắt, ghép, chữ, nhạc, transition...).
+4. API và model dữ liệu của backend cũ.
+5. Phần nào đáng chép lại, phần nào bỏ.
+
+Sau đó đề xuất schema timeline (mục 5) và **dừng lại chờ người dùng duyệt** trước khi triển khai. Schema timeline là quyết định khó đổi nhất của dự án.
+
+## 4. Nguyên tắc bất biến
+
+1. **Timeline là nguồn sự thật duy nhất.** Mọi chỉnh sửa là thay đổi trên timeline JSON; file video gốc không bao giờ bị ghi đè.
+2. **Một lớp thao tác dùng chung.** Mọi chỉnh sửa đi qua lớp `operations` (ví dụ `cut_range`, `add_caption`, `insert_clip`). Giao diện gọi qua REST, agent gọi qua tool, cả hai dùng cùng một hàm. Không có tính năng nào chỉ agent mới làm được.
+3. **Thao tác nhỏ, có kiểm tra, hoàn tác được.** Mỗi operation được validate bằng Pydantic trước khi áp dụng và tạo một phiên bản timeline mới. Không bao giờ thay toàn bộ timeline bằng một JSON do LLM sinh ra.
+4. **Việc nặng chạy trong worker.** Transcribe, phân tích, render, upload không chạy trong request của API.
+5. **Phần không cần LLM thì không gọi LLM.** Transcribe, tìm khoảng lặng, tìm chuyển cảnh, render đều chạy local.
+6. **LLM nằm sau một interface.** Code nghiệp vụ không gọi thẳng SDK của Claude; chỉ module `agent/` biết đến nó. Hết hạn mức thì job chuyển sang trạng thái chờ, không làm hỏng phần còn lại.
+7. **Ghi log mọi hành động của agent:** tool nào, tham số gì, kết quả ra sao, phiên bản timeline trước và sau.
+
+## 5. Kiến trúc
+
+```
+frontend (Next.js)  ──REST/SSE──►  api (FastAPI)  ──►  operations  ──►  Postgres
+                                        │                  ▲
+                                        ▼                  │
+                                   bảng jobs  ◄──  worker (cpu) / worker (gpu)
+                                                           ▲
+                                                    agent (giai đoạn 3)
+```
+
+- **api:** REST cho project, asset, timeline, job; SSE để đẩy tiến độ job.
+- **operations:** các hàm thuần nhận timeline + tham số, trả timeline mới. Không phụ thuộc FastAPI hay SDK nào.
+- **worker:** lấy việc từ bảng `jobs` trong Postgres (`SELECT ... FOR UPDATE SKIP LOCKED`). Hai hàng đợi: `gpu` (chạy tuần tự, mỗi lần một job) và `cpu`.
+- **analysis:** tạo proxy, tách audio, transcribe, tìm khoảng lặng, tìm chuyển cảnh, trích khung hình.
+- **render:** dựng lệnh FFmpeg từ timeline, encode bằng NVENC nếu có, tự lùi về x264.
+- **agent:** để trống đến giai đoạn 3, nhưng mọi thứ ở trên phải thiết kế sao cho agent gắn vào không cần sửa lõi.
+
+Trạng thái job: `queued`, `running`, `succeeded`, `failed`, `waiting_quota`, `cancelled`. Job phải chạy lại được an toàn.
+
+## 6. Công nghệ
+
+| Phần | Lựa chọn |
+|---|---|
+| Backend | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2 (async), Alembic |
+| Quản lý gói | uv |
+| CSDL | Postgres (chạy bằng Docker Compose) |
+| Hàng đợi | Bảng `jobs` trong Postgres, chưa dùng Redis |
+| Media | FFmpeg, faster-whisper, Silero VAD, PySceneDetect |
+| Frontend | Next.js (App Router), TypeScript, pnpm |
+| Kiểu dữ liệu dùng chung | Sinh type TypeScript từ OpenAPI của backend, không viết tay hai lần |
+| Kiểm thử | pytest (backend), vitest (frontend) |
+| Lint/format | ruff, mypy; eslint, prettier |
+
+Trước khi thêm thư viện mới, kiểm tra phiên bản hiện hành và khả năng chạy trên Windows.
+
+## 7. Cấu trúc thư mục
+
+```
+backend/
+  app/
+    api/           # router FastAPI
+    operations/    # thao tác trên timeline (hàm thuần)
+    schemas/       # Pydantic: timeline, operation, job
+    models/        # SQLAlchemy
+    jobs/          # hàng đợi và worker
+    analysis/      # proxy, transcribe, silence, scene, frames
+    render/        # timeline -> FFmpeg
+    agent/         # giai đoạn 3
+  tests/
+  alembic/
+frontend/
+docs/
+  legacy-notes.md
+  timeline-schema.md
+  decisions/       # mỗi quyết định kiến trúc một file ngắn
+data/              # file media, KHÔNG commit
+docker-compose.yml
+```
+
+## 8. Môi trường máy
+
+- Windows, CPU Core i7, RAM 32GB, GPU 6GB VRAM, SSD 1TB.
+- API và worker chạy trực tiếp trên máy (để dùng GPU); chỉ Postgres chạy trong Docker.
+- Chỉ một job GPU chạy tại một thời điểm. Chọn model Whisper vừa với 6GB VRAM và cho phép cấu hình.
+- Dùng `pathlib` cho mọi đường dẫn; không viết cứng dấu `\` hay `/`.
+- File media nằm trong `data/` (cấu hình qua biến môi trường). File trung gian phải dọn được bằng một lệnh.
+- Cấu hình qua `.env`; có `.env.example`. Không commit `.env`, token, hay file media.
+
+## 9. Lộ trình
+
+| Giai đoạn | Nội dung | Trạng thái |
+|---|---|---|
+| 1. Nền tảng | Schema timeline, operations, API, hệ thống job, render, giao diện dựng tay tối thiểu | **Đang làm** |
+| 2. Phân tích local | Transcribe, khoảng lặng, chuyển cảnh, nút tự cắt khoảng lặng theo quy tắc | Chưa |
+| 3. Agent | Claude Agent SDK (Python), tool bọc quanh `operations`, hook để validate và ghi log | Chưa |
+| 4. YouTube | Upload, hẹn lịch, bình luận, có bước duyệt | Chưa |
+
+Chỉ làm giai đoạn đang ghi "Đang làm". Không dựng sẵn code cho giai đoạn sau, trừ việc giữ đúng các nguyên tắc ở mục 4.
+
+Giai đoạn 1 xong khi: tạo project, nhập video, cắt và ghép vài đoạn trên giao diện, hoàn tác được, render ra file MP4 đúng với timeline, và có test cho từng operation.
+
+## 10. Cách làm việc
+
+- Chia việc thành bước nhỏ; mỗi bước chạy được và có test rồi mới sang bước sau.
+- Mỗi operation phải có test đơn vị, gồm cả trường hợp tham số sai.
+- Render phải có test tích hợp với một video mẫu ngắn sinh bằng FFmpeg (không commit video thật).
+- Thay đổi schema timeline phải kèm migration cho timeline cũ và cập nhật `docs/timeline-schema.md`.
+- Quyết định kiến trúc đáng kể thì ghi vào `docs/decisions/`.
+- Hỏi người dùng trước khi: đổi schema timeline, thêm dịch vụ hạ tầng mới (Redis, object storage...), thêm phụ thuộc nặng, hoặc xóa dữ liệu trong `data/`.
+- Commit nhỏ, message theo Conventional Commits. Không push hay tạo PR khi chưa được yêu cầu.
+
+## 11. Lệnh thường dùng
+
+Cập nhật mục này ngay khi các lệnh thật sự chạy được; không để lệnh chưa tồn tại.
+
+```
+# (điền khi đã dựng xong khung dự án)
+# chạy Postgres:
+# chạy API:
+# chạy worker cpu / gpu:
+# chạy frontend:
+# test backend / frontend:
+# lint + type check:
+```
+
+## 12. Không làm
+
+- Không sửa hai repo cũ ở mục 2.
+- Không thêm xác thực nhiều người dùng, phân quyền, hay multi-tenant.
+- Không gọi LLM trong giai đoạn 1 và 2.
+- Không đưa API key hay thông tin đăng nhập Claude vào code hoặc repo.
+- Không tự động đăng, xóa, hay trả lời bình luận trên YouTube khi chưa có bước duyệt của người dùng.

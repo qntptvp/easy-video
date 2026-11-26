@@ -1,0 +1,190 @@
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import JSONResponse
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db import get_session
+from app.jobs.queue import new_job
+from app.models import Job, Project, TimelineVersion
+from app.operations import OperationError
+from app.schemas.api import (
+    ConflictOut,
+    JobOut,
+    OperationErrorOut,
+    ProjectCreate,
+    ProjectOut,
+    ProjectUpdate,
+    RenderCreate,
+    TimelineStateOut,
+    UndoRedoIn,
+    VersionOut,
+)
+from app.schemas.operations import OperationBatch
+from app.services import timeline_service as ts
+
+router = APIRouter(prefix="/api/projects", tags=["projects"])
+Session = Annotated[AsyncSession, Depends(get_session)]
+
+
+def _out(state: ts.TimelineState) -> TimelineStateOut:
+    return TimelineStateOut(
+        project_id=state.project_id,
+        version=state.version,
+        can_undo=state.can_undo,
+        can_redo=state.can_redo,
+        duration_ms=state.timeline.duration_ms,
+        timeline=state.timeline,
+    )
+
+
+def _conflict(e: ts.VersionConflict) -> JSONResponse:
+    body = ConflictOut(
+        message=f"timeline changed: base_version {e.base_version}, head is {e.head_version}",
+        head_version=e.head_version,
+    )
+    return JSONResponse(status_code=409, content={"detail": body.model_dump()})
+
+
+async def _project(session: AsyncSession, project_id: uuid.UUID) -> Project:
+    p = await session.get(Project, project_id)
+    if p is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "project not found")
+    return p
+
+
+@router.get("", response_model=list[ProjectOut])
+async def list_projects(session: Session) -> list[Project]:
+    return list(await session.scalars(select(Project).order_by(Project.updated_at.desc())))
+
+
+@router.post("", response_model=ProjectOut, status_code=201)
+async def create_project(body: ProjectCreate, session: Session) -> Project:
+    state = await ts.create_project(session, body.name, body.output)
+    return await _project(session, state.project_id)
+
+
+@router.get("/{project_id}", response_model=ProjectOut)
+async def get_project(project_id: uuid.UUID, session: Session) -> Project:
+    return await _project(session, project_id)
+
+
+@router.patch("/{project_id}", response_model=ProjectOut)
+async def rename_project(project_id: uuid.UUID, body: ProjectUpdate, session: Session) -> Project:
+    p = await _project(session, project_id)
+    p.name = body.name
+    await session.commit()
+    await session.refresh(p)
+    return p
+
+
+@router.delete("/{project_id}", status_code=204)
+async def delete_project(project_id: uuid.UUID, session: Session) -> None:
+    """Deletes the project and its timeline history from the DB. Media files are kept."""
+    p = await _project(session, project_id)
+    await session.delete(p)
+    await session.commit()
+
+
+# ---------------------------------------------------------------- timeline
+
+
+@router.get("/{project_id}/timeline", response_model=TimelineStateOut)
+async def get_timeline(project_id: uuid.UUID, session: Session) -> TimelineStateOut:
+    try:
+        return _out(await ts.get_state(session, project_id))
+    except ts.ProjectNotFound:
+        raise HTTPException(404, "project not found") from None
+
+
+@router.post(
+    "/{project_id}/timeline/ops",
+    response_model=TimelineStateOut,
+    responses={409: {"model": ConflictOut}, 422: {"model": OperationErrorOut}},
+)
+async def apply_ops(
+    project_id: uuid.UUID, body: OperationBatch, session: Session
+) -> TimelineStateOut | JSONResponse:
+    """Apply operations atomically on top of `base_version`; creates one new version."""
+    try:
+        return _out(await ts.apply_ops(session, project_id, body.base_version, body.ops, "user"))
+    except ts.ProjectNotFound:
+        raise HTTPException(404, "project not found") from None
+    except ts.VersionConflict as e:
+        return _conflict(e)
+    except OperationError as e:
+        return JSONResponse(status_code=422, content={"detail": e.to_dict()})
+
+
+async def _undo_redo(
+    fn: object, project_id: uuid.UUID, body: UndoRedoIn | None, session: AsyncSession
+) -> TimelineStateOut | JSONResponse:
+    try:
+        state = await fn(session, project_id, body.base_version if body else None)  # type: ignore[operator]
+        return _out(state)
+    except ts.ProjectNotFound:
+        raise HTTPException(404, "project not found") from None
+    except ts.VersionConflict as e:
+        return _conflict(e)
+    except ts.NothingToUndo as e:
+        return JSONResponse(
+            status_code=422, content={"detail": {"code": "nothing_to_do", "message": str(e)}}
+        )
+
+
+@router.post(
+    "/{project_id}/timeline/undo",
+    response_model=TimelineStateOut,
+    responses={409: {"model": ConflictOut}},
+)
+async def undo(
+    project_id: uuid.UUID, session: Session, body: UndoRedoIn | None = None
+) -> TimelineStateOut | JSONResponse:
+    return await _undo_redo(ts.undo, project_id, body, session)
+
+
+@router.post(
+    "/{project_id}/timeline/redo",
+    response_model=TimelineStateOut,
+    responses={409: {"model": ConflictOut}},
+)
+async def redo(
+    project_id: uuid.UUID, session: Session, body: UndoRedoIn | None = None
+) -> TimelineStateOut | JSONResponse:
+    return await _undo_redo(ts.redo, project_id, body, session)
+
+
+@router.get("/{project_id}/timeline/versions", response_model=list[VersionOut])
+async def list_versions(project_id: uuid.UUID, session: Session) -> list[TimelineVersion]:
+    await _project(session, project_id)
+    rows = await session.scalars(
+        select(TimelineVersion)
+        .where(TimelineVersion.project_id == project_id)
+        .order_by(TimelineVersion.version.desc())
+    )
+    return list(rows)
+
+
+# ---------------------------------------------------------------- render
+
+
+@router.post("/{project_id}/renders", response_model=JobOut, status_code=202)
+async def create_render(
+    project_id: uuid.UUID, session: Session, body: RenderCreate | None = None
+) -> Job:
+    p = await _project(session, project_id)
+    version = body.version if body and body.version else p.head_version
+    if await session.get(TimelineVersion, (project_id, version)) is None:
+        raise HTTPException(404, f"version {version} not found")
+    job = new_job(
+        "render",
+        {"project_id": str(project_id), "version": version},
+        project_id=project_id,
+        max_attempts=1,
+    )
+    session.add(job)
+    await session.commit()
+    await session.refresh(job)
+    return job

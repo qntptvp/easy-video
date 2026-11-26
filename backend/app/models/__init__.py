@@ -1,0 +1,129 @@
+"""SQLAlchemy models. Must stay compatible with Postgres 12+ (dev machine) and 17 (Docker)."""
+
+import uuid
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Float,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    String,
+    Text,
+    Uuid,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+JOB_STATUSES = ("queued", "running", "succeeded", "failed", "waiting_quota", "cancelled")
+JOB_QUEUES = ("cpu", "gpu")
+ASSET_STATUSES = ("pending", "ready", "failed")
+ACTORS = ("user", "agent", "system")
+
+
+def _in(col: str, values: tuple[str, ...]) -> str:
+    return f"{col} IN ({', '.join(repr(v) for v in values)})"
+
+
+class Base(DeclarativeBase):
+    type_annotation_map = {dict[str, Any]: JSONB, list[Any]: JSONB}  # noqa: RUF012
+
+
+class Project(Base):
+    __tablename__ = "projects"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(200))
+    head_version: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class TimelineVersion(Base):
+    """Immutable snapshot. Never updated or deleted during normal editing."""
+
+    __tablename__ = "timeline_versions"
+    __table_args__ = (
+        CheckConstraint(_in("actor", ACTORS), name="ck_timeline_versions_actor"),
+        ForeignKeyConstraint(
+            ["project_id", "parent_version"],
+            ["timeline_versions.project_id", "timeline_versions.version"],
+            name="fk_timeline_versions_parent",
+        ),
+        Index("ix_timeline_versions_parent", "project_id", "parent_version"),
+    )
+
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True
+    )
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    parent_version: Mapped[int | None] = mapped_column(Integer)
+    timeline: Mapped[dict[str, Any]]
+    ops: Mapped[list[Any]]
+    actor: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Asset(Base):
+    """A source file in data/originals. The original file is never modified."""
+
+    __tablename__ = "assets"
+    __table_args__ = (CheckConstraint(_in("status", ASSET_STATUSES), name="ck_assets_status"),)
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    original_name: Mapped[str] = mapped_column(String(500))
+    original_path: Mapped[str] = mapped_column(String(1000))  # relative to DATA_DIR, POSIX style
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    probe: Mapped[dict[str, Any] | None]
+    proxy_path: Mapped[str | None] = mapped_column(String(1000))
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Job(Base):
+    __tablename__ = "jobs"
+    __table_args__ = (
+        CheckConstraint(_in("status", JOB_STATUSES), name="ck_jobs_status"),
+        CheckConstraint(_in("queue", JOB_QUEUES), name="ck_jobs_queue"),
+        Index("ix_jobs_claim", "queue", "status", "priority", "created_at"),
+        Index("ix_jobs_project", "project_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    kind: Mapped[str] = mapped_column(String(40))
+    queue: Mapped[str] = mapped_column(String(8))
+    status: Mapped[str] = mapped_column(String(16), default="queued")
+    priority: Mapped[int] = mapped_column(Integer, default=5)  # lower runs first
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("projects.id", ondelete="SET NULL")
+    )
+    asset_id: Mapped[str | None] = mapped_column(
+        String(40), ForeignKey("assets.id", ondelete="SET NULL")
+    )
+    payload: Mapped[dict[str, Any]]
+    result: Mapped[dict[str, Any] | None]
+    progress: Mapped[float] = mapped_column(Float, default=0.0)
+    message: Mapped[str | None] = mapped_column(String(500))
+    error: Mapped[str | None] = mapped_column(Text)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=2)
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
+    worker_id: Mapped[str | None] = mapped_column(String(100))
+    run_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
