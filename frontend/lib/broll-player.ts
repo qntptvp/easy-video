@@ -18,8 +18,11 @@ export class BrollPlayer {
   constructor(
     private readonly el: HTMLVideoElement,
     private readonly srcFor: (assetId: string) => string,
+    private readonly img?: HTMLImageElement,
+    private readonly isStill: (assetId: string) => boolean = () => false,
   ) {
     this.el.style.visibility = "hidden";
+    if (this.img) this.img.style.visibility = "hidden";
   }
 
   sync(tMs: number, playing: boolean, tracks: readonly Track[], startOf: (item: Item) => number): void {
@@ -27,12 +30,21 @@ export class BrollPlayer {
     for (const track of tracks) {
       if (track.kind !== "video") continue;
       for (const item of track.items ?? []) {
+        if (item.transform) continue; // overlays are drawn by OverlayLayer
         const offset = tMs - startOf(item);
         if (offset >= 0 && offset < item.out_ms - item.in_ms) active = { track, item, offset };
       }
     }
     const el = this.el;
-    if (!active) {
+    const still = !!active && this.isStill(active.item.asset_id);
+    if (this.img) {
+      this.img.style.visibility = still ? "visible" : "hidden";
+      if (still && active) {
+        const s = this.srcFor(active.item.asset_id);
+        if (this.img.getAttribute("src") !== s) this.img.src = s;
+      }
+    }
+    if (!active || still) {
       el.style.visibility = "hidden";
       if (!el.paused) el.pause();
       return;

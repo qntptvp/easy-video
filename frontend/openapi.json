@@ -1092,7 +1092,8 @@
           "200": {
             "description": "Successful Response",
             "content": {
-              "video/mp4": {}
+              "video/mp4": {},
+              "image/png": {}
             }
           },
           "422": {
@@ -1966,6 +1967,17 @@
               }
             ],
             "title": "Placement"
+          },
+          "transform": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Transform"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Video tracks: place as an overlay (picture-in-picture)"
           }
         },
         "additionalProperties": false,
@@ -2226,6 +2238,12 @@
                 "type": "null"
               }
             ]
+          },
+          "still": {
+            "type": "boolean",
+            "title": "Still",
+            "description": "A still image (PNG/JPG/WebP), see STILL_*",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -3356,6 +3374,9 @@
                   "$ref": "#/components/schemas/DeleteItem"
                 },
                 {
+                  "$ref": "#/components/schemas/SetItemTransform"
+                },
+                {
                   "$ref": "#/components/schemas/SetItemAudio"
                 },
                 {
@@ -3405,6 +3426,7 @@
                   "set_clip_frame": "#/components/schemas/SetClipFrame",
                   "set_clip_volume": "#/components/schemas/SetClipVolume",
                   "set_item_audio": "#/components/schemas/SetItemAudio",
+                  "set_item_transform": "#/components/schemas/SetItemTransform",
                   "set_output": "#/components/schemas/SetOutput",
                   "set_track": "#/components/schemas/SetTrack",
                   "split_caption": "#/components/schemas/SplitCaption",
@@ -3865,6 +3887,39 @@
         ],
         "title": "SetItemAudio",
         "description": "Volume (dB) and fades of one item."
+      },
+      "SetItemTransform": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "set_item_transform",
+            "title": "Op",
+            "default": "set_item_transform"
+          },
+          "item_id": {
+            "type": "string",
+            "pattern": "^itm_[A-Za-z0-9]{4,32}$",
+            "title": "Item Id"
+          },
+          "transform": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Transform"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "item_id",
+          "transform"
+        ],
+        "title": "SetItemTransform",
+        "description": "Move / resize / fade an overlay; `transform: null` makes it full frame again."
       },
       "SetOutput": {
         "properties": {
@@ -4495,6 +4550,17 @@
             "minimum": 0.0,
             "title": "Fade Out Ms",
             "default": 0
+          },
+          "transform": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Transform"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Video tracks: an overlay at this place; none = full frame"
           }
         },
         "additionalProperties": false,
@@ -4773,6 +4839,42 @@
           "prob"
         ],
         "title": "TranscriptWord"
+      },
+      "Transform": {
+        "properties": {
+          "x": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "X",
+            "default": 0.5
+          },
+          "y": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "default": 0.5
+          },
+          "scale": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.02,
+            "title": "Scale",
+            "default": 0.3
+          },
+          "opacity": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.05,
+            "title": "Opacity",
+            "default": 1.0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Transform",
+        "description": "Where an overlay sits in the output frame (video tracks only). Fractions of the frame:\n(x, y) is the centre of the overlay, `scale` its width; the height follows the picture."
       },
       "TrimClip": {
         "properties": {

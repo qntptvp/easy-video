@@ -18,6 +18,7 @@ type Props = {
   onInsertAtPlayhead: (assetId: string) => void;
   onAddMusic: (assetId: string) => void;
   onAddBroll: (assetId: string) => void;
+  onAddOverlay: (assetId: string) => void;
   onError: (msg: string) => void;
   hidden?: boolean;
 };
@@ -72,7 +73,7 @@ export default function AssetPanel(p: Props) {
         <input
           ref={inputRef}
           type="file"
-          accept="video/*,audio/*,.mkv,.mts,.m2ts"
+          accept="video/*,audio/*,image/png,image/jpeg,image/webp,.mkv,.mts,.m2ts"
           multiple
           hidden
           onChange={(e) => void upload(e.target.files)}
@@ -124,9 +125,9 @@ function AssetCard({ a, p, children }: { a: Asset; p: Props; children: React.Rea
       <div className="asset-name">{a.original_name}</div>
       <div className="muted mono">
         {(a.size_bytes / 1e6).toFixed(1)} MB
-        {a.ref && ` · ${formatMs(a.ref.duration_ms)}`}
+        {a.ref && (a.ref.still ? " · ảnh" : ` · ${formatMs(a.ref.duration_ms)}`)}
         {a.ref?.width && ` · ${a.ref.width}×${a.ref.height}`}
-        {a.ref && !a.ref.has_audio && " · không tiếng"}
+        {a.ref && !a.ref.has_audio && !a.ref.still && " · không tiếng"}
         {a.ref && !a.ref.has_video && " · chỉ có tiếng"}
       </div>
       {a.status === "pending" && (
@@ -140,14 +141,22 @@ function AssetCard({ a, p, children }: { a: Asset; p: Props; children: React.Rea
       {a.status === "failed" && <div className="error">Lỗi: {a.error}</div>}
       {a.status === "ready" && (
         <div className="row" style={{ marginTop: 6 }}>
-          <button onClick={() => p.onAppend(a.id)}>+ Cuối</button>
-          <button onClick={() => p.onInsertAtPlayhead(a.id)}>+ Tại playhead</button>
+          {!a.ref?.still && <button onClick={() => p.onAppend(a.id)}>+ Cuối</button>}
+          {!a.ref?.still && <button onClick={() => p.onInsertAtPlayhead(a.id)}>+ Tại playhead</button>}
           {a.ref?.has_video && (
             <button
-              title="Chèn làm cảnh minh hoạ che lên hình chính tại playhead; gắn vào clip nên đi theo khi cắt"
+              title="Chèn làm cảnh minh hoạ che kín hình chính tại playhead; gắn vào clip nên đi theo khi cắt"
               onClick={() => p.onAddBroll(a.id)}
             >
-              ▣ B-roll
+              ▣ {a.ref?.still ? "Cảnh chèn" : "B-roll"}
+            </button>
+          )}
+          {a.ref?.has_video && (
+            <button
+              title="Đặt nhỏ ở góc, chồng lên hình (logo, ảnh, video hình-trong-hình); kéo trên preview để dời, đổi cỡ"
+              onClick={() => p.onAddOverlay(a.id)}
+            >
+              ◳ Lớp phủ
             </button>
           )}
           {a.ref?.has_audio && (
@@ -160,7 +169,9 @@ function AssetCard({ a, p, children }: { a: Asset; p: Props; children: React.Rea
           )}
         </div>
       )}
-      {a.status === "ready" && <AnalysisStatus job={p.analyzeJobs.get(a.id)} onRun={() => p.onAnalyze(a.id)} />}
+      {a.status === "ready" && !a.ref?.still && (
+        <AnalysisStatus job={p.analyzeJobs.get(a.id)} onRun={() => p.onAnalyze(a.id)} />
+      )}
       {a.has_transcript && (
         <div className="muted" style={{ fontSize: 12 }} title="Xem ở tab Lời thoại khi clip nằm trên timeline">
           ✎ đã chép lời

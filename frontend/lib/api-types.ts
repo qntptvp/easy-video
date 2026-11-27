@@ -702,6 +702,8 @@ export interface components {
             at_ms: number;
             /** Placement */
             placement?: ("anchored" | "absolute") | null;
+            /** @description Video tracks: place as an overlay (picture-in-picture) */
+            transform?: components["schemas"]["Transform"] | null;
         };
         /**
          * AddTrack
@@ -812,6 +814,12 @@ export interface components {
             /** Height */
             height?: number | null;
             fps?: components["schemas"]["Rational"] | null;
+            /**
+             * Still
+             * @description A still image (PNG/JPG/WebP), see STILL_*
+             * @default false
+             */
+            still: boolean;
         };
         /** AssetUsageOut */
         AssetUsageOut: {
@@ -1390,7 +1398,7 @@ export interface components {
             /** Base Version */
             base_version: number;
             /** Ops */
-            ops: (components["schemas"]["InsertClip"] | components["schemas"]["CutRange"] | components["schemas"]["SplitClip"] | components["schemas"]["DeleteClip"] | components["schemas"]["MoveClip"] | components["schemas"]["TrimClip"] | components["schemas"]["SetOutput"] | components["schemas"]["SetClipVolume"] | components["schemas"]["SetClipFrame"] | components["schemas"]["AddTrack"] | components["schemas"]["RemoveTrack"] | components["schemas"]["SetTrack"] | components["schemas"]["AddItem"] | components["schemas"]["MoveItem"] | components["schemas"]["TrimItem"] | components["schemas"]["DeleteItem"] | components["schemas"]["SetItemAudio"] | components["schemas"]["AddCaption"] | components["schemas"]["SetCaption"] | components["schemas"]["MoveCaption"] | components["schemas"]["DeleteCaption"] | components["schemas"]["SplitCaption"] | components["schemas"]["MergeCaptions"] | components["schemas"]["SetCaptionTrack"] | components["schemas"]["ClearCaptions"])[];
+            ops: (components["schemas"]["InsertClip"] | components["schemas"]["CutRange"] | components["schemas"]["SplitClip"] | components["schemas"]["DeleteClip"] | components["schemas"]["MoveClip"] | components["schemas"]["TrimClip"] | components["schemas"]["SetOutput"] | components["schemas"]["SetClipVolume"] | components["schemas"]["SetClipFrame"] | components["schemas"]["AddTrack"] | components["schemas"]["RemoveTrack"] | components["schemas"]["SetTrack"] | components["schemas"]["AddItem"] | components["schemas"]["MoveItem"] | components["schemas"]["TrimItem"] | components["schemas"]["DeleteItem"] | components["schemas"]["SetItemTransform"] | components["schemas"]["SetItemAudio"] | components["schemas"]["AddCaption"] | components["schemas"]["SetCaption"] | components["schemas"]["MoveCaption"] | components["schemas"]["DeleteCaption"] | components["schemas"]["SplitCaption"] | components["schemas"]["MergeCaptions"] | components["schemas"]["SetCaptionTrack"] | components["schemas"]["ClearCaptions"])[];
         };
         /** OperationErrorOut */
         OperationErrorOut: {
@@ -1574,6 +1582,20 @@ export interface components {
             fade_in_ms?: number | null;
             /** Fade Out Ms */
             fade_out_ms?: number | null;
+        };
+        /**
+         * SetItemTransform
+         * @description Move / resize / fade an overlay; `transform: null` makes it full frame again.
+         */
+        SetItemTransform: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "set_item_transform";
+            /** Item Id */
+            item_id: string;
+            transform: components["schemas"]["Transform"] | null;
         };
         /**
          * SetOutput
@@ -1878,6 +1900,8 @@ export interface components {
              * @default 0
              */
             fade_out_ms: number;
+            /** @description Video tracks: an overlay at this place; none = full frame */
+            transform?: components["schemas"]["Transform"] | null;
         };
         /** TranscribeIn */
         TranscribeIn: {
@@ -1983,6 +2007,33 @@ export interface components {
             text: string;
             /** Prob */
             prob: number;
+        };
+        /**
+         * Transform
+         * @description Where an overlay sits in the output frame (video tracks only). Fractions of the frame:
+         *     (x, y) is the centre of the overlay, `scale` its width; the height follows the picture.
+         */
+        Transform: {
+            /**
+             * X
+             * @default 0.5
+             */
+            x: number;
+            /**
+             * Y
+             * @default 0.5
+             */
+            y: number;
+            /**
+             * Scale
+             * @default 0.3
+             */
+            scale: number;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
         };
         /**
          * TrimClip
@@ -2795,6 +2846,7 @@ export interface operations {
                 };
                 content: {
                     "video/mp4": unknown;
+                    "image/png": unknown;
                 };
             };
             /** @description Validation Error */

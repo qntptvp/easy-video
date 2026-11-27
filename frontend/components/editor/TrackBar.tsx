@@ -123,13 +123,50 @@ export default function TrackBar({ tracks, selectedItemId, assetName, run, onIte
       {selected && (
         <div className="tl-tools track-bar">
           <strong>
-            {selected.track.kind === "video" ? "B-roll" : "Đoạn nhạc"}: {assetName(selected.item.asset_id)}
+            {selected.track.kind === "video" ? (selected.item.transform ? "Lớp phủ" : "Cảnh chèn") : "Đoạn nhạc"}:{" "}
+            {assetName(selected.item.asset_id)}
           </strong>
           <span className="muted mono">
             {formatMs(startOf(selected.item))} →{" "}
             {formatMs(startOf(selected.item) + selected.item.out_ms - selected.item.in_ms)}
             {selected.item.anchor ? " · gắn vào clip" : ""}
           </span>
+          {selected.track.kind === "video" && (
+            <>
+              <button
+                title="Chuyển giữa phủ kín khung và lớp phủ nhỏ (kéo trên preview)"
+                onClick={() =>
+                  void run([
+                    {
+                      op: "set_item_transform",
+                      item_id: selected.item.id,
+                      transform: selected.item.transform ? null : { x: 0.82, y: 0.2, scale: 0.28, opacity: 1 },
+                    },
+                  ])
+                }
+              >
+                {selected.item.transform ? "▣ Thành toàn khung" : "◳ Thành lớp phủ"}
+              </button>
+              {selected.item.transform && (
+                <label className="row" title="Độ đậm của lớp phủ">
+                  độ đậm
+                  <NumField
+                    value={Math.round((selected.item.transform.opacity ?? 1) * 100)}
+                    onCommit={(v) =>
+                      void run([
+                        {
+                          op: "set_item_transform",
+                          item_id: selected.item.id,
+                          transform: { ...selected.item.transform!, opacity: Math.min(1, Math.max(0.05, v / 100)) },
+                        },
+                      ])
+                    }
+                  />
+                  %
+                </label>
+              )}
+            </>
+          )}
           <label className="row">
             âm lượng
             <NumField

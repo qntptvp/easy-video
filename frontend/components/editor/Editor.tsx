@@ -9,6 +9,7 @@ import CaptionOverlay from "./CaptionOverlay";
 import CaptionsPanel from "./CaptionsPanel";
 import FillerCutBar from "./FillerCutBar";
 import Inspector from "./Inspector";
+import OverlayLayer from "./OverlayLayer";
 import PreviewFrame from "./PreviewFrame";
 import RenderPanel from "./RenderPanel";
 import SilenceCutBar from "./SilenceCutBar";
@@ -54,6 +55,7 @@ import {
 import { isTerminal, useJobEvents } from "@/lib/use-job-events";
 
 type Toast = { kind: "error" | "info"; text: string } | null;
+const OVERLAY_TRACK = "Lớp phủ";
 type AssetTranscript = { segments: TranscriptSegmentLike[]; language: string | null; model: string };
 
 export default function Editor({ projectId }: { projectId: string }) {
@@ -118,6 +120,7 @@ export default function Editor({ projectId }: { projectId: string }) {
   const videoA = useRef<HTMLVideoElement>(null);
   const videoB = useRef<HTMLVideoElement>(null);
   const videoBroll = useRef<HTMLVideoElement>(null);
+  const imgBroll = useRef<HTMLImageElement>(null);
   const mainVideos = useMemo(() => [videoA, videoB], []);
   const router = useRouter();
   const playerRef = useRef<PreviewPlayer | null>(null);
@@ -339,11 +342,17 @@ export default function Editor({ projectId }: { projectId: string }) {
     audioRef.current = new AudioTracksPlayer(proxyUrl);
     return () => audioRef.current?.destroy();
   }, []);
+  const assetsRef = useRef(assetMap);
+  useEffect(() => {
+    assetsRef.current = assetMap;
+  }, [assetMap]);
   const startOf = useCallback((item: Parameters<typeof itemStart>[0]) => itemStart(item, placed), [placed]);
   const brollRef = useRef<BrollPlayer | null>(null);
   useEffect(() => {
     if (!videoBroll.current) return;
-    brollRef.current = new BrollPlayer(videoBroll.current, proxyUrl);
+    brollRef.current = new BrollPlayer(videoBroll.current, proxyUrl, imgBroll.current ?? undefined, (id) =>
+      Boolean(assetsRef.current.get(id)?.ref?.still),
+    );
     return () => brollRef.current?.destroy();
   }, []);
   useEffect(() => {
@@ -399,27 +408,39 @@ export default function Editor({ projectId }: { projectId: string }) {
   );
   const run = useCallback(async (ops: Operation[]) => (await runState(ops)) !== null, [runState]);
 
-  /** Put an asset on a secondary track at the playhead (creating the track if needed). */
+  /**
+   * Put an asset on a secondary track at the playhead: music (audio), a full-frame cutaway, or an
+   * overlay (small, top-right; moved and resized on the preview). Uses the first track of that
+   * kind that is free at the playhead, or adds one.
+   */
   const addToTrack = useCallback(
-    async (assetId: string, kind: "audio" | "video") => {
+    async (assetId: string, mode: "audio" | "cutaway" | "overlay") => {
       let cur = state;
       if (!cur) return;
-      const ofKind = (st: TimelineState) => (st.timeline.tracks ?? []).filter((t) => (t.kind ?? "audio") === kind);
-      if (!ofKind(cur).length) {
-        cur = await runState([{ op: "add_track", kind, name: kind === "video" ? "B-roll" : "Nhạc nền" }]);
-        if (!cur) return;
-      }
+      const kind = mode === "audio" ? "audio" : "video";
+      const name = mode === "audio" ? "Nhạc nền" : mode === "overlay" ? OVERLAY_TRACK : "B-roll";
       const at = Math.round(playhead);
-      const pl = placeClips(cur.timeline.main?.clips ?? []);
-      // first track of that kind where the playhead is free
-      const free = ofKind(cur).find((t) =>
-        (t.items ?? []).every((i) => {
-          const s0 = itemStart(i, pl);
-          return at < s0 || at >= s0 + i.out_ms - i.in_ms;
-        }),
-      );
-      const track = free ?? ofKind(cur)[0];
-      await runState([{ op: "add_item", track_id: track.id, asset_id: assetId, at_ms: at }], cur);
+      const fits = (st: TimelineState) => {
+        const pl = placeClips(st.timeline.main?.clips ?? []);
+        return (st.timeline.tracks ?? []).find(
+          (t) =>
+            (t.kind ?? "audio") === kind &&
+            (mode === "audio" || (t.name === OVERLAY_TRACK) === (mode === "overlay")) &&
+            (t.items ?? []).every((i) => {
+              const s0 = itemStart(i, pl);
+              return at < s0 || at >= s0 + i.out_ms - i.in_ms;
+            }),
+        );
+      };
+      let track = fits(cur);
+      if (!track) {
+        cur = await runState([{ op: "add_track", kind, name }]);
+        if (!cur) return;
+        track = fits(cur);
+        if (!track) return;
+      }
+      const transform = mode === "overlay" ? { x: 0.82, y: 0.2, scale: 0.28, opacity: 1 } : null;
+      await runState([{ op: "add_item", track_id: track.id, asset_id: assetId, at_ms: at, transform }], cur);
     },
     [state, runState, playhead],
   );
@@ -641,7 +662,8 @@ export default function Editor({ projectId }: { projectId: string }) {
           void run([{ op: "insert_clip", asset_id: id, at_ms: Math.round(playhead), volume_db: 0, frame_x: 0.5 }])
         }
         onAddMusic={(id) => void addToTrack(id, "audio")}
-        onAddBroll={(id) => void addToTrack(id, "video")}
+        onAddBroll={(id) => void addToTrack(id, "cutaway")}
+        onAddOverlay={(id) => void addToTrack(id, "overlay")}
         onError={notify}
       />
 
@@ -656,6 +678,26 @@ export default function Editor({ projectId }: { projectId: string }) {
             <video ref={videoA} playsInline preload="auto" style={videoFit} />
             <video ref={videoB} playsInline preload="auto" style={videoFit} />
             <video ref={videoBroll} className="broll" playsInline preload="auto" style={videoFit} />
+            {/* eslint-disable-next-line @next/next/no-img-element -- a local proxy, not a page image */}
+            <img ref={imgBroll} className="broll-img" alt="" style={videoFit} />
+            {timeline && (
+              <OverlayLayer
+                tracks={tracks}
+                playheadMs={playhead}
+                playing={playing}
+                startOf={startOf}
+                isStill={(id) => Boolean(assetMap.get(id)?.ref?.still)}
+                aspectOf={(id) => {
+                  const r = assetMap.get(id)?.ref;
+                  return r?.width && r?.height ? r.width / r.height : 16 / 9;
+                }}
+                srcFor={proxyUrl}
+                outputAspect={timeline.output.width / timeline.output.height}
+                selectedItemId={selectedItemId}
+                onSelect={setSelectedItemId}
+                onTransform={(itemId, t) => void run([{ op: "set_item_transform", item_id: itemId, transform: t }])}
+              />
+            )}
             {timeline && (
               <CaptionOverlay
                 text={timeline.captions?.muted ? null : (shownCaption?.caption.text ?? null)}

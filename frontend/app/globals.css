@@ -754,3 +754,47 @@ select {
   filter: blur(14px);
   transform: scale(1.1); /* hide the blur's soft edges */
 }
+
+/* ---------- overlays on the preview ---------- */
+
+.preview-frame .broll-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.overlay-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.overlay-item {
+  position: absolute;
+  cursor: move;
+  touch-action: none;
+}
+
+.overlay-item img,
+.overlay-item video {
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  display: block;
+  pointer-events: none;
+}
+
+.overlay-item.selected {
+  outline: 2px solid var(--accent);
+}
+
+.overlay-handle {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 12px;
+  height: 12px;
+  background: var(--accent);
+  border-radius: 2px;
+  cursor: nwse-resize;
+}
