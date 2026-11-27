@@ -10,6 +10,7 @@ import FillerCutBar from "./FillerCutBar";
 import Inspector from "./Inspector";
 import RenderPanel from "./RenderPanel";
 import SilenceCutBar from "./SilenceCutBar";
+import Splitter from "./Splitter";
 import TimelineView, { type ClipAnalysis } from "./TimelineView";
 import TrackBar from "./TrackBar";
 import TranscriptPanel, { type TranscriptSource } from "./TranscriptPanel";
@@ -27,6 +28,7 @@ import {
   type TimelineState,
 } from "@/lib/api";
 import { AudioTracksPlayer } from "@/lib/audio-tracks-player";
+import { clampLayout, DEFAULT_LAYOUT, gridTemplates, parseLayout, STORAGE_KEY, type Layout } from "@/lib/layout";
 import { BrollPlayer } from "@/lib/broll-player";
 import { PreviewPlayer } from "@/lib/preview-player";
 import {
@@ -73,6 +75,42 @@ export default function Editor({ projectId }: { projectId: string }) {
   const [transcripts, setTranscripts] = useState<Map<string, AssetTranscript | null>>(new Map());
   const [sideTab, setSideTab] = useState<"clip" | "transcript" | "captions">("clip");
   const [selectedCaptionId, setSelectedCaptionId] = useState<string | null>(null);
+
+  // ------------------------------------------------------------ panel sizes (per browser)
+  const [layout, setLayout] = useState<Layout>(DEFAULT_LAYOUT);
+  const dragBase = useRef<Layout>(DEFAULT_LAYOUT);
+  const fit = useCallback((l: Layout) => clampLayout(l, window.innerWidth, window.innerHeight), []);
+  const saveLayout = useCallback((l: Layout) => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(l));
+    } catch {
+      // storage unavailable (private mode): sizes just are not remembered
+    }
+  }, []);
+  useEffect(() => {
+    let saved: string | null = null;
+    try {
+      saved = window.localStorage.getItem(STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    // read after mount: localStorage does not exist during server rendering
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLayout(fit(parseLayout(saved)));
+    const onResize = () => setLayout((l) => fit(l));
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [fit]);
+  const updateLayout = useCallback(
+    (patch: Partial<Layout>, persist = true) =>
+      setLayout((l) => {
+        const next = fit({ ...l, ...patch });
+        if (persist) saveLayout(next);
+        return next;
+      }),
+    [fit, saveLayout],
+  );
+  const grid = gridTemplates(layout);
 
   const videoA = useRef<HTMLVideoElement>(null);
   const videoB = useRef<HTMLVideoElement>(null);
@@ -492,7 +530,7 @@ export default function Editor({ projectId }: { projectId: string }) {
   }
 
   return (
-    <div className="editor">
+    <div className="editor" style={{ gridTemplateColumns: grid.columns, gridTemplateRows: grid.rows }}>
       <header className="editor-head">
         <Link href="/">←</Link>
         <h1>{project?.name ?? "…"}</h1>
@@ -504,6 +542,20 @@ export default function Editor({ projectId }: { projectId: string }) {
           ↷ Làm lại
         </button>
         <span style={{ flex: 1 }} />
+        <button
+          className={layout.libOpen ? "" : "off"}
+          onClick={() => updateLayout({ libOpen: !layout.libOpen })}
+          title={layout.libOpen ? "Thu gọn thư viện" : "Mở thư viện"}
+        >
+          ◧ Thư viện
+        </button>
+        <button
+          className={layout.sideOpen ? "" : "off"}
+          onClick={() => updateLayout({ sideOpen: !layout.sideOpen })}
+          title={layout.sideOpen ? "Thu gọn khung bên phải" : "Mở khung bên phải"}
+        >
+          Khung phải ◨
+        </button>
         <span className="muted">
           <span className="kbd">Space</span> phát · <span className="kbd">S</span> tách · <span className="kbd">I</span>
           /<span className="kbd">O</span> đánh dấu · <span className="kbd">X</span> cắt vùng ·{" "}
@@ -512,7 +564,40 @@ export default function Editor({ projectId }: { projectId: string }) {
         </span>
       </header>
 
+      {layout.libOpen && (
+        <Splitter
+          orientation="vertical"
+          area="s1"
+          title="Kéo để đổi độ rộng thư viện · bấm đúp: mặc định"
+          onStart={() => (dragBase.current = layout)}
+          onDrag={(d) => updateLayout({ libW: dragBase.current.libW + d }, false)}
+          onEnd={() => updateLayout({})}
+          onReset={() => updateLayout({ libW: DEFAULT_LAYOUT.libW })}
+        />
+      )}
+      {layout.sideOpen && (
+        <Splitter
+          orientation="vertical"
+          area="s2"
+          title="Kéo để đổi độ rộng khung bên phải · bấm đúp: mặc định"
+          onStart={() => (dragBase.current = layout)}
+          onDrag={(d) => updateLayout({ sideW: dragBase.current.sideW - d }, false)}
+          onEnd={() => updateLayout({})}
+          onReset={() => updateLayout({ sideW: DEFAULT_LAYOUT.sideW })}
+        />
+      )}
+      <Splitter
+        orientation="horizontal"
+        area="s3"
+        title="Kéo để đổi chiều cao timeline · bấm đúp: mặc định"
+        onStart={() => (dragBase.current = layout)}
+        onDrag={(d) => updateLayout({ tlH: dragBase.current.tlH - d }, false)}
+        onEnd={() => updateLayout({})}
+        onReset={() => updateLayout({ tlH: DEFAULT_LAYOUT.tlH })}
+      />
+
       <AssetPanel
+        hidden={!layout.libOpen}
         assets={assets}
         ingestJobs={ingestJobs}
         analyzeJobs={analyzeJobs}
@@ -558,7 +643,10 @@ export default function Editor({ projectId }: { projectId: string }) {
         </div>
       </section>
 
-      <div className="panel side" style={{ padding: 0, display: "flex", flexDirection: "column" }}>
+      <div
+        className="panel side"
+        style={{ padding: 0, display: layout.sideOpen ? "flex" : "none", flexDirection: "column" }}
+      >
         <div className="side-tabs">
           <button className={sideTab === "clip" ? "active" : ""} onClick={() => setSideTab("clip")}>
             Clip &amp; render

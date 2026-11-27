@@ -19,6 +19,7 @@ type Props = {
   onAddMusic: (assetId: string) => void;
   onAddBroll: (assetId: string) => void;
   onError: (msg: string) => void;
+  hidden?: boolean;
 };
 
 export default function AssetPanel(p: Props) {
@@ -55,7 +56,7 @@ export default function AssetPanel(p: Props) {
   const hidden = p.assets.filter((a) => a.hidden);
 
   return (
-    <aside className="panel lib">
+    <aside className="panel lib" hidden={p.hidden}>
       <h2>Thư viện</h2>
       <div
         className="asset"

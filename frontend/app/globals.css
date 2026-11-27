@@ -115,13 +115,38 @@ select {
 
 .editor {
   display: grid;
-  grid-template-columns: 280px 1fr 300px;
-  grid-template-rows: auto 1fr minmax(230px, auto);
+  /* sizes come from the inline style (lib/layout.ts); these are the server-render defaults */
+  grid-template-columns: 280px 6px minmax(0, 1fr) 6px 300px;
+  grid-template-rows: auto minmax(0, 1fr) 6px 260px;
   grid-template-areas:
-    "head head head"
-    "lib preview side"
-    "tl tl tl";
+    "head head head head head"
+    "lib s1 preview s2 side"
+    "s3 s3 s3 s3 s3"
+    "tl tl tl tl tl";
   height: 100vh;
+}
+
+.splitter {
+  background: var(--border);
+  transition: background 0.1s;
+  touch-action: none;
+}
+
+.splitter:hover,
+.splitter:active {
+  background: var(--accent);
+}
+
+.splitter.vertical {
+  cursor: col-resize;
+}
+
+.splitter.horizontal {
+  cursor: row-resize;
+}
+
+.editor-head button.off {
+  opacity: 0.55;
 }
 
 .editor-head {
@@ -247,7 +272,7 @@ select {
 .tl-scroll {
   position: relative;
   overflow-x: auto;
-  overflow-y: hidden;
+  overflow-y: auto; /* the timeline height is adjustable: many lanes scroll */
   flex: 1;
   user-select: none;
 }

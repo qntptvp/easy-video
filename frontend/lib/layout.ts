@@ -1,0 +1,71 @@
+/**
+ * Editor panel sizes (library | preview | side panel, and timeline height).
+ * Pure helpers; the sizes are a per-browser preference kept in localStorage, not project data.
+ */
+
+export type Layout = {
+  libW: number; // px, library column
+  sideW: number; // px, right side panel
+  tlH: number; // px, timeline height
+  libOpen: boolean;
+  sideOpen: boolean;
+};
+
+export const DEFAULT_LAYOUT: Layout = { libW: 280, sideW: 300, tlH: 260, libOpen: true, sideOpen: true };
+
+export const SPLITTER_PX = 6;
+export const MIN = { libW: 180, sideW: 240, tlH: 140, previewW: 320, previewH: 160 };
+export const HEAD_PX = 48; // editor header (approximate; only used to keep the preview visible)
+
+export const STORAGE_KEY = "easy-video.layout.v1";
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+
+/**
+ * Keep every panel usable in a viewport of `w`×`h`: each panel stays within its minimum and the
+ * preview never gets narrower than MIN.previewW or lower than MIN.previewH. When the window is too
+ * small for both side panels, the side panel gives up width first, then the library.
+ */
+export function clampLayout(l: Layout, w: number, h: number): Layout {
+  const lib = l.libOpen ? l.libW : 0;
+  const side = l.sideOpen ? l.sideW : 0;
+  const splitters = (l.libOpen ? SPLITTER_PX : 0) + (l.sideOpen ? SPLITTER_PX : 0);
+  const room = w - MIN.previewW - splitters; // width the two side columns may share
+  let sideW = l.sideOpen ? clamp(side, MIN.sideW, room - (l.libOpen ? MIN.libW : 0)) : l.sideW;
+  let libW = l.libOpen ? clamp(lib, MIN.libW, room - (l.sideOpen ? sideW : 0)) : l.libW;
+  if (l.sideOpen && l.libOpen && libW + sideW > room) {
+    sideW = Math.max(MIN.sideW, room - libW);
+    libW = Math.max(MIN.libW, room - sideW);
+  }
+  const tlH = clamp(l.tlH, MIN.tlH, h - HEAD_PX - MIN.previewH - SPLITTER_PX);
+  return { ...l, libW: Math.round(libW), sideW: Math.round(sideW), tlH: Math.round(tlH) };
+}
+
+/** Saved layout, or the default for anything missing or malformed. */
+export function parseLayout(json: string | null): Layout {
+  if (!json) return DEFAULT_LAYOUT;
+  try {
+    const v = JSON.parse(json) as Partial<Record<keyof Layout, unknown>>;
+    const num = (x: unknown, d: number) => (typeof x === "number" && Number.isFinite(x) ? x : d);
+    const bool = (x: unknown, d: boolean) => (typeof x === "boolean" ? x : d);
+    return {
+      libW: num(v.libW, DEFAULT_LAYOUT.libW),
+      sideW: num(v.sideW, DEFAULT_LAYOUT.sideW),
+      tlH: num(v.tlH, DEFAULT_LAYOUT.tlH),
+      libOpen: bool(v.libOpen, true),
+      sideOpen: bool(v.sideOpen, true),
+    };
+  } catch {
+    return DEFAULT_LAYOUT;
+  }
+}
+
+/** CSS grid templates for the editor (columns: lib, splitter, preview, splitter, side). */
+export function gridTemplates(l: Layout): { columns: string; rows: string } {
+  const lib = l.libOpen ? `${l.libW}px ${SPLITTER_PX}px` : "0px 0px";
+  const side = l.sideOpen ? `${SPLITTER_PX}px ${l.sideW}px` : "0px 0px";
+  return {
+    columns: `${lib} minmax(0, 1fr) ${side}`,
+    rows: `auto minmax(0, 1fr) ${SPLITTER_PX}px ${l.tlH}px`,
+  };
+}
