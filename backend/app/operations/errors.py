@@ -16,6 +16,7 @@ ErrorCode = Literal[
     "still_on_main",
     "not_a_video_track",
     "caption_not_found",
+    "title_not_found",
     "caption_overlap",
     "no_word_timings",
     "not_between_words",

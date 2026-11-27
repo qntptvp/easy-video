@@ -15,6 +15,27 @@ class CaptionEvent:
     text: str
 
 
+@dataclass(frozen=True)
+class TitleEvent:
+    start_ms: int
+    end_ms: int
+    template: str
+    text: str
+    subtitle: str | None = None
+
+
+def title_events(tl: Timeline) -> list[TitleEvent]:
+    """Text elements in timeline time, cut at the end of the timeline."""
+    total = tl.duration_ms
+    out: list[TitleEvent] = []
+    for t in tl.titles:
+        s = tl.anchor_ms(t.anchor)
+        e = min(s + t.duration_ms, total)
+        if e > s:
+            out.append(TitleEvent(s, e, t.template, t.text, t.subtitle))
+    return out
+
+
 def caption_events(tl: Timeline) -> list[CaptionEvent]:
     """Captions in timeline time, cut at the end of the timeline, in order."""
     total = tl.duration_ms
@@ -70,8 +91,43 @@ def _ass_text(text: str) -> str:
 ALIGN = {"bottom": 2, "middle": 5, "top": 8}  # ASS numpad alignment, horizontally centred
 
 
+def _title_styles(font: str, k: float) -> list[str]:
+    """ASS styles of the text-element templates (sizes for 1080p, scaled by k)."""
+
+    def st(name: str, size: int, bold: bool, border: int, outline: float, align: int,
+           ml: int, mv: int, outline_col: str) -> str:  # fmt: skip
+        return (
+            f"Style: {name},{font},{max(1, round(size * k))},&H00FFFFFF,&H000000FF,{outline_col},"
+            f"&H80000000,{-1 if bold else 0},0,0,0,100,100,0,0,{border},{round(outline * k, 1)},0,"
+            f"{align},{round(ml * k)},{round(ml * k)},{round(mv * k)},1"
+        )
+
+    return [
+        st("Title", 100, True, 1, 4, 5, 80, 60, "&H00000000"),  # centre, big, outlined
+        st("Lower", 54, True, 3, 14, 1, 80, 200, "&H50000000"),  # bottom left, on a box
+        st("Label", 38, True, 3, 10, 7, 50, 50, "&H50000000"),  # top left, small, on a box
+    ]
+
+
+TITLE_STYLE = {"title": "Title", "lower_third": "Lower", "label": "Label"}
+
+
+def _title_text(ev: TitleEvent, k: float) -> str:
+    text = _ass_text(ev.text)
+    if ev.template == "title":
+        return "{\\fad(250,250)}" + text
+    if ev.template == "lower_third" and ev.subtitle:
+        return f"{text}\\N{{\\fs{max(1, round(38 * k))}\\b0}}{_ass_text(ev.subtitle)}"
+    return text
+
+
 def to_ass(
-    events: list[CaptionEvent], style: CaptionStyle, width: int, height: int, offset_ms: int = 0
+    events: list[CaptionEvent],
+    style: CaptionStyle,
+    width: int,
+    height: int,
+    offset_ms: int = 0,
+    titles: list[TitleEvent] | None = None,
 ) -> str:
     """ASS script for a frame of width×height. Events are shifted by -offset_ms (chunked
     renders start at 0) and those ending before the window are left out."""
@@ -94,7 +150,9 @@ def to_ass(
         "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
         f"Style: Default,{style.font},{size},{_ass_color(style.color)},&H000000FF,{outline_col},"
         f"{back},{-1 if style.bold else 0},0,0,0,100,100,0,0,{border_style},{outline},0,"
-        f"{ALIGN[style.position]},{margin_h},{margin_h},{margin_v},1\n\n"
+        f"{ALIGN[style.position]},{margin_h},{margin_h},{margin_v},1\n"
+        + "".join(line + "\n" for line in _title_styles(style.font, k))
+        + "\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
@@ -105,6 +163,14 @@ def to_ass(
             continue
         when = f"{_ass_time(max(0, s))},{_ass_time(e)}"
         lines.append(f"Dialogue: 0,{when},Default,,0,0,0,,{_ass_text(ev.text)}")
+    for tev in titles or []:
+        s, e = tev.start_ms - offset_ms, tev.end_ms - offset_ms
+        if e <= 0:
+            continue
+        when = f"{_ass_time(max(0, s))},{_ass_time(e)}"
+        lines.append(
+            f"Dialogue: 1,{when},{TITLE_STYLE[tev.template]},,0,0,0,,{_title_text(tev, k)}"
+        )
     return header + "\n".join(lines) + ("\n" if lines else "")
 
 

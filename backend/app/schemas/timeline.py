@@ -16,6 +16,8 @@ ClipId = Annotated[str, Field(pattern=r"^clp_[A-Za-z0-9]{4,32}$")]
 TrackId = Annotated[str, Field(pattern=r"^trk_[A-Za-z0-9]{4,32}$")]
 ItemId = Annotated[str, Field(pattern=r"^itm_[A-Za-z0-9]{4,32}$")]
 CaptionId = Annotated[str, Field(pattern=r"^cap_[A-Za-z0-9]{4,32}$")]
+TitleId = Annotated[str, Field(pattern=r"^ttl_[A-Za-z0-9]{4,32}$")]
+TitleTemplate = Literal["title", "lower_third", "label"]
 HexColor = Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]
 MAX_CAPTION_CHARS: Final = 500
 # A still image has no duration of its own: it gets this nominal length, so an item can show it
@@ -239,6 +241,19 @@ class Captions(_Frozen):
     items: tuple[Caption, ...] = ()
 
 
+class Title(_Frozen):
+    """A text element from a template (decision 0006 §4): `title` (big, centred),
+    `lower_third` (name + description, bottom left), `label` (small, top left).
+    Anchored to a clip like b-roll: it moves with the clip, and goes when the clip is deleted."""
+
+    id: TitleId
+    anchor: Anchor
+    duration_ms: int = Field(gt=0, le=600_000)
+    template: TitleTemplate = "title"
+    text: str = Field(min_length=1, max_length=200)
+    subtitle: str | None = Field(default=None, max_length=200, description="lower_third: 2nd line")
+
+
 class PlacedClip(_Frozen):
     """A clip together with its derived timeline position (not persisted)."""
 
@@ -255,6 +270,7 @@ class Timeline(_Frozen):
     main: MainTrack = MainTrack()
     tracks: tuple[Track, ...] = Field(default=(), max_length=MAX_TRACKS)
     captions: Captions = Captions()
+    titles: tuple[Title, ...] = ()
 
     @model_validator(mode="after")
     def _invariants(self) -> Self:
@@ -326,6 +342,20 @@ class Timeline(_Frozen):
             if start < prev_start:
                 raise ValueError("captions are not sorted by start")
             prev_start = start
+        prev_start = 0
+        for ttl in self.titles:
+            if ttl.id in seen:
+                raise ValueError(f"duplicate title id {ttl.id}")
+            seen.add(ttl.id)
+            host = clip_pos.get(ttl.anchor.clip_id)
+            if host is None:
+                raise ValueError(f"title {ttl.id} is anchored to a missing clip")
+            if ttl.anchor.offset_ms >= host.clip.duration_ms:
+                raise ValueError(f"title {ttl.id}: anchor offset is outside its clip")
+            start = host.start_ms + ttl.anchor.offset_ms
+            if start < prev_start:
+                raise ValueError("titles are not sorted by start")
+            prev_start = start
         unused = set(self.assets) - used
         if unused:
             raise ValueError(f"unused assets in timeline: {sorted(unused)}")
@@ -343,6 +373,12 @@ class Timeline(_Frozen):
             if p.clip.id == item.anchor.clip_id:
                 return p.start_ms + item.anchor.offset_ms
         raise KeyError(item.anchor.clip_id)
+
+    def anchor_ms(self, anchor: Anchor) -> int:
+        for p in self.placed():
+            if p.clip.id == anchor.clip_id:
+                return p.start_ms + anchor.offset_ms
+        raise KeyError(anchor.clip_id)
 
     def caption_start_ms(self, cap: Caption) -> int:
         for p in self.placed():

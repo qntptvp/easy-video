@@ -14,17 +14,20 @@ from app.operations.errors import OperationError
 from app.schemas.operations import (
     AddCaption,
     AddItem,
+    AddTitle,
     AddTrack,
     ClearCaptions,
     CutRange,
     DeleteCaption,
     DeleteClip,
     DeleteItem,
+    DeleteTitle,
     InsertClip,
     MergeCaptions,
     MoveCaption,
     MoveClip,
     MoveItem,
+    MoveTitle,
     Operation,
     RemoveTrack,
     SetCaption,
@@ -34,6 +37,7 @@ from app.schemas.operations import (
     SetItemAudio,
     SetItemTransform,
     SetOutput,
+    SetTitle,
     SetTrack,
     SplitCaption,
     SplitClip,
@@ -52,6 +56,7 @@ from app.schemas.timeline import (
     MainTrack,
     OutputSettings,
     Timeline,
+    Title,
     Track,
     TrackItem,
 )
@@ -124,6 +129,24 @@ def _follow_captions(captions: Captions, clips: Sequence[Clip], remap: Remap | N
     return captions.model_copy(update={"items": tuple(items)})
 
 
+def _follow_titles(
+    titles: Sequence[Title], clips: Sequence[Clip], remap: Remap | None
+) -> tuple[Title, ...]:
+    """Titles follow their clip like anchored b-roll (dropped when the anchor goes)."""
+    starts = _starts(clips)
+    out: list[Title] = []
+    for t in titles:
+        anchor = remap(t.anchor) if remap else t.anchor
+        if anchor is None or anchor.clip_id not in starts:
+            continue
+        offset = min(anchor.offset_ms, starts[anchor.clip_id][1].duration_ms - 1)
+        if (anchor.clip_id, offset) != (t.anchor.clip_id, t.anchor.offset_ms):
+            t = t.model_copy(update={"anchor": Anchor(clip_id=anchor.clip_id, offset_ms=offset)})
+        out.append(t)
+    out.sort(key=lambda t: starts[t.anchor.clip_id][0] + t.anchor.offset_ms)
+    return tuple(out)
+
+
 def _cut_captions(tl: Timeline, a: int, b: int, captions: Captions | None = None) -> Captions:
     """Shorten captions for the removal of timeline range [a, b) (OLD timeline coordinates).
 
@@ -179,6 +202,7 @@ def _rebuild(
     remap: Remap | None = None,
     captions: Captions | None = None,
     caption_remap: Remap | None = None,
+    titles: Sequence[Title] | None = None,
 ) -> Timeline:
     """Build the new timeline, pruning unused assets, and validate all invariants.
 
@@ -190,6 +214,7 @@ def _rebuild(
     new_captions = _follow_captions(
         captions if captions is not None else tl.captions, clips, caption_remap or remap
     )
+    new_titles = _follow_titles(titles if titles is not None else tl.titles, clips, remap)
     used = {c.asset_id for c in clips} | {i.asset_id for t in new_tracks for i in t.items}
     try:
         return Timeline(
@@ -198,6 +223,7 @@ def _rebuild(
             main=MainTrack(clips=tuple(clips)),
             tracks=new_tracks,
             captions=new_captions,
+            titles=new_titles,
         )
     except ValidationError as e:
         msg = "; ".join(err["msg"] for err in e.errors())
@@ -878,6 +904,66 @@ def clear_captions(tl: Timeline, op: ClearCaptions, ctx: OpContext) -> Timeline:
     return _rebuild(tl, tl.main.clips, captions=tl.captions.model_copy(update={"items": ()}))
 
 
+# ---------------------------------------------------------------- titles (v4)
+
+
+def _title_pos(tl: Timeline, title_id: str) -> int:
+    for i, t in enumerate(tl.titles):
+        if t.id == title_id:
+            return i
+    raise OperationError(
+        "title_not_found", f"title {title_id} not found", details={"title_id": title_id}
+    )
+
+
+def _new_title(**fields: object) -> Title:
+    try:
+        return Title.model_validate(fields)
+    except ValidationError as e:
+        msg = "; ".join(err["msg"] for err in e.errors())
+        raise OperationError("invalid_result", f"invalid title: {msg}") from None
+
+
+def add_title(tl: Timeline, op: AddTitle, ctx: OpContext) -> Timeline:
+    t = _new_title(
+        id=ctx.new_id("ttl"), anchor=_anchor_at(tl, op.at_ms), duration_ms=op.duration_ms,
+        template=op.template, text=op.text, subtitle=op.subtitle or None,
+    )  # fmt: skip
+    return _rebuild(tl, tl.main.clips, titles=[*tl.titles, t])
+
+
+def set_title(tl: Timeline, op: SetTitle, ctx: OpContext) -> Timeline:
+    i = _title_pos(tl, op.title_id)
+    old = tl.titles[i]
+    update: dict[str, object] = {
+        k: v for k, v in (("text", op.text), ("template", op.template),
+                          ("duration_ms", op.duration_ms)) if v is not None
+    }  # fmt: skip
+    if op.subtitle is not None:
+        update["subtitle"] = op.subtitle or None
+    new = _new_title(**{**old.model_dump(), **update})
+    if new == old:
+        raise OperationError("no_op", f"title {op.title_id} unchanged")
+    titles = list(tl.titles)
+    titles[i] = new
+    return _rebuild(tl, tl.main.clips, titles=titles)
+
+
+def move_title(tl: Timeline, op: MoveTitle, ctx: OpContext) -> Timeline:
+    i = _title_pos(tl, op.title_id)
+    old = tl.titles[i]
+    if tl.anchor_ms(old.anchor) == op.at_ms:
+        raise OperationError("no_op", f"title {old.id} is already there")
+    titles = list(tl.titles)
+    titles[i] = old.model_copy(update={"anchor": _anchor_at(tl, op.at_ms)})
+    return _rebuild(tl, tl.main.clips, titles=titles)
+
+
+def delete_title(tl: Timeline, op: DeleteTitle, ctx: OpContext) -> Timeline:
+    i = _title_pos(tl, op.title_id)
+    return _rebuild(tl, tl.main.clips, titles=[t for k, t in enumerate(tl.titles) if k != i])
+
+
 # ---------------------------------------------------------------- dispatch
 
 _HANDLERS: dict[type, Callable[[Timeline, Operation, OpContext], Timeline]] = {
@@ -907,6 +993,10 @@ _HANDLERS: dict[type, Callable[[Timeline, Operation, OpContext], Timeline]] = {
     MergeCaptions: merge_captions,  # type: ignore[dict-item]
     SetCaptionTrack: set_caption_track,  # type: ignore[dict-item]
     ClearCaptions: clear_captions,  # type: ignore[dict-item]
+    AddTitle: add_title,  # type: ignore[dict-item]
+    SetTitle: set_title,  # type: ignore[dict-item]
+    MoveTitle: move_title,  # type: ignore[dict-item]
+    DeleteTitle: delete_title,  # type: ignore[dict-item]
 }
 
 

@@ -18,6 +18,8 @@ from app.schemas.timeline import (
     Fit,
     ItemId,
     Rational,
+    TitleId,
+    TitleTemplate,
     TrackId,
     Transform,
     VolumeDb,
@@ -316,6 +318,48 @@ class ClearCaptions(_Op):
     op: Literal["clear_captions"] = "clear_captions"
 
 
+# ---------------------------------------------------------------- titles (v4)
+
+
+class AddTitle(_Op):
+    """Add a text element at timeline time `at_ms` (anchored to the clip under it)."""
+
+    op: Literal["add_title"] = "add_title"
+    at_ms: int = Field(ge=0)
+    duration_ms: int = Field(default=3000, gt=0, le=600_000)
+    template: TitleTemplate = "title"
+    text: str = Field(min_length=1, max_length=200)
+    subtitle: str | None = Field(default=None, max_length=200)
+
+
+class SetTitle(_Op):
+    """Edit a text element. Omitted fields keep their value; `subtitle: ""` removes it."""
+
+    op: Literal["set_title"] = "set_title"
+    title_id: TitleId
+    text: str | None = Field(default=None, min_length=1, max_length=200)
+    subtitle: str | None = Field(default=None, max_length=200)
+    template: TitleTemplate | None = None
+    duration_ms: int | None = Field(default=None, gt=0, le=600_000)
+
+    @model_validator(mode="after")
+    def _something(self) -> Self:
+        if all(v is None for v in (self.text, self.subtitle, self.template, self.duration_ms)):
+            raise ValueError("set_title needs at least one field")
+        return self
+
+
+class MoveTitle(_Op):
+    op: Literal["move_title"] = "move_title"
+    title_id: TitleId
+    at_ms: int = Field(ge=0)
+
+
+class DeleteTitle(_Op):
+    op: Literal["delete_title"] = "delete_title"
+    title_id: TitleId
+
+
 Operation = Annotated[
     InsertClip
     | CutRange
@@ -342,7 +386,11 @@ Operation = Annotated[
     | SplitCaption
     | MergeCaptions
     | SetCaptionTrack
-    | ClearCaptions,
+    | ClearCaptions
+    | AddTitle
+    | SetTitle
+    | MoveTitle
+    | DeleteTitle,
     Field(discriminator="op"),
 ]
 

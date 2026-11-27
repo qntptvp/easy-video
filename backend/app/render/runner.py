@@ -24,7 +24,7 @@ from app.media.ffmpeg import (
     run_ffmpeg,
 )
 from app.render.audio import MixTrack, SourceAudio, collect_mix, timeline_speech
-from app.render.captions import caption_events, to_ass
+from app.render.captions import caption_events, title_events, to_ass
 from app.render.plan import (
     Encoder,
     RenderSource,
@@ -79,16 +79,16 @@ class RenderOutcome:
 
 
 def _write_subtitles(tl: Timeline, path: Path, clips: range | None = None) -> Path | None:
-    """ASS file for the captions of one render pass, or None when nothing is burnt in."""
-    if tl.captions.muted:
-        return None
-    events = caption_events(tl)
-    if not events:
+    """ASS file with the captions (unless muted) and text elements of one render pass, or None
+    when nothing is burnt in."""
+    events = [] if tl.captions.muted else caption_events(tl)
+    titles = title_events(tl)
+    if not events and not titles:
         return None
     o = tl.output
+    offset = pass_offset_ms(tl, clips)
     path.write_text(
-        to_ass(events, tl.captions.style, o.width, o.height, pass_offset_ms(tl, clips)),
-        encoding="utf-8",
+        to_ass(events, tl.captions.style, o.width, o.height, offset, titles), encoding="utf-8"
     )
     return path
 
