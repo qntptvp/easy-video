@@ -24,7 +24,12 @@ from app.jobs.queue import new_job
 from app.jobs.worker import run_worker
 from app.main import app
 from app.models import Asset, AssetAnalysis, Job
-from app.schemas.analysis import TranscriptAnalysis, TranscriptParams
+from app.schemas.analysis import (
+    TranscriptAnalysis,
+    TranscriptParams,
+    TranscriptSegment,
+    TranscriptWord,
+)
 from tests.conftest import REPO_ROOT
 from tests.media_helpers import FFMPEG, FFPROBE, make_color_video, make_speech_wav
 
@@ -103,6 +108,46 @@ def test_decode_options_are_passed() -> None:
     asyncio.run(tr.run_transcription(model, np.zeros(16_000, dtype=np.float32), PARAMS, 1000))
     assert model.calls[0]["condition_on_previous_text"] is False
     assert model.calls[0]["hallucination_silence_threshold"] == 2.0
+
+
+def _ts(start: int, words: list[tuple[int, int, str]]) -> TranscriptSegment:
+    ws = [TranscriptWord(start_ms=a, end_ms=b, text=f" {t}", prob=0.9) for a, b, t in words]
+    return TranscriptSegment(start_ms=start, end_ms=max(b for _, b, _ in words), text=" ".join(
+        t for _, _, t in words), words=ws)  # fmt: skip
+
+
+def test_clean_blips_drops_zero_length_repetitions() -> None:
+    """Real Whisper output (Kinmedai video, 13:54 and 17:07)."""
+    a = _ts(832_420, [(832_420, 833_600, "của"), (833_600, 834_660, "cái"),
+                      (834_660, 834_820, "đầu"), (834_820, 834_821, "cái"),
+                      (834_820, 834_821, "đầu"), (834_820, 835_020, "này")])  # fmt: skip
+    b = _ts(1_027_000, [(1_027_000, 1_027_400, "tiếp"), (1_027_400, 1_027_600, "theo"),
+                        (1_027_600, 1_027_850, "của")])  # fmt: skip
+    c = _ts(1_027_850, [(1_027_850, 1_027_851, "tiếp"), (1_027_850, 1_027_851, "theo"),
+                        (1_027_850, 1_027_851, "của")])  # fmt: skip  # a whole repeated segment
+    d = _ts(1_027_900, [(1_027_900, 1_028_200, "mình"), (1_028_200, 1_028_400, "nhé")])
+    out = tr.clean_blips([a, b, c, d], 2_000_000)
+    assert [x.text for x in out] == ["của cái đầu này", "tiếp theo của", "mình nhé"]
+    assert [w.text.strip() for w in out[0].words] == ["của", "cái", "đầu", "này"]
+
+
+def test_clean_blips_keeps_real_untimed_words() -> None:
+    """End of the Trứng cá muối video: 'Cảm ơn các bạn đã theo dõi' with 0-ms words."""
+    seg = _ts(288_000, [(288_000, 288_190, "Cảm"), (288_190, 288_191, "ơn"),
+                        (288_200, 288_230, "các"), (288_230, 288_231, "bạn"),
+                        (288_300, 288_570, "đã"), (288_570, 288_571, "theo"),
+                        (288_570, 288_571, "dõi")])  # fmt: skip
+    (out,) = tr.clean_blips([seg], 300_000)  # the segment ends at the last 0-ms word
+    assert out.text == seg.text and len(out.words) == 7
+    spans = [(w.start_ms, w.end_ms) for w in out.words]
+    assert spans[1] == (288_190, 288_200)  # stretched to the next word
+    assert spans[3] == (288_230, 288_300)
+    assert spans[6] == (288_570, 288_870)  # last word: BLIP_HOLD_MS, segment end moves too
+    assert out.end_ms == 288_870
+    assert all(e - s > 1 for s, e in spans)
+    (late,) = tr.clean_blips([seg], 288_700)  # never past the end of the asset
+    assert late.words[-1].end_ms == 288_700 == late.end_ms
+    assert tr.clean_blips([], 1000) == []
 
 
 # ------------------------------------------------------------------ settings / device

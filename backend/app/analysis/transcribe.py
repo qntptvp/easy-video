@@ -203,6 +203,60 @@ def drop_filler_runs(seg: TranscriptSegment, min_run: int = FILLER_RUN) -> Trans
     )
 
 
+BLIP_MS = 1  # a word this short had zero duration in Whisper's output (see convert_segment)
+BLIP_HOLD_MS = 300  # a real zero-length word is stretched up to this (or to the next word)
+
+
+def clean_blips(segments: list[TranscriptSegment], duration_ms: int) -> list[TranscriptSegment]:
+    """Fix Whisper's zero-length words (they come in runs, across segment boundaries too).
+
+    - A run that repeats the words right before it ("cái đầu cái đầu", "tiếp theo của tiếp
+      theo của") is a decoding repetition: dropped.
+    - Otherwise the words are real but untimed: each is stretched to the next word's start
+      (at most BLIP_HOLD_MS), so captions and cut-by-text have something to work with.
+    Segments left without words are dropped; text is rebuilt where words were removed.
+    """
+    flat = [(si, w) for si, seg in enumerate(segments) for w in seg.words]
+    drop: set[int] = set()
+    i = 0
+    while i < len(flat):
+        if flat[i][1].end_ms - flat[i][1].start_ms > BLIP_MS:
+            i += 1
+            continue
+        j = i
+        while j < len(flat) and flat[j][1].end_ms - flat[j][1].start_ms <= BLIP_MS:
+            j += 1
+        n = j - i
+        run = [norm_word(w.text) for _, w in flat[i:j]]
+        before = [norm_word(w.text) for _, w in flat[max(0, i - n) : i]]
+        if run == before:
+            drop.update(range(i, j))
+        i = j
+
+    new_words: dict[int, list[TranscriptWord]] = {k: [] for k in range(len(segments))}
+    for k, (si, w) in enumerate(flat):
+        if k in drop:
+            continue
+        if w.end_ms - w.start_ms <= BLIP_MS:
+            nxt = next((x.start_ms for _, x in flat[k + 1 :] if x.start_ms > w.start_ms), None)
+            limit = (
+                w.start_ms + BLIP_HOLD_MS if nxt is None else min(nxt, w.start_ms + BLIP_HOLD_MS)
+            )
+            w = w.model_copy(update={"end_ms": max(w.end_ms, min(limit, duration_ms))})
+        new_words[si].append(w)
+
+    out: list[TranscriptSegment] = []
+    for si, seg in enumerate(segments):
+        words = new_words[si]
+        if not words and seg.words:
+            continue  # every word was a repetition
+        removed = len(words) != len(seg.words)
+        text = "".join(w.text for w in words).strip() if removed else seg.text
+        end = max([seg.end_ms, *(w.end_ms for w in words)])  # a stretched last word
+        out.append(seg.model_copy(update={"words": words, "text": text or seg.text, "end_ms": end}))
+    return out
+
+
 # ------------------------------------------------------------------ running
 
 
@@ -266,6 +320,7 @@ def _transcribe_sync(
             out.append(c)
         state.progress = min(1.0, max(state.progress, _ms(seg.end) / duration_ms))
     out.sort(key=lambda x: x.start_ms)
+    out = clean_blips(out, duration_ms)
     return TranscriptAnalysis(
         duration_ms=duration_ms,
         language=getattr(info, "language", None) or params.language,
