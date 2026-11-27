@@ -445,7 +445,10 @@ export default function Editor({ projectId }: { projectId: string }) {
         track = fits(cur);
         if (!track) return;
       }
-      const transform = mode === "overlay" ? { x: 0.82, y: 0.2, scale: 0.28, opacity: 1 } : null;
+      const transform =
+        mode === "overlay"
+          ? { x: 0.82, y: 0.2, scale: 0.28, opacity: 1, rotation: 0, flip_h: false, flip_v: false }
+          : null;
       await runState([{ op: "add_item", track_id: track.id, asset_id: assetId, at_ms: at, transform }], cur);
     },
     [state, runState, playhead],
@@ -704,7 +707,16 @@ export default function Editor({ projectId }: { projectId: string }) {
                 onTransform={(itemId, t) => void run([{ op: "set_item_transform", item_id: itemId, transform: t }])}
               />
             )}
-            <TitleOverlay titles={placedTitles} playheadMs={playhead} />
+            <TitleOverlay
+              titles={placedTitles}
+              playheadMs={playhead}
+              selectedId={selectedTitleId}
+              onSelect={(id) => {
+                setSelectedTitleId(id);
+                setSideTab("titles");
+              }}
+              run={run}
+            />
             {timeline && (
               <CaptionOverlay
                 text={timeline.captions?.muted ? null : (shownCaption?.caption.text ?? null)}

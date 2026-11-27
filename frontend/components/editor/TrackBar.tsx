@@ -140,13 +140,63 @@ export default function TrackBar({ tracks, selectedItemId, assetName, run, onIte
                     {
                       op: "set_item_transform",
                       item_id: selected.item.id,
-                      transform: selected.item.transform ? null : { x: 0.82, y: 0.2, scale: 0.28, opacity: 1 },
+                      transform: selected.item.transform
+                        ? null
+                        : { x: 0.82, y: 0.2, scale: 0.28, opacity: 1, rotation: 0, flip_h: false, flip_v: false },
                     },
                   ])
                 }
               >
                 {selected.item.transform ? "▣ Thành toàn khung" : "◳ Thành lớp phủ"}
               </button>
+              {selected.item.transform && (
+                <>
+                  <label className="row" title="Góc xoay, độ (theo chiều kim đồng hồ)">
+                    góc
+                    <NumField
+                      value={selected.item.transform.rotation ?? 0}
+                      onCommit={(v) =>
+                        void run([
+                          {
+                            op: "set_item_transform",
+                            item_id: selected.item.id,
+                            transform: { ...selected.item.transform!, rotation: Math.max(-180, Math.min(180, v)) },
+                          },
+                        ])
+                      }
+                    />
+                    °
+                  </label>
+                  <button
+                    title="Lật ngang"
+                    onClick={() =>
+                      void run([
+                        {
+                          op: "set_item_transform",
+                          item_id: selected.item.id,
+                          transform: { ...selected.item.transform!, flip_h: !selected.item.transform!.flip_h },
+                        },
+                      ])
+                    }
+                  >
+                    ⇋ lật ngang
+                  </button>
+                  <button
+                    title="Lật dọc"
+                    onClick={() =>
+                      void run([
+                        {
+                          op: "set_item_transform",
+                          item_id: selected.item.id,
+                          transform: { ...selected.item.transform!, flip_v: !selected.item.transform!.flip_v },
+                        },
+                      ])
+                    }
+                  >
+                    ⇵ lật dọc
+                  </button>
+                </>
+              )}
               {selected.item.transform && (
                 <label className="row" title="Độ đậm của lớp phủ">
                   độ đậm

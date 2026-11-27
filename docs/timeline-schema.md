@@ -347,3 +347,11 @@ Thêm vào v2, không đổi ý nghĩa của bất kỳ trường hay operation 
   - Operation: `add_title`, `set_title`, `move_title`, `delete_title`.
   - Render bằng libass, chung một file ASS với phụ đề.
 - Các trường của E3 đều có giá trị mặc định nên **không cần tăng số phiên bản**: timeline v4 lưu trước khi có E3 vẫn đọc được bình thường.
+- **Element tự do** (người dùng yêu cầu 2026-11-27: element đặt ở bất kỳ đâu, xoay được):
+  - `Transform` có thêm `rotation` (độ, theo chiều kim đồng hồ, −180..180), `flip_h`, `flip_v`.
+  - `x`, `y` được phép lệch ra ngoài khung tới nửa khung; `scale` tối đa 3.
+  - Render: lật, rồi xoay quanh tâm; phần góc trống sau khi xoay vẫn trong suốt.
+  - `Title` có thêm `x`, `y`, `rotation`, `size` (cỡ chữ ở 1080p), `opacity`. Chữ mới thêm bắt đầu ở vị trí mẫu (`TEMPLATE_PLACE`), sau đó kéo đi đâu cũng được; mẫu chỉ còn quyết định kiểu dáng.
+  - Chữ đã lưu từ trước mà không có `x`/`y` vẫn render theo bố cục cố định cũ của mẫu.
+  - ASS: `n5\pos(x,y)rz(-góc)slpha`.
+  - Phụ đề không phải element tự do: vẫn dùng chung một vị trí cho cả track, chỉnh trong tab Phụ đề.

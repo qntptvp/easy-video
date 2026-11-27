@@ -732,6 +732,24 @@ export interface components {
             text: string;
             /** Subtitle */
             subtitle?: string | null;
+            /**
+             * X
+             * @description Default: the template's
+             */
+            x?: number | null;
+            /** Y */
+            y?: number | null;
+            /**
+             * Rotation
+             * @description Degrees, clockwise
+             * @default 0
+             */
+            rotation: number;
+            /**
+             * Size
+             * @description Default: the template's
+             */
+            size?: number | null;
         };
         /**
          * AddTrack
@@ -1685,6 +1703,16 @@ export interface components {
             template?: ("title" | "lower_third" | "label") | null;
             /** Duration Ms */
             duration_ms?: number | null;
+            /** X */
+            x?: number | null;
+            /** Y */
+            y?: number | null;
+            /** Rotation */
+            rotation?: number | null;
+            /** Size */
+            size?: number | null;
+            /** Opacity */
+            opacity?: number | null;
         };
         /**
          * SetTrack
@@ -1932,6 +1960,26 @@ export interface components {
              * @description lower_third: 2nd line
              */
             subtitle?: string | null;
+            /** X */
+            x?: number | null;
+            /** Y */
+            y?: number | null;
+            /**
+             * Rotation
+             * @description Degrees, clockwise
+             * @default 0
+             */
+            rotation: number;
+            /**
+             * Size
+             * @description Font size at 1080p
+             */
+            size?: number | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
         };
         /** Track */
         Track: {
@@ -2113,7 +2161,8 @@ export interface components {
         /**
          * Transform
          * @description Where an overlay sits in the output frame (video tracks only). Fractions of the frame:
-         *     (x, y) is the centre of the overlay, `scale` its width; the height follows the picture.
+         *     (x, y) is the centre of the overlay (anywhere, even partly outside), `scale` its width;
+         *     the height follows the picture. Rotation is clockwise, around the centre.
          */
         Transform: {
             /**
@@ -2136,6 +2185,22 @@ export interface components {
              * @default 1
              */
             opacity: number;
+            /**
+             * Rotation
+             * @description Degrees, clockwise
+             * @default 0
+             */
+            rotation: number;
+            /**
+             * Flip H
+             * @default false
+             */
+            flip_h: boolean;
+            /**
+             * Flip V
+             * @default false
+             */
+            flip_v: boolean;
         };
         /**
          * TrimClip

@@ -737,6 +737,7 @@ select {
   position: absolute;
   overflow: hidden;
   background: #000;
+  container-type: size; /* cqh = % of the frame height, like the render's sizes */
 }
 
 .preview-frame video {
@@ -804,7 +805,6 @@ select {
 .title-layer {
   position: absolute;
   inset: 0;
-  container-type: size;
   pointer-events: none;
   font-family: Arial, sans-serif;
   color: #fff;
@@ -885,4 +885,73 @@ select {
 .tl-item:hover .tl-handle,
 .tl-item.selected .tl-handle {
   opacity: 1;
+}
+
+/* ---------- free elements (move / resize / rotate on the preview) ---------- */
+
+.free-el {
+  pointer-events: auto;
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+
+.free-el.selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.free-el-body {
+  width: 100%;
+  height: 100%;
+}
+
+.free-el-resize,
+.free-el-rotate {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: var(--accent);
+  border: 2px solid #fff;
+}
+
+.free-el-resize {
+  right: -9px;
+  bottom: -9px;
+  border-radius: 2px;
+  cursor: nwse-resize;
+}
+
+.free-el-rotate {
+  left: 50%;
+  top: -28px;
+  margin-left: -6px;
+  border-radius: 50%;
+  cursor: grab;
+}
+
+/* a placed text element: the template's look, sized by the inline font-size */
+.title-look {
+  font-weight: 700;
+  white-space: pre;
+  text-align: center;
+  line-height: 1.15;
+}
+
+.title-look.title {
+  text-shadow:
+    -0.37cqh -0.37cqh 0 #000,
+    0.37cqh -0.37cqh 0 #000,
+    -0.37cqh 0.37cqh 0 #000,
+    0.37cqh 0.37cqh 0 #000;
+}
+
+.title-look.lower_third,
+.title-look.label {
+  background: rgba(0, 0, 0, 0.69);
+  padding: 0.6cqh 1.1cqh;
+}
+
+.title-look .sub {
+  font-weight: 400;
 }

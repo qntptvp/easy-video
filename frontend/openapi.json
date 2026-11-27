@@ -2036,6 +2036,55 @@
               }
             ],
             "title": "Subtitle"
+          },
+          "x": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.5,
+                "minimum": -0.5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X",
+            "description": "Default: the template's"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.5,
+                "minimum": -0.5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y"
+          },
+          "rotation": {
+            "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Rotation",
+            "description": "Degrees, clockwise",
+            "default": 0
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 600.0,
+                "minimum": 8.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size",
+            "description": "Default: the template's"
           }
         },
         "additionalProperties": false,
@@ -4177,6 +4226,72 @@
               }
             ],
             "title": "Duration Ms"
+          },
+          "x": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.5,
+                "minimum": -0.5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.5,
+                "minimum": -0.5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y"
+          },
+          "rotation": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 180.0,
+                "minimum": -180.0,
+                "description": "Degrees, clockwise"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotation"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 600.0,
+                "minimum": 8.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "opacity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.05
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opacity"
           }
         },
         "additionalProperties": false,
@@ -4678,6 +4793,61 @@
             ],
             "title": "Subtitle",
             "description": "lower_third: 2nd line"
+          },
+          "x": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.5,
+                "minimum": -0.5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.5,
+                "minimum": -0.5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y"
+          },
+          "rotation": {
+            "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Rotation",
+            "description": "Degrees, clockwise",
+            "default": 0
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 600.0,
+                "minimum": 8.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size",
+            "description": "Font size at 1080p"
+          },
+          "opacity": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.05,
+            "title": "Opacity",
+            "default": 1.0
           }
         },
         "additionalProperties": false,
@@ -5107,21 +5277,21 @@
         "properties": {
           "x": {
             "type": "number",
-            "maximum": 1.0,
-            "minimum": 0.0,
+            "maximum": 1.5,
+            "minimum": -0.5,
             "title": "X",
             "default": 0.5
           },
           "y": {
             "type": "number",
-            "maximum": 1.0,
-            "minimum": 0.0,
+            "maximum": 1.5,
+            "minimum": -0.5,
             "title": "Y",
             "default": 0.5
           },
           "scale": {
             "type": "number",
-            "maximum": 1.0,
+            "maximum": 3.0,
             "minimum": 0.02,
             "title": "Scale",
             "default": 0.3
@@ -5132,12 +5302,30 @@
             "minimum": 0.05,
             "title": "Opacity",
             "default": 1.0
+          },
+          "rotation": {
+            "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Rotation",
+            "description": "Degrees, clockwise",
+            "default": 0
+          },
+          "flip_h": {
+            "type": "boolean",
+            "title": "Flip H",
+            "default": false
+          },
+          "flip_v": {
+            "type": "boolean",
+            "title": "Flip V",
+            "default": false
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "Transform",
-        "description": "Where an overlay sits in the output frame (video tracks only). Fractions of the frame:\n(x, y) is the centre of the overlay, `scale` its width; the height follows the picture."
+        "description": "Where an overlay sits in the output frame (video tracks only). Fractions of the frame:\n(x, y) is the centre of the overlay (anywhere, even partly outside), `scale` its width;\nthe height follows the picture. Rotation is clockwise, around the centre."
       },
       "TrimClip": {
         "properties": {

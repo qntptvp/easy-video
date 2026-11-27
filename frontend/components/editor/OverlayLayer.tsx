@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+
+import FreeElement from "./FreeElement";
 
 import type { Schemas } from "@/lib/api";
-import { clamp } from "@/lib/timeline-math";
 
 type Track = Schemas["Track"];
 type Item = Schemas["TrackItem"];
@@ -24,16 +25,13 @@ type Props = {
   onTransform: (itemId: string, t: Transform) => void;
 };
 
-type Drag = { itemId: string; mode: "move" | "resize"; x0: number; y0: number; base: Transform; cur: Transform };
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 /**
- * Overlays (video-track items with a transform) on top of the preview frame, stacked in track
- * order like the render. Drag to move, drag the corner to resize; one operation on release.
+ * Overlays (video-track items with a transform) on the preview frame, stacked in track order
+ * like the render. Each is a free element: move, resize, rotate; one operation per release.
  */
 export default function OverlayLayer(p: Props) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [drag, setDrag] = useState<Drag | null>(null);
-
   const active: { track: Track; item: Item; offset: number }[] = [];
   for (const track of p.tracks) {
     if (track.kind !== "video") continue;
@@ -42,64 +40,35 @@ export default function OverlayLayer(p: Props) {
       if (item.transform && offset >= 0 && offset < item.out_ms - item.in_ms) active.push({ track, item, offset });
     }
   }
-
-  const frac = (e: React.PointerEvent) => {
-    const r = ref.current?.getBoundingClientRect();
-    return r ? { fx: (e.clientX - (drag?.x0 ?? 0)) / r.width, fy: (e.clientY - (drag?.y0 ?? 0)) / r.height } : null;
-  };
-
   return (
-    <div ref={ref} className="overlay-layer">
+    <div className="overlay-layer">
       {active.map(({ track, item, offset }) => {
-        const t = drag?.itemId === item.id ? drag.cur : (item.transform as Transform);
+        const t = item.transform as Transform;
         const aspect = p.aspectOf(item.asset_id) || 16 / 9;
-        const wPct = t.scale * 100;
-        const hPct = ((t.scale * p.outputAspect) / aspect) * 100; // height as % of the frame height
-        const selected = item.id === p.selectedItemId;
+        const scale = t.scale ?? 0.3;
         return (
-          <div
+          <FreeElement
             key={item.id}
-            className={`overlay-item${selected ? " selected" : ""}`}
-            style={{
-              left: `${t.x * 100 - wPct / 2}%`,
-              top: `${t.y * 100 - hPct / 2}%`,
-              width: `${wPct}%`,
-              height: `${hPct}%`,
-              opacity: t.opacity ?? 1,
-            }}
-            title="Kéo để dời · kéo góc dưới phải để đổi cỡ"
-            onClick={(e) => e.stopPropagation()}
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              try {
-                (e.target as Element).setPointerCapture(e.pointerId);
-              } catch {
-                // some pointers cannot be captured; dragging still works over the overlay
-              }
-              p.onSelect(item.id);
-              const mode = (e.target as HTMLElement).dataset.handle ? "resize" : "move";
-              const base = item.transform as Transform;
-              setDrag({ itemId: item.id, mode, x0: e.clientX, y0: e.clientY, base, cur: base });
-            }}
-            onPointerMove={(e) => {
-              if (drag?.itemId !== item.id) return;
-              const d = frac(e);
-              if (!d) return;
-              const b = drag.base;
-              const cur =
-                drag.mode === "move"
-                  ? { ...b, x: clamp(b.x + d.fx, 0, 1), y: clamp(b.y + d.fy, 0, 1) }
-                  : { ...b, scale: clamp(b.scale + d.fx * 2, 0.02, 1) }; // the box grows on both sides
-              setDrag({ ...drag, cur });
-            }}
-            onPointerUp={() => {
-              if (drag?.itemId !== item.id) return;
-              const { cur, base } = drag;
-              setDrag(null);
-              const round = (v: number) => Math.round(v * 1000) / 1000;
-              const next = { ...cur, x: round(cur.x), y: round(cur.y), scale: round(cur.scale) };
-              if (next.x !== base.x || next.y !== base.y || next.scale !== base.scale) p.onTransform(item.id, next);
-            }}
+            x={t.x ?? 0.5}
+            y={t.y ?? 0.5}
+            rotation={t.rotation ?? 0}
+            flipH={!!t.flip_h}
+            flipV={!!t.flip_v}
+            opacity={t.opacity ?? 1}
+            width={`${scale * 100}%`}
+            height={`${((scale * p.outputAspect) / aspect) * 100}%`}
+            className="overlay-item"
+            selected={item.id === p.selectedItemId}
+            onSelect={() => p.onSelect(item.id)}
+            onCommit={(c) =>
+              p.onTransform(item.id, {
+                ...t,
+                x: c.x,
+                y: c.y,
+                rotation: c.rotation,
+                scale: r3(Math.min(3, Math.max(0.02, scale * c.factor))),
+              })
+            }
           >
             {p.isStill(item.asset_id) ? (
               // eslint-disable-next-line @next/next/no-img-element -- a local proxy, not a page image
@@ -112,8 +81,7 @@ export default function OverlayLayer(p: Props) {
                 muted={!!track.muted}
               />
             )}
-            {selected && <span className="overlay-handle" data-handle="resize" />}
-          </div>
+          </FreeElement>
         );
       })}
     </div>

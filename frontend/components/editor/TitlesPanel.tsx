@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import FreeElement from "./FreeElement";
+
 import type { Operation, Schemas } from "@/lib/api";
 import { formatMs } from "@/lib/timeline-math";
 
@@ -35,6 +37,10 @@ export default function TitlesPanel(p: Props) {
         template,
         text: template === "lower_third" ? "Tên" : template === "label" ? "Nhãn" : "Tiêu đề",
         subtitle: template === "lower_third" ? "Mô tả" : null,
+        x: null, // the template's place; then drag it anywhere
+        y: null,
+        rotation: 0,
+        size: null,
       },
     ]);
   return (
@@ -126,6 +132,22 @@ function TitleRow({
           title="Thời lượng (giây)"
         />
         s
+        <NumBox
+          label="góc"
+          value={t.rotation ?? 0}
+          onCommit={(v) =>
+            void run([{ op: "set_title", title_id: t.id, rotation: Math.max(-180, Math.min(180, v)) } as Operation])
+          }
+        />
+        <NumBox
+          label="cỡ"
+          value={t.size ?? TEMPLATE_SIZE[t.template]}
+          onCommit={(v) =>
+            void run([
+              { op: "set_title", title_id: t.id, size: Math.max(8, Math.min(600, Math.round(v))) } as Operation,
+            ])
+          }
+        />
         <span style={{ flex: 1 }} />
         <button
           className="danger"
@@ -162,17 +184,92 @@ function TitleRow({
   );
 }
 
-/** Text elements over the preview, styled like the render's ASS templates (sizes for 1080p). */
-export function TitleOverlay({ titles, playheadMs }: { titles: PlacedTitle[]; playheadMs: number }) {
+/** Default font size (at 1080p) of each template, same as the backend's TEMPLATE_PLACE. */
+export const TEMPLATE_SIZE: Record<Title["template"], number> = { title: 100, lower_third: 54, label: 38 };
+
+/**
+ * Text elements over the preview, looking like the render's ASS templates. Each is a free
+ * element (move, resize = font size, rotate). Sizes are relative to the frame height (cqh).
+ */
+export function TitleOverlay({
+  titles,
+  playheadMs,
+  selectedId,
+  onSelect,
+  run,
+}: {
+  titles: PlacedTitle[];
+  playheadMs: number;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  run: (ops: Operation[]) => Promise<boolean>;
+}) {
   const shown = titles.filter((t) => t.start <= playheadMs && playheadMs < t.end);
   return (
     <div className="title-layer">
-      {shown.map(({ title }) => (
-        <div key={title.id} className={`title-el ${title.template}`}>
-          <div>{title.text}</div>
-          {title.template === "lower_third" && title.subtitle && <div className="sub">{title.subtitle}</div>}
-        </div>
-      ))}
+      {shown.map(({ title }) => {
+        const free = title.x != null && title.y != null;
+        const size = title.size ?? TEMPLATE_SIZE[title.template];
+        const fontSize = `${(size / 1080) * 100}cqh`;
+        return (
+          <FreeElement
+            key={title.id}
+            x={free ? title.x! : null}
+            y={free ? title.y! : null}
+            rotation={title.rotation ?? 0}
+            opacity={title.opacity ?? 1}
+            className={free ? `title-look ${title.template}` : `title-el ${title.template}`}
+            selected={title.id === selectedId}
+            onSelect={() => onSelect(title.id)}
+            onCommit={(c) =>
+              void run([
+                {
+                  op: "set_title",
+                  title_id: title.id,
+                  x: c.x,
+                  y: c.y,
+                  rotation: c.rotation,
+                  size: Math.min(600, Math.max(8, Math.round(size * c.factor))),
+                } as Operation,
+              ])
+            }
+          >
+            <div style={free ? { fontSize } : undefined}>{title.text}</div>
+            {title.template === "lower_third" && title.subtitle && (
+              <div className="sub" style={free ? { fontSize: `${(size * 0.7 * 100) / 1080}cqh` } : undefined}>
+                {title.subtitle}
+              </div>
+            )}
+          </FreeElement>
+        );
+      })}
     </div>
+  );
+}
+
+function NumBox({ label, value, onCommit }: { label: string; value: number; onCommit: (v: number) => void }) {
+  const [text, setText] = useState(String(value));
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) {
+    setSeen(value);
+    setText(String(value));
+  }
+  const commit = () => {
+    const v = parseFloat(text.replace(",", "."));
+    if (Number.isFinite(v) && v !== value) onCommit(v);
+    else setText(String(value));
+  };
+  return (
+    <label className="row" style={{ gap: 2 }} onClick={(e) => e.stopPropagation()}>
+      {label}
+      <input
+        className="mono"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        style={{ width: 40 }}
+      />
+    </label>
   );
 }

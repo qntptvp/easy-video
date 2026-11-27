@@ -62,7 +62,7 @@ psql -U postgres -c "CREATE ROLE easyvideo LOGIN PASSWORD 'easyvideo';" -c "CREA
 
 ```powershell
 cd backend
-uv run pytest            # 225 test (2026-11-27); dùng DB easyvideo_test (TEST_DATABASE_URL, bị xoá sạch mỗi lần chạy)
+uv run pytest            # 229 test (2026-11-27); dùng DB easyvideo_test (TEST_DATABASE_URL, bị xoá sạch mỗi lần chạy)
 cd ..\frontend
 pnpm test; pnpm lint; pnpm typecheck
 ```
