@@ -19,6 +19,7 @@ from app.schemas.timeline import (
     ItemId,
     Rational,
     TrackId,
+    Transform,
     VolumeDb,
 )
 
@@ -177,6 +178,9 @@ class AddItem(_Op):
     out_ms: int | None = Field(default=None, gt=0)
     at_ms: int = Field(default=0, ge=0)
     placement: Literal["anchored", "absolute"] | None = None
+    transform: Transform | None = Field(
+        default=None, description="Video tracks: place as an overlay (picture-in-picture)"
+    )
 
 
 class MoveItem(_Op):
@@ -203,6 +207,14 @@ class TrimItem(_Op):
         if self.in_ms is None and self.out_ms is None:
             raise ValueError("trim_item needs in_ms and/or out_ms")
         return self
+
+
+class SetItemTransform(_Op):
+    """Move / resize / fade an overlay; `transform: null` makes it full frame again."""
+
+    op: Literal["set_item_transform"] = "set_item_transform"
+    item_id: ItemId
+    transform: Transform | None
 
 
 class DeleteItem(_Op):
@@ -321,6 +333,7 @@ Operation = Annotated[
     | MoveItem
     | TrimItem
     | DeleteItem
+    | SetItemTransform
     | SetItemAudio
     | AddCaption
     | SetCaption

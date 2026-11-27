@@ -118,6 +118,16 @@ class Anchor(_Frozen):
     offset_ms: int = Field(ge=0)
 
 
+class Transform(_Frozen):
+    """Where an overlay sits in the output frame (video tracks only). Fractions of the frame:
+    (x, y) is the centre of the overlay, `scale` its width; the height follows the picture."""
+
+    x: float = Field(default=0.5, ge=0, le=1)
+    y: float = Field(default=0.5, ge=0, le=1)
+    scale: float = Field(default=0.3, ge=0.02, le=1)
+    opacity: float = Field(default=1.0, ge=0.05, le=1)
+
+
 class TrackItem(_Frozen):
     """A piece of media on a secondary track.
 
@@ -137,6 +147,9 @@ class TrackItem(_Frozen):
     volume_db: VolumeDb = 0
     fade_in_ms: int = Field(default=0, ge=0)
     fade_out_ms: int = Field(default=0, ge=0)
+    transform: Transform | None = Field(
+        default=None, description="Video tracks: an overlay at this place; none = full frame"
+    )
 
     @model_validator(mode="after")
     def _ordered(self) -> Self:
@@ -280,6 +293,8 @@ class Timeline(_Frozen):
                     raise ValueError(f"item {item.id} references unknown asset {item.asset_id}")
                 if track.kind == "audio" and not asset.has_audio:
                     raise ValueError(f"item {item.id}: asset {item.asset_id} has no audio")
+                if track.kind == "audio" and item.transform is not None:
+                    raise ValueError(f"item {item.id}: only video items have a position")
                 if track.kind == "video" and not asset.has_video:
                     raise ValueError(f"item {item.id}: asset {item.asset_id} has no video")
                 if item.out_ms > asset.duration_ms:

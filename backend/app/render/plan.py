@@ -19,7 +19,7 @@ from typing import Literal
 
 from app.render.audio import MixTrack, mix_graph
 from app.render.captions import ass_filter
-from app.schemas.timeline import Timeline
+from app.schemas.timeline import Timeline, Transform
 
 AUDIO_RATE = 48_000
 AAC_BITRATE = "192k"
@@ -111,6 +111,7 @@ class Overlay:
     start_frame: int
     end_frame: int
     still: bool = False
+    transform: Transform | None = None  # None = full frame (cutaway)
 
 
 def collect_overlays(tl: Timeline, sources: dict[str, RenderSource]) -> list[Overlay]:
@@ -129,7 +130,9 @@ def collect_overlays(tl: Timeline, sources: dict[str, RenderSource]) -> list[Ove
             if src is None or src.video_stream is None or ef <= sf:
                 continue
             still = tl.assets[item.asset_id].still
-            out.append(Overlay(src.path, src.video_stream, item.in_ms, sf, ef, still))
+            out.append(
+                Overlay(src.path, src.video_stream, item.in_ms, sf, ef, still, item.transform)
+            )
     return out
 
 
@@ -275,14 +278,24 @@ def build_render_plan(
             inputs += ["-ss", f"{src_ms / 1000:.3f}", "-t", f"{n * den / num + 0.5:.3f}",
                        "-i", str(o.path)]  # fmt: skip
         graph.append(f"[{k}:{o.video_stream}]setpts=PTS-STARTPTS[ovin{n_ov}]")
-        graph += fit_chain(
-            f"[ovin{n_ov}]", f"[ov{n_ov}]", w, h, tl.output.fit, 0.5,
+        timing = (
             f"fps={rate},tpad=stop=-1:stop_mode=clone,trim=end_frame={n},"
-            f"setpts=PTS-STARTPTS+{a - f0}/({rate})/TB,format=yuv420p",
-        )  # fmt: skip
+            f"setpts=PTS-STARTPTS+{a - f0}/({rate})/TB"
+        )
+        tf = o.transform
+        if tf is None:  # full-frame cutaway
+            graph += fit_chain(f"[ovin{n_ov}]", f"[ov{n_ov}]", w, h, tl.output.fit, 0.5,
+                               f"{timing},format=yuv420p")  # fmt: skip
+            place = ""
+        else:  # overlay: scaled to `scale` of the frame width, alpha kept (PNG logos)
+            ow = max(2, round(w * tf.scale / 2) * 2)
+            alpha = f",colorchannelmixer=aa={tf.opacity:.3f}" if tf.opacity < 1 else ""
+            graph.append(f"[ovin{n_ov}]scale={ow}:-2,setsar=1,format=yuva420p{alpha},"
+                         f"{timing}[ov{n_ov}]")  # fmt: skip
+            place = f":x={w * tf.x:.1f}-w/2:y={h * tf.y:.1f}-h/2"
         out_v = vout if n_ov == len(active) - 1 else f"base{n_ov}"
         graph.append(
-            f"[{base}][ov{n_ov}]overlay=eof_action=pass:"
+            f"[{base}][ov{n_ov}]overlay=eof_action=pass{place}:"
             f"enable='between(n,{a - f0},{b - f0 - 1})'[{out_v}]"
         )
         base = out_v

@@ -32,6 +32,7 @@ from app.schemas.operations import (
     SetClipFrame,
     SetClipVolume,
     SetItemAudio,
+    SetItemTransform,
     SetOutput,
     SetTrack,
     SplitCaption,
@@ -618,9 +619,15 @@ def add_item(tl: Timeline, op: AddItem, ctx: OpContext) -> Timeline:
             "asset_id": op.asset_id,
             "in_ms": in_ms,
             "out_ms": out_ms,
+            "transform": op.transform,
             **_placement(tl, op.at_ms, placement == "anchored"),
         }
     )
+    if op.transform is not None and track.kind != "video":
+        raise OperationError(
+            "not_a_video_track", "only items on video tracks can be overlays",
+            details={"track_id": track.id},
+        )  # fmt: skip
     new_track = _with_items(tl, track, [*track.items, item])
     return _rebuild(
         tl,
@@ -678,6 +685,16 @@ def delete_item(tl: Timeline, op: DeleteItem, ctx: OpContext) -> Timeline:
     track = tl.tracks[ti]
     track = track.model_copy(update={"items": tuple(x for x in track.items if x.id != op.item_id)})
     return _rebuild(tl, tl.main.clips, tracks=_replace_track(tl, ti, track))
+
+
+def set_item_transform(tl: Timeline, op: SetItemTransform, ctx: OpContext) -> Timeline:
+    ti, _ = _item_pos(tl, op.item_id)
+    if op.transform is not None and tl.tracks[ti].kind != "video":
+        raise OperationError(
+            "not_a_video_track", "only items on video tracks can be overlays",
+            details={"track_id": tl.tracks[ti].id},
+        )  # fmt: skip
+    return _update_item(tl, op.item_id, {"transform": op.transform})
 
 
 def set_item_audio(tl: Timeline, op: SetItemAudio, ctx: OpContext) -> Timeline:
@@ -881,6 +898,7 @@ _HANDLERS: dict[type, Callable[[Timeline, Operation, OpContext], Timeline]] = {
     TrimItem: trim_item,  # type: ignore[dict-item]
     DeleteItem: delete_item,  # type: ignore[dict-item]
     SetItemAudio: set_item_audio,  # type: ignore[dict-item]
+    SetItemTransform: set_item_transform,  # type: ignore[dict-item]
     AddCaption: add_caption,  # type: ignore[dict-item]
     SetCaption: set_caption,  # type: ignore[dict-item]
     MoveCaption: move_caption,  # type: ignore[dict-item]
