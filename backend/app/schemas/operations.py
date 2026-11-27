@@ -35,6 +35,8 @@ class InsertClip(_Op):
     in_ms: int | None = Field(default=None, ge=0, description="Source start; default 0")
     out_ms: int | None = Field(default=None, gt=0, description="Source end; default full length")
     at_ms: int | None = Field(default=None, ge=0, description="Timeline position; default end")
+    volume_db: VolumeDb = 0
+    frame_x: float = Field(default=0.5, ge=0, le=1, description="See Clip.frame_x")
 
 
 class CutRange(_Op):

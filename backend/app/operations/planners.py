@@ -8,7 +8,14 @@ fully visible in the history and undoable in one step.
 from collections.abc import Mapping, Sequence
 
 from app.schemas.analysis import CaptionRule, FillerRule, SilenceRule, TranscriptAnalysis
-from app.schemas.operations import AddCaption, ClearCaptions, CutRange, Operation
+from app.schemas.operations import (
+    AddCaption,
+    ClearCaptions,
+    CutRange,
+    InsertClip,
+    Operation,
+    SetCaptionTrack,
+)
 from app.schemas.timeline import CaptionWord, Timeline
 
 Segments = Sequence[tuple[int, int]]
@@ -217,4 +224,54 @@ def plan_captions_from_transcript(
         )
         text = " ".join(x[2] for x in g)[:500]
         ops.append(AddCaption(at_ms=start, duration_ms=end - start, text=text, words=cw))
+    return ops
+
+
+# ------------------------------------------------------------------ short from a range
+
+SHORT_CAPTION_SIZE = 64  # vertical video: bigger captions...
+SHORT_CAPTION_MARGIN = 320  # ...placed above the platform's buttons and description
+
+
+def plan_short(tl: Timeline, start_ms: int, end_ms: int) -> list[Operation]:
+    """Operations that rebuild timeline range [start_ms, end_ms) in a NEW (empty) project:
+    its main-track clips (with their volume and frame) and the captions inside the range
+    (shortened, words outside dropped) restyled for vertical video. Secondary tracks (music,
+    b-roll) are not copied. Raises ValueError for an empty or out-of-range range."""
+    if not 0 <= start_ms < end_ms <= tl.duration_ms:
+        raise ValueError(f"range {start_ms}..{end_ms} ms is not inside the timeline")
+    min_ms = tl.output.fps.min_clip_ms
+    ops: list[Operation] = []
+    for p in tl.placed():
+        a, b = max(start_ms, p.start_ms), min(end_ms, p.end_ms)
+        if b - a < min_ms:
+            continue
+        c = p.clip
+        ops.append(InsertClip(asset_id=c.asset_id, in_ms=c.in_ms + a - p.start_ms,
+                              out_ms=c.in_ms + b - p.start_ms, volume_db=c.volume_db,
+                              frame_x=c.frame_x))  # fmt: skip
+    if not ops:
+        raise ValueError("the range is shorter than one frame")
+    for cap in tl.captions.items:
+        s = tl.caption_start_ms(cap)
+        e = s + cap.duration_ms
+        a, b = max(s, start_ms), min(e, end_ms)
+        if b <= a:
+            continue
+        words = tuple(
+            CaptionWord(offset_ms=max(s + w.offset_ms, a) - a,
+                        duration_ms=max(1, min(s + w.offset_ms + w.duration_ms, b)
+                                        - max(s + w.offset_ms, a)), text=w.text)
+            for w in cap.words
+            if a <= s + w.offset_ms + w.duration_ms // 2 < b
+        )  # fmt: skip
+        if cap.words and not words:
+            continue
+        text = " ".join(w.text.strip() for w in words) if len(words) != len(cap.words) else cap.text
+        ops.append(AddCaption(at_ms=a - start_ms, duration_ms=b - a, text=text or cap.text,
+                              words=words))  # fmt: skip
+    style = tl.captions.style.model_copy(
+        update={"size": SHORT_CAPTION_SIZE, "margin_v": SHORT_CAPTION_MARGIN, "position": "bottom"}
+    )
+    ops.append(SetCaptionTrack(style=style, muted=tl.captions.muted))
     return ops

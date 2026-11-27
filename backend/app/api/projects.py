@@ -22,6 +22,7 @@ from app.schemas.api import (
     ProjectOut,
     ProjectUpdate,
     RenderCreate,
+    ShortCreate,
     SilenceCutIn,
     SilenceCutOut,
     TimelineStateOut,
@@ -30,7 +31,7 @@ from app.schemas.api import (
     VersionOut,
 )
 from app.schemas.operations import OperationBatch
-from app.services import captions, filler_cut, silence_cut
+from app.services import captions, filler_cut, shorts, silence_cut
 from app.services import timeline_service as ts
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -341,3 +342,25 @@ async def captions_srt(
         media_type="application/x-subrip; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )
+
+
+# ---------------------------------------------------------------- shorts
+
+
+@router.post("/{project_id}/shorts", response_model=ProjectOut, status_code=201)
+async def create_short_route(project_id: uuid.UUID, body: ShortCreate, session: Session) -> Project:
+    """New vertical project (1080x1920, fit=blur) from timeline range [start_ms, end_ms) of
+    `version`: its clips and captions (restyled for vertical). Music and b-roll are not copied.
+    The source project is not changed."""
+    src = await _project(session, project_id)
+    m, s = divmod(body.start_ms // 1000, 60)
+    name = body.name or f"{src.name} - Short {m:02d}:{s:02d}"
+    try:
+        state = await shorts.create_short(
+            session, project_id, body.version, body.start_ms, body.end_ms, name
+        )
+    except ts.ProjectNotFound:
+        raise HTTPException(404, "version not found") from None
+    except shorts.BadRange as e:
+        raise HTTPException(422, str(e)) from None
+    return await _project(session, state.project_id)

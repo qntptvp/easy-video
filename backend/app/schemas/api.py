@@ -180,6 +180,14 @@ class CaptionsFromTranscriptOut(BaseModel):
     state: TimelineStateOut | None = Field(default=None, description="New timeline (not dry_run)")
 
 
+class ShortCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: int = Field(ge=1, description="Version of the source project to take the range from")
+    start_ms: int = Field(ge=0)
+    end_ms: int = Field(gt=0)
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+
+
 class SilenceCutOut(BaseModel):
     ranges: list[CutRange]
     removed_ms: int

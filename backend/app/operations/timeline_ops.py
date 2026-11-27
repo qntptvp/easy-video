@@ -304,7 +304,8 @@ def insert_clip(tl: Timeline, op: InsertClip, ctx: OpContext) -> Timeline:
         clips[index : index + 1] = [left, right]
         remap = _split_remap(left.id, offset, right.id)
         index += 1
-    new = Clip(id=ctx.new_id("clp"), asset_id=op.asset_id, in_ms=in_ms, out_ms=out_ms)
+    new = Clip(id=ctx.new_id("clp"), asset_id=op.asset_id, in_ms=in_ms, out_ms=out_ms,
+               volume_db=op.volume_db, frame_x=op.frame_x)  # fmt: skip
     clips.insert(index, new)
     return _rebuild(tl, clips, extra_assets={op.asset_id: asset}, remap=remap)
 
