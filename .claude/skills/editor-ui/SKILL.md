@@ -29,6 +29,8 @@ new floating bar.
 - **One selection** across the editor (clip, track item, caption, text). Selecting one clears the
   others; selected in the timeline means highlighted on the preview and vice versa.
 - **Delete/Backspace** deletes the selection (or cuts the marked range). **Esc** clears it.
+- **Empty timeline space** (any lane, below the lanes): click = deselect + move the playhead there,
+  drag = scrub (`emptyScrub` in `TimelineView.tsx`). Clicking a block selects it; lane headers never seek.
 - **Space** or the ▶ button plays. Clicking the preview never plays or pauses (elements are
   dragged there). Clicking empty preview space deselects.
 - **Adding**: drag from the left panel to the timeline or preview; at most one `+` per card.

@@ -164,6 +164,37 @@ export default function TimelineView(p: Props) {
     return clamp(Math.round(x / pxPerMs), 0, p.durationMs);
   };
 
+  /** Timeline ms under the pointer, from the scroll box (null over the lane headers). */
+  const msAtPointer = (e: React.PointerEvent): number | null => {
+    const el = (e.currentTarget as Element).closest(".tl-scroll");
+    if (!el) return null;
+    const x = e.clientX - el.getBoundingClientRect().left + el.scrollLeft - HEAD_W;
+    if (e.clientX - el.getBoundingClientRect().left < HEAD_W) return null;
+    return clamp(Math.round(x / pxPerMs), 0, p.durationMs);
+  };
+  /** Empty space anywhere in the timeline: a click deselects and moves the playhead there,
+   * a drag scrubs. Blocks (clips, items, captions, text) keep their own select/drag. */
+  const emptyScrub = {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.target !== e.currentTarget || e.button !== 0) return;
+      const ms = msAtPointer(e);
+      if (ms === null) return;
+      p.onSelect(null);
+      scrubbing.current = true;
+      capture(e);
+      p.onSeek(ms);
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      if (!scrubbing.current) return;
+      e.stopPropagation(); // the lane handles it; the outer area must not seek twice
+      const ms = msAtPointer(e);
+      if (ms !== null) p.onSeek(ms);
+    },
+    onPointerUp: () => {
+      scrubbing.current = false;
+    },
+  };
+
   /** Accept library files on a lane: a green line shows where it will go. */
   const dropHandlers = (target: DropTarget) => {
     const key = target.kind === "main" ? "main" : target.trackId;
@@ -256,7 +287,7 @@ export default function TimelineView(p: Props) {
 
   return (
     <div className="tl-scroll" ref={scrollRef}>
-      <div className="tl-inner" style={{ width: widthPx + HEAD_W }}>
+      <div className="tl-inner" style={{ width: widthPx + HEAD_W }} {...emptyScrub}>
         <div className="tl-row">
           <div className="tl-head tl-corner" />
           <div
@@ -280,17 +311,7 @@ export default function TimelineView(p: Props) {
 
         <div className="tl-row tl-row-main">
           <LaneHead kind="main" name="Mạch chính" />
-          <div
-            className="tl-track"
-            style={{ width: widthPx }}
-            {...dropHandlers({ kind: "main" })}
-            onClick={(e) => {
-              if (e.target === e.currentTarget) {
-                p.onSelect(null);
-                p.onSeek(msAtEvent(e));
-              }
-            }}
-          >
+          <div className="tl-track" style={{ width: widthPx }} {...dropHandlers({ kind: "main" })} {...emptyScrub}>
             {shown.map((pc) => {
               const asset = p.assets.get(pc.clip.asset_id);
               const classes = ["tl-clip"];
@@ -387,7 +408,7 @@ export default function TimelineView(p: Props) {
             <div
               className={`tl-lane ${track.kind}${track.muted && track.kind === "audio" ? " muted" : ""}`}
               style={{ width: widthPx }}
-              onClick={(e) => e.target === e.currentTarget && p.onSelectItem(null)}
+              {...emptyScrub}
               {...dropHandlers({ kind: "track", trackId: track.id })}
             >
               {(track.items ?? []).map((item) => {
@@ -453,7 +474,7 @@ export default function TimelineView(p: Props) {
             <div
               className={`tl-lane caption${p.captionsMuted ? " muted" : ""}`}
               style={{ width: widthPx }}
-              onClick={(e) => e.target === e.currentTarget && p.onSelectCaption(null)}
+              {...emptyScrub}
             >
               {p.captions.map((c) => {
                 const dragging = capDrag?.itemId === c.caption.id;
@@ -509,11 +530,7 @@ export default function TimelineView(p: Props) {
         {p.titles.length > 0 && (
           <div className="tl-row">
             <LaneHead kind="text" name="Chữ" />
-            <div
-              className="tl-lane titles"
-              style={{ width: widthPx }}
-              onClick={(e) => e.target === e.currentTarget && p.onSelectTitle(null)}
-            >
+            <div className="tl-lane titles" style={{ width: widthPx }} {...emptyScrub}>
               {p.titles.map((t) => {
                 const dragging = titleDrag?.itemId === t.title.id;
                 const ed = edgeDelta(t.title.id);
