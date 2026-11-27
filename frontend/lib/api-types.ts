@@ -630,6 +630,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/title-presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Title Presets */
+        get: operations["list_title_presets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/title-presets/fonts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Title Fonts
+         * @description Fonts a text element may use (installed with Windows, complete for Vietnamese).
+         */
+        get: operations["list_title_fonts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -750,6 +787,8 @@ export interface components {
              * @description Default: the template's
              */
             size?: number | null;
+            /** @description Own look; default: the template's */
+            style?: components["schemas"]["TitleStyle"] | null;
         };
         /**
          * AddTrack
@@ -828,6 +867,12 @@ export interface components {
              * @default false
              */
             has_thumbnails: boolean;
+            /**
+             * Has Poster
+             * @description A poster image exists (library thumbnail)
+             * @default false
+             */
+            has_poster: boolean;
             /**
              * Has Transcript
              * @default false
@@ -1713,6 +1758,14 @@ export interface components {
             size?: number | null;
             /** Opacity */
             opacity?: number | null;
+            /** @description Replace the whole look */
+            style?: components["schemas"]["TitleStyle"] | null;
+            /**
+             * Style Reset
+             * @description Back to the template's look
+             * @default false
+             */
+            style_reset: boolean;
         };
         /**
          * SetTrack
@@ -1863,10 +1916,10 @@ export interface components {
         Timeline: {
             /**
              * Schema Version
-             * @default 4
+             * @default 5
              * @constant
              */
-            schema_version: 4;
+            schema_version: 5;
             /**
              * @default {
              *       "width": 1920,
@@ -1980,6 +2033,107 @@ export interface components {
              * @default 1
              */
             opacity: number;
+            style?: components["schemas"]["TitleStyle"] | null;
+        };
+        /** TitlePreset */
+        TitlePreset: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Hint */
+            hint: string;
+            /**
+             * Template
+             * @enum {string}
+             */
+            template: "title" | "lower_third" | "label";
+            /** Text */
+            text: string;
+            /** Subtitle */
+            subtitle?: string | null;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Size */
+            size: number;
+            style: components["schemas"]["TitleStyle"];
+        };
+        /**
+         * TitleStyle
+         * @description Look of one text element (v5). Sizes are pixels at 1080p, scaled to the output height.
+         */
+        TitleStyle: {
+            /**
+             * Font
+             * @default Arial
+             * @enum {string}
+             */
+            font: "Arial" | "Segoe UI" | "Tahoma" | "Verdana" | "Times New Roman" | "Georgia" | "Bahnschrift" | "Cambria" | "Calibri";
+            /**
+             * Bold
+             * @default true
+             */
+            bold: boolean;
+            /**
+             * Italic
+             * @default false
+             */
+            italic: boolean;
+            /**
+             * Color
+             * @default #FFFFFF
+             */
+            color: string;
+            /**
+             * Outline
+             * @default 4
+             */
+            outline: number;
+            /**
+             * Outline Color
+             * @default #000000
+             */
+            outline_color: string;
+            /**
+             * Shadow
+             * @description Offset of the drop shadow
+             * @default 0
+             */
+            shadow: number;
+            /**
+             * Shadow Color
+             * @default #000000
+             */
+            shadow_color: string;
+            /**
+             * Box
+             * @description A background box behind the text
+             * @default false
+             */
+            box: boolean;
+            /**
+             * Box Color
+             * @default #000000
+             */
+            box_color: string;
+            /**
+             * Box Opacity
+             * @default 0.7
+             */
+            box_opacity: number;
+            /**
+             * Box Padding
+             * @default 14
+             */
+            box_padding: number;
+            /**
+             * Fade Ms
+             * @description Fade in and out
+             * @default 250
+             */
+            fade_ms: number;
         };
         /** Track */
         Track: {
@@ -3536,6 +3690,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GlossaryOut"];
+                };
+            };
+        };
+    };
+    list_title_presets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitlePreset"][];
+                };
+            };
+        };
+    };
+    list_title_fonts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
                 };
             };
         };

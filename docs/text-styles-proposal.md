@@ -1,6 +1,6 @@
 # Đề xuất: kiểu chữ và mẫu chữ (schema timeline v5)
 
-> Trạng thái: **CHỜ DUYỆT** (2026-11-27).
+> Trạng thái: **ĐÃ DUYỆT VÀ LÀM XONG** (2026-11-27). Phông theo phương án A. Căn lề để sau (xem `docs/decisions/0010-text-styles.md`).
 > Người dùng yêu cầu: "phần chữ cần nhiều template có tùy chọn fillback (nền chữ), màu chữ…".
 > Việc này đổi schema timeline, nên theo CLAUDE.md §10 phải được duyệt trước khi làm.
 

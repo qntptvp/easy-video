@@ -1,11 +1,15 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 import FreeElement from "./FreeElement";
 
-import type { Operation, Schemas } from "@/lib/api";
+import { api, type Operation, type Schemas } from "@/lib/api";
 import { formatMs } from "@/lib/timeline-math";
+import { titleCss } from "@/lib/title-style";
 
 type Title = Schemas["Title"];
+type Preset = Schemas["TitlePreset"];
 export type PlacedTitle = { title: Title; start: number; end: number };
 
 export const TEMPLATES: { id: Title["template"]; label: string; hint: string }[] = [
@@ -24,33 +28,56 @@ type Props = {
   run: (ops: Operation[]) => Promise<boolean>;
 };
 
-/** Text elements: add from a template at the playhead, edit, delete. */
+/** Text elements: templates (backend presets) shown as previews; click adds one at the playhead. */
 export default function TitlesPanel(p: Props) {
-  const add = (template: Title["template"]) =>
+  const [presets, setPresets] = useState<Preset[] | null>(null);
+  useEffect(() => {
+    void api.GET("/api/title-presets").then(({ data }) => setPresets(data ?? []));
+  }, []);
+  const add = (pr: Preset) =>
     void p.run([
       {
         op: "add_title",
         at_ms: Math.round(p.playheadMs),
         duration_ms: 3000,
-        template,
-        text: template === "lower_third" ? "Tên" : template === "label" ? "Nhãn" : "Tiêu đề",
-        subtitle: template === "lower_third" ? "Mô tả" : null,
-        x: null, // the template's place; then drag it anywhere
-        y: null,
+        template: pr.template,
+        text: pr.text,
+        subtitle: pr.subtitle ?? null,
+        x: pr.x,
+        y: pr.y,
         rotation: 0,
-        size: null,
+        size: pr.size,
+        style: pr.style,
       },
     ]);
   return (
     <div className="transcript">
       <div className="transcript-source">
-        <div className="muted" style={{ fontSize: 12 }}>
-          Thêm tại playhead (dài 3 giây; gắn vào clip nên đi theo khi cắt):
+        <div className="muted" style={{ fontSize: "var(--fs-sm)" }}>
+          Bấm một mẫu để thêm tại playhead (dài 3 giây, đi theo clip khi cắt). Chỉnh chữ, màu, nền ở khung bên phải.
         </div>
-        <div className="row" style={{ flexWrap: "wrap", gap: 4 }}>
-          {TEMPLATES.map((t) => (
-            <button key={t.id} disabled={p.busy} title={t.hint} onClick={() => add(t.id)}>
-              + {t.label}
+        <div className="preset-grid">
+          {presets === null && <div className="muted">Đang tải mẫu…</div>}
+          {presets?.map((pr) => (
+            <button
+              key={pr.id}
+              type="button"
+              className="preset-tile"
+              disabled={p.busy}
+              title={pr.hint}
+              onClick={() => add(pr)}
+            >
+              <span className="preset-view" aria-hidden="true">
+                <span style={titleCss(pr.style, Math.min(260, Math.max(170, pr.size * 2.4)))}>
+                  {pr.text}
+                  {pr.subtitle && (
+                    <span className="sub" style={{ display: "block", fontSize: "0.7em", fontWeight: 400 }}>
+                      {pr.subtitle}
+                    </span>
+                  )}
+                </span>
+              </span>
+              <span className="preset-label">{pr.label}</span>
             </button>
           ))}
         </div>
@@ -123,6 +150,7 @@ export function TitleOverlay({
         const free = title.x != null && title.y != null;
         const size = title.size ?? TEMPLATE_SIZE[title.template];
         const fontSize = `${(size / 1080) * 100}cqh`;
+        const own = title.style ?? null;
         return (
           <FreeElement
             key={title.id}
@@ -130,7 +158,7 @@ export function TitleOverlay({
             y={free ? title.y! : null}
             rotation={title.rotation ?? 0}
             opacity={title.opacity ?? 1}
-            className={free ? `title-look ${title.template}` : `title-el ${title.template}`}
+            className={own ? "title-own" : free ? `title-look ${title.template}` : `title-el ${title.template}`}
             selected={title.id === selectedId}
             onSelect={() => onSelect(title.id)}
             onContextMenu={(e) => onContext?.(title.id, e.clientX, e.clientY)}
@@ -147,11 +175,22 @@ export function TitleOverlay({
               ])
             }
           >
-            <div style={free ? { fontSize } : undefined}>{title.text}</div>
-            {title.template === "lower_third" && title.subtitle && (
-              <div className="sub" style={free ? { fontSize: `${(size * 0.7 * 100) / 1080}cqh` } : undefined}>
-                {title.subtitle}
+            {own ? (
+              <div style={titleCss(own, size)}>
+                {title.text}
+                {title.template === "lower_third" && title.subtitle && (
+                  <div style={{ fontSize: "0.7em", fontWeight: 400 }}>{title.subtitle}</div>
+                )}
               </div>
+            ) : (
+              <>
+                <div style={free ? { fontSize } : undefined}>{title.text}</div>
+                {title.template === "lower_third" && title.subtitle && (
+                  <div className="sub" style={free ? { fontSize: `${(size * 0.7 * 100) / 1080}cqh` } : undefined}>
+                    {title.subtitle}
+                  </div>
+                )}
+              </>
             )}
           </FreeElement>
         );

@@ -185,7 +185,7 @@ function AssetCard({ a, p, children }: { a: Asset; p: Props; children: (close: (
       }}
     >
       <div className="asset-thumb">
-        {a.has_thumbnails ? (
+        {a.has_poster || a.has_thumbnails ? (
           // eslint-disable-next-line @next/next/no-img-element -- local API image, no optimisation wanted
           <img src={posterUrl(a.id)} alt="" loading="lazy" width={64} height={36} draggable={false} />
         ) : (

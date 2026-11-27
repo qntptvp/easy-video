@@ -15,7 +15,15 @@ from app.schemas.operations import (
     SplitClip,
     TrimClip,
 )
-from app.schemas.timeline import AssetRef, Clip, MainTrack, Rational, Timeline, empty_timeline
+from app.schemas.timeline import (
+    SCHEMA_VERSION,
+    AssetRef,
+    Clip,
+    MainTrack,
+    Rational,
+    Timeline,
+    empty_timeline,
+)
 
 A = "ast_AAAA"
 B = "ast_BBBB"
@@ -105,7 +113,7 @@ class TestTimelineSchema:
 
     def test_rejects_future_schema_version(self) -> None:
         with pytest.raises(ValidationError):
-            Timeline.model_validate({"schema_version": 5})
+            Timeline.model_validate({"schema_version": SCHEMA_VERSION + 1})
 
     def test_min_clip_ms_ntsc(self) -> None:
         assert Rational(num=30000, den=1001).min_clip_ms == 34

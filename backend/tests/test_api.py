@@ -15,6 +15,7 @@ from app.jobs import queue as q
 from app.jobs.worker import run_worker
 from app.main import app
 from app.models import Job
+from app.schemas.timeline import SCHEMA_VERSION
 from app.services.migrations import UnsupportedSchemaVersion, load_timeline
 from tests.media_helpers import FFMPEG, close, make_color_video, pixel, probe
 
@@ -65,7 +66,7 @@ async def test_create_project_has_empty_v1(client: httpx.AsyncClient) -> None:
     body = r.json()
     assert body["version"] == 1 and body["duration_ms"] == 0
     assert not body["can_undo"] and not body["can_redo"]
-    assert body["timeline"]["schema_version"] == 4
+    assert body["timeline"]["schema_version"] == SCHEMA_VERSION
     assert (await client.get("/api/projects")).json()[0]["name"] == "Demo"
 
 

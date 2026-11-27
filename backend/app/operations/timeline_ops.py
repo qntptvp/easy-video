@@ -932,7 +932,7 @@ def add_title(tl: Timeline, op: AddTitle, ctx: OpContext) -> Timeline:
         id=ctx.new_id("ttl"), anchor=_anchor_at(tl, op.at_ms), duration_ms=op.duration_ms,
         template=op.template, text=op.text, subtitle=op.subtitle or None,
         x=dx if op.x is None else op.x, y=dy if op.y is None else op.y,
-        rotation=op.rotation, size=dsize if op.size is None else op.size,
+        rotation=op.rotation, size=dsize if op.size is None else op.size, style=op.style,
     )  # fmt: skip
     return _rebuild(tl, tl.main.clips, titles=[*tl.titles, t])
 
@@ -948,6 +948,10 @@ def set_title(tl: Timeline, op: SetTitle, ctx: OpContext) -> Timeline:
     }  # fmt: skip
     if op.subtitle is not None:
         update["subtitle"] = op.subtitle or None
+    if op.style is not None:
+        update["style"] = op.style.model_dump()
+    elif op.style_reset:
+        update["style"] = None
     new = _new_title(**{**old.model_dump(), **update})
     if new == old:
         raise OperationError("no_op", f"title {op.title_id} unchanged")

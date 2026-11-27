@@ -318,7 +318,7 @@ Thêm vào v2, không đổi ý nghĩa của bất kỳ trường hay operation 
 - **Operation mới:** `add_caption`, `set_caption` (sửa chữ thì bỏ `words`), `move_caption`, `delete_caption`, `split_caption` (cần có `words`), `merge_captions`, `set_caption_track`, `clear_captions`.
 - **Migration v2 → v3:** không phải đổi dữ liệu, vì `captions` có giá trị mặc định.
 
-## 11. Schema v4 (đang dùng)
+## 11. Schema v4
 
 - `output.fit`: `contain` (mặc định, viền đen, như v3) | `cover` (đầy khung, cắt bớt) | `blur` (toàn bộ hình trên nền là chính hình đó, phóng to và làm mờ). Áp dụng cho cả clip chính và b-roll.
 - `clip.frame_x` (0..1, mặc định 0,5): khi `cover`, chọn phần nào của hình quá rộng được giữ lại (0 = trái, 1 = phải). Đi theo clip qua cắt, tách, trim (vì chép nguyên clip).
@@ -355,3 +355,27 @@ Thêm vào v2, không đổi ý nghĩa của bất kỳ trường hay operation 
   - Chữ đã lưu từ trước mà không có `x`/`y` vẫn render theo bố cục cố định cũ của mẫu.
   - ASS: `\an5\pos(x,y)\frz(-góc)\fs\alpha`.
   - Phụ đề không phải element tự do: vẫn dùng chung một vị trí cho cả track, chỉnh trong tab Phụ đề.
+
+## 12. Schema v5 (đang dùng)
+
+Chữ có kiểu riêng (`docs/text-styles-proposal.md`, `docs/decisions/0010-text-styles.md`).
+
+- `Title.style: TitleStyle | None`.
+  - `None` = kiểu có sẵn của mẫu, như v4.
+  - Migration v4 → v5 không đổi dữ liệu.
+- `TitleStyle`:
+  - `font`: một trong 9 phông có sẵn trên Windows, đủ dấu tiếng Việt (`TITLE_FONTS`);
+  - `bold`, `italic`, `color`;
+  - `outline` (0–20 px, khung 1080), `outline_color`;
+  - `shadow` (độ lệch, 0–20 px), `shadow_color`;
+  - `box` (nền chữ), `box_color`, `box_opacity`, `box_padding` (0–60 px);
+  - `fade_ms` (0–1000).
+- Thao tác:
+  - `add_title` nhận `style`.
+  - `set_title` nhận `style` (thay toàn bộ kiểu) hoặc `style_reset: true` (về kiểu của mẫu). Không được gửi cả hai cùng lúc.
+- Mẫu chữ (preset): `GET /api/title-presets`, định nghĩa ở `app/schemas/title_presets.py`. Mỗi mẫu gồm bố cục và kiểu ban đầu. Thêm mẫu mới không cần đổi schema.
+- Render (ASS):
+  - Mỗi chữ có kiểu riêng có một dòng `Style: T<n>` riêng.
+  - Nền chữ dùng `BorderStyle 3`, nên khi có cả nền lẫn viền thì vẽ hai lớp: `T<n>b` là lớp nền (chữ trong suốt), `T<n>` là lớp chữ có viền.
+  - Độ đậm của chữ được gộp vào từng màu, không dùng thẻ `\alpha`.
+- Chưa có: căn lề trái/phải. libass căn chữ theo điểm neo, còn element tự do lấy tâm chữ làm điểm neo.

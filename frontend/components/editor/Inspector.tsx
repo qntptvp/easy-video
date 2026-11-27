@@ -12,7 +12,10 @@ import {
   PictureInPicture2,
   RotateCcw,
   Scissors,
+  Bold,
   Captions as CaptionsIcon,
+  Italic,
+  Palette,
   Trash,
   Type,
   Video,
@@ -23,7 +26,9 @@ import { useEffect, useRef, type ReactNode } from "react";
 import type { Asset, Operation, Schemas, Timeline } from "@/lib/api";
 import { FIT_CHOICES, FPS_CHOICES, lengthWarning, platformOf, PLATFORMS, type Fit } from "@/lib/platforms";
 import { formatMs, type PlacedCaption, type PlacedClip } from "@/lib/timeline-math";
+import { fullStyle, SWATCHES, TITLE_FONTS, type TitleStyleLike } from "@/lib/title-style";
 
+import ColorField from "@/components/ui/ColorField";
 import Field from "@/components/ui/Field";
 import IconButton from "@/components/ui/IconButton";
 import Section from "@/components/ui/Section";
@@ -520,14 +525,14 @@ function TitleProps({ pt, run, onDelete, onDeselect }: Props & { pt: PlacedTitle
   const [dx, dy] = TEMPLATE_POS[t.template];
   const x = t.x ?? dx;
   const y = t.y ?? dy;
-  const set = (patch: Omit<Extract<Operation, { op: "set_title" }>, "op" | "title_id">) =>
-    void run([{ op: "set_title", title_id: t.id, ...patch } as Operation]);
+  const set = (patch: Omit<Extract<Operation, { op: "set_title" }>, "op" | "title_id" | "style_reset">) =>
+    void run([{ op: "set_title", title_id: t.id, style_reset: false, ...patch } as Operation]);
   return (
     <>
       <Header kind="text" icon={<Type size={16} />} label="Chữ" onDelete={onDelete} onDeselect={onDeselect} />
       <Section title="Nội dung">
         <label className="insp-row">
-          <span className="field-label">Mẫu</span>
+          <span className="field-label">Bố cục</span>
           <select
             value={t.template}
             onChange={(e) => set({ template: e.target.value as typeof t.template })}
@@ -627,7 +632,178 @@ function TitleProps({ pt, run, onDelete, onDeselect }: Props & { pt: PlacedTitle
         </div>
         {t.x == null && <Readout>Đang ở chỗ mặc định của mẫu. Kéo trên khung hình để đặt chỗ khác.</Readout>}
       </Section>
+      <StyleSection pt={pt} run={run} />
     </>
+  );
+}
+
+/** The look of the template, as a TitleStyle (start point when "own look" is switched on). */
+function templateLook(template: string): TitleStyleLike {
+  return template === "title"
+    ? { outline: 4, box: false }
+    : { outline: 0, box: true, box_color: "#000000", box_opacity: 0.7, box_padding: template === "label" ? 10 : 14 };
+}
+
+/** Font, colours, outline, shadow, background box, fade (schema v5 TitleStyle). */
+function StyleSection({ pt, run }: { pt: PlacedTitle; run: Run }) {
+  const t = pt.title;
+  const own = (t as { style?: TitleStyleLike | null }).style ?? null;
+  const st = fullStyle(own);
+  const set = (patch: TitleStyleLike) =>
+    void run([{ op: "set_title", title_id: t.id, style: { ...st, ...patch } } as unknown as Operation]);
+  if (!own) {
+    return (
+      <Section title="Kiểu chữ">
+        <Readout>Đang dùng kiểu có sẵn của bố cục này.</Readout>
+        <div className="insp-actions">
+          <button
+            onClick={() =>
+              void run([
+                {
+                  op: "set_title",
+                  title_id: t.id,
+                  style: fullStyle(templateLook(t.template)),
+                } as unknown as Operation,
+              ])
+            }
+          >
+            <Palette size={14} aria-hidden="true" /> Tự chỉnh màu, nền, phông
+          </button>
+        </div>
+      </Section>
+    );
+  }
+  return (
+    <Section
+      title="Kiểu chữ"
+      actions={
+        <button
+          className="link-btn"
+          title="Bỏ kiểu riêng, về kiểu có sẵn của bố cục"
+          onClick={() => void run([{ op: "set_title", title_id: t.id, style_reset: true } as unknown as Operation])}
+        >
+          Về mặc định
+        </button>
+      }
+    >
+      <div className="insp-row">
+        <span className="field-label">Phông</span>
+        <select value={st.font} onChange={(e) => set({ font: e.target.value })} aria-label="Phông chữ">
+          {TITLE_FONTS.map((f) => (
+            <option key={f} value={f} style={{ fontFamily: f }}>
+              {f}
+            </option>
+          ))}
+        </select>
+        <IconButton
+          icon={<Bold size={15} />}
+          label="Chữ đậm"
+          active={st.bold}
+          onClick={() => set({ bold: !st.bold })}
+        />
+        <IconButton
+          icon={<Italic size={15} />}
+          label="Chữ nghiêng"
+          active={st.italic}
+          onClick={() => set({ italic: !st.italic })}
+        />
+      </div>
+      <ColorField label="Màu chữ" value={st.color} swatches={SWATCHES} onCommit={(color) => set({ color })} />
+
+      <div className="insp-sub">Viền</div>
+      <div className="insp-grid">
+        <Field
+          label="Dày"
+          unit="px"
+          value={st.outline}
+          min={0}
+          max={20}
+          step={0.5}
+          decimals={1}
+          onCommit={(v) => set({ outline: v })}
+        />
+      </div>
+      {st.outline > 0 && (
+        <ColorField
+          label="Màu viền"
+          value={st.outline_color}
+          swatches={SWATCHES}
+          onCommit={(c) => set({ outline_color: c })}
+        />
+      )}
+
+      <div className="insp-sub">Bóng đổ</div>
+      <div className="insp-grid">
+        <Field
+          label="Lệch"
+          unit="px"
+          value={st.shadow}
+          min={0}
+          max={20}
+          step={0.5}
+          decimals={1}
+          onCommit={(v) => set({ shadow: v })}
+        />
+      </div>
+      {st.shadow > 0 && (
+        <ColorField
+          label="Màu bóng"
+          value={st.shadow_color}
+          swatches={SWATCHES}
+          onCommit={(c) => set({ shadow_color: c })}
+        />
+      )}
+
+      <label className="insp-row insp-sub">
+        <input type="checkbox" checked={st.box} onChange={(e) => set({ box: e.target.checked })} />
+        Nền chữ
+      </label>
+      {st.box && (
+        <>
+          <ColorField
+            label="Màu nền"
+            value={st.box_color}
+            swatches={SWATCHES}
+            onCommit={(c) => set({ box_color: c })}
+          />
+          <div className="insp-grid">
+            <Field
+              label="Độ đậm"
+              unit="%"
+              value={Math.round(st.box_opacity * 100)}
+              min={0}
+              max={100}
+              decimals={0}
+              onCommit={(v) => set({ box_opacity: v / 100 })}
+            />
+            <Field
+              label="Đệm"
+              unit="px"
+              value={st.box_padding}
+              min={0}
+              max={60}
+              decimals={0}
+              hint="Khoảng cách từ chữ tới mép nền (khung cao 1080)"
+              onCommit={(v) => set({ box_padding: v })}
+            />
+          </div>
+        </>
+      )}
+
+      <div className="insp-grid">
+        <Field
+          label="Hiện dần"
+          unit="ms"
+          value={st.fade_ms}
+          min={0}
+          max={1000}
+          step={50}
+          decimals={0}
+          hint="Hiện dần lúc vào và tắt dần lúc ra; 0 = hiện ngay"
+          onCommit={(v) => set({ fade_ms: v })}
+        />
+      </div>
+    </Section>
   );
 }
 

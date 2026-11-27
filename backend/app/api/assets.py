@@ -53,6 +53,8 @@ def asset_out(a: Asset, kinds: set[str] | None = None) -> AssetOut:
         ref=ref,
         has_proxy=a.proxy_path is not None,
         has_thumbnails="thumbnails" in kinds,
+        # stills get their poster at ingest (no analysis); videos from the thumbnails analysis
+        has_poster=(get_settings().derived_dir / a.id / "poster.jpg").is_file(),
         has_transcript="transcript" in kinds,
         hidden=a.hidden_at is not None,
         created_at=a.created_at,

@@ -1,4 +1,4 @@
-"""Timeline schema v4 — see docs/timeline-schema.md.
+"""Timeline schema v5 — see docs/timeline-schema.md.
 
 All times are integer milliseconds. The main track is magnetic: a clip's
 position on the timeline is the sum of the durations of the clips before it.
@@ -9,7 +9,7 @@ from typing import Annotated, Final, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-SCHEMA_VERSION: Final = 4
+SCHEMA_VERSION: Final = 5
 
 AssetId = Annotated[str, Field(pattern=r"^ast_[A-Za-z0-9]{4,32}$")]
 ClipId = Annotated[str, Field(pattern=r"^clp_[A-Za-z0-9]{4,32}$")]
@@ -248,6 +248,32 @@ class Captions(_Frozen):
     items: tuple[Caption, ...] = ()
 
 
+# Fonts a text element may use: installed with Windows and complete for Vietnamese (decision
+# 0010: no downloaded fonts). The preview uses the same names, so it matches the render.
+TITLE_FONTS: Final = ("Arial", "Segoe UI", "Tahoma", "Verdana", "Times New Roman", "Georgia",
+                      "Bahnschrift", "Cambria", "Calibri")  # fmt: skip
+TitleFont = Literal["Arial", "Segoe UI", "Tahoma", "Verdana", "Times New Roman", "Georgia",
+                    "Bahnschrift", "Cambria", "Calibri"]  # fmt: skip
+
+
+class TitleStyle(_Frozen):
+    """Look of one text element (v5). Sizes are pixels at 1080p, scaled to the output height."""
+
+    font: TitleFont = "Arial"
+    bold: bool = True
+    italic: bool = False
+    color: HexColor = "#FFFFFF"
+    outline: float = Field(default=4, ge=0, le=20)
+    outline_color: HexColor = "#000000"
+    shadow: float = Field(default=0, ge=0, le=20, description="Offset of the drop shadow")
+    shadow_color: HexColor = "#000000"
+    box: bool = Field(default=False, description="A background box behind the text")
+    box_color: HexColor = "#000000"
+    box_opacity: float = Field(default=0.7, ge=0, le=1)
+    box_padding: float = Field(default=14, ge=0, le=60)
+    fade_ms: int = Field(default=250, ge=0, le=1000, description="Fade in and out")
+
+
 class Title(_Frozen):
     """A text element from a template (decision 0006 §4): `title` (big, centred),
     `lower_third` (name + description, bottom left), `label` (small, top left).
@@ -266,12 +292,15 @@ class Title(_Frozen):
     rotation: Rotation = 0
     size: int | None = Field(default=None, ge=8, le=600, description="Font size at 1080p")
     opacity: float = Field(default=1.0, ge=0.05, le=1)
+    # v5: own look; None = the template's built-in look (as before v5)
+    style: TitleStyle | None = None
 
     @property
     def placed(self) -> bool:
         """Rendered at (x, y) with rotation/size, instead of the template's fixed layout."""
         return (
-            self.x is not None
+            self.style is not None
+            or self.x is not None
             or self.y is not None
             or self.rotation != 0
             or (self.size is not None)
@@ -294,7 +323,7 @@ class PlacedClip(_Frozen):
 
 
 class Timeline(_Frozen):
-    schema_version: Literal[4] = 4
+    schema_version: Literal[5] = 5
     output: OutputSettings = DEFAULT_OUTPUT
     assets: dict[AssetId, AssetRef] = Field(default_factory=dict)
     main: MainTrack = MainTrack()

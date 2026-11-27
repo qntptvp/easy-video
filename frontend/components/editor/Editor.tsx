@@ -1353,6 +1353,7 @@ export default function Editor({ projectId }: { projectId: string }) {
                   op: "set_title",
                   title_id: id,
                   duration_ms: a.duration,
+                  style_reset: false,
                   text: null,
                   subtitle: null,
                   template: null,

@@ -72,6 +72,7 @@ class AssetOut(BaseModel):
     ref: AssetRef | None
     has_proxy: bool
     has_thumbnails: bool = False
+    has_poster: bool = Field(default=False, description="A poster image exists (library thumbnail)")
     has_transcript: bool = False
     hidden: bool = False
     created_at: datetime

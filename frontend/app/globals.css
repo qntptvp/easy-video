@@ -1582,3 +1582,96 @@ button svg {
   background: var(--border);
   margin: 0 var(--sp-1);
 }
+
+/* ---------- text templates (presets) and text styles ---------- */
+
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+
+.preset-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-1);
+  padding: var(--sp-1);
+  min-height: 0;
+  background: var(--panel-2);
+}
+
+.preset-view {
+  container-type: size;
+  aspect-ratio: 16 / 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 3px;
+  background: linear-gradient(135deg, #5b6b7d, #2c3440);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.preset-label {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.title-own {
+  text-align: center;
+  white-space: pre;
+}
+
+.insp-sub {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  margin-top: var(--sp-1);
+}
+
+.link-btn {
+  min-height: 0;
+  padding: 0 var(--sp-1);
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: var(--fs-sm);
+}
+
+.colorfield {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.colorfield input[type="color"] {
+  width: 32px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  background: none;
+}
+
+.swatches {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.swatch {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+}
+
+.swatch[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

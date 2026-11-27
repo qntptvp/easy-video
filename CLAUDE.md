@@ -132,6 +132,7 @@ docker-compose.yml
 | 2c. Lời thoại & phụ đề | Chép lời sạch hơn, cắt theo chữ, bỏ tiếng đệm, phụ đề (schema v3) in vào video, xuất SRT — `docs/captions-proposal.md`, `docs/decisions/0008-captions.md` | Xong (2026-11-26), người dùng xác nhận 2026-11-27 |
 | 2d. Chất lượng lời thoại | Làm sạch từ khi chép lời, từ điển của kênh — `docs/next-phases-plan.md` mục 1 | Xong 2026-11-27 (`docs/decisions/0009-glossary.md`); tiếng đệm, karaoke để sau |
 | 2e. Chỉnh sửa nâng cao | Panel đổi kích thước, preset nền tảng + video Short, lớp phủ ảnh/video/chữ (schema v4), trim item — `docs/editing-v4-proposal.md` | Xong 2026-11-27 (E1–E4) |
+| 2f. Giao diện & kiểu chữ | Bố cục U1–U4 (`docs/ui-design-proposal.md`, skill `editor-ui`); kiểu chữ + 9 mẫu (schema v5, `docs/decisions/0010-text-styles.md`) | Xong 2026-11-27 |
 | 3. Agent | Phạm vi và cách chạy: `docs/agent-scope-proposal.md` (chưa chọn công nghệ; Agent SDK không dùng được đăng nhập claude.ai) | **Hoãn** (người dùng, 2026-11-27): ưu tiên 2e trước |
 | 4. YouTube | Upload, hẹn lịch, bình luận, có bước duyệt | Chưa |
 

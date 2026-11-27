@@ -34,7 +34,17 @@ def _v3_to_v4(data: Json) -> Json:
     return data
 
 
-MIGRATIONS: dict[int, Callable[[Json], Json]] = {1: _v1_to_v2, 2: _v2_to_v3, 3: _v3_to_v4}
+def _v4_to_v5(data: Json) -> Json:
+    """v5 adds Title.style (None = the template's look, as in v4): defaults only."""
+    return data
+
+
+MIGRATIONS: dict[int, Callable[[Json], Json]] = {
+    1: _v1_to_v2,
+    2: _v2_to_v3,
+    3: _v3_to_v4,
+    4: _v4_to_v5,
+}
 
 
 class UnsupportedSchemaVersion(Exception):

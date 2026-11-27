@@ -20,6 +20,7 @@ from app.schemas.timeline import (
     Rational,
     Rotation,
     TitleId,
+    TitleStyle,
     TitleTemplate,
     TrackId,
     Transform,
@@ -335,6 +336,7 @@ class AddTitle(_Op):
     y: float | None = Field(default=None, ge=-0.5, le=1.5)
     rotation: Rotation = 0
     size: int | None = Field(default=None, ge=8, le=600, description="Default: the template's")
+    style: TitleStyle | None = Field(default=None, description="Own look; default: the template's")
 
 
 class SetTitle(_Op):
@@ -351,13 +353,17 @@ class SetTitle(_Op):
     rotation: Rotation | None = None
     size: int | None = Field(default=None, ge=8, le=600)
     opacity: float | None = Field(default=None, ge=0.05, le=1)
+    style: TitleStyle | None = Field(default=None, description="Replace the whole look")
+    style_reset: bool = Field(default=False, description="Back to the template's look")
 
     @model_validator(mode="after")
     def _something(self) -> Self:
         fields = (self.text, self.subtitle, self.template, self.duration_ms, self.x, self.y,
-                  self.rotation, self.size, self.opacity)  # fmt: skip
-        if all(v is None for v in fields):
+                  self.rotation, self.size, self.opacity, self.style)  # fmt: skip
+        if all(v is None for v in fields) and not self.style_reset:
             raise ValueError("set_title needs at least one field")
+        if self.style is not None and self.style_reset:
+            raise ValueError("style and style_reset exclude each other")
         return self
 
 

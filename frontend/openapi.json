@@ -1832,6 +1832,57 @@
         }
       }
     },
+    "/api/title-presets": {
+      "get": {
+        "tags": [
+          "titles"
+        ],
+        "summary": "List Title Presets",
+        "operationId": "list_title_presets",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TitlePreset"
+                  },
+                  "type": "array",
+                  "title": "Response List Title Presets"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/title-presets/fonts": {
+      "get": {
+        "tags": [
+          "titles"
+        ],
+        "summary": "List Title Fonts",
+        "description": "Fonts a text element may use (installed with Windows, complete for Vietnamese).",
+        "operationId": "list_title_fonts",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "title": "Response List Title Fonts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -2085,6 +2136,17 @@
             ],
             "title": "Size",
             "description": "Default: the template's"
+          },
+          "style": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TitleStyle"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Own look; default: the template's"
           }
         },
         "additionalProperties": false,
@@ -2266,6 +2328,12 @@
           "has_thumbnails": {
             "type": "boolean",
             "title": "Has Thumbnails",
+            "default": false
+          },
+          "has_poster": {
+            "type": "boolean",
+            "title": "Has Poster",
+            "description": "A poster image exists (library thumbnail)",
             "default": false
           },
           "has_transcript": {
@@ -4292,6 +4360,23 @@
               }
             ],
             "title": "Opacity"
+          },
+          "style": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TitleStyle"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replace the whole look"
+          },
+          "style_reset": {
+            "type": "boolean",
+            "title": "Style Reset",
+            "description": "Back to the template's look",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -4640,9 +4725,9 @@
         "properties": {
           "schema_version": {
             "type": "integer",
-            "const": 4,
+            "const": 5,
             "title": "Schema Version",
-            "default": 4
+            "default": 5
           },
           "output": {
             "$ref": "#/components/schemas/OutputSettings",
@@ -4848,6 +4933,16 @@
             "minimum": 0.05,
             "title": "Opacity",
             "default": 1.0
+          },
+          "style": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TitleStyle"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -4860,6 +4955,179 @@
         ],
         "title": "Title",
         "description": "A text element from a template (decision 0006 §4): `title` (big, centred),\n`lower_third` (name + description, bottom left), `label` (small, top left).\nAnchored to a clip like b-roll: it moves with the clip, and goes when the clip is deleted."
+      },
+      "TitlePreset": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]+$",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "hint": {
+            "type": "string",
+            "title": "Hint"
+          },
+          "template": {
+            "type": "string",
+            "enum": [
+              "title",
+              "lower_third",
+              "label"
+            ],
+            "title": "Template"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "title": "Y"
+          },
+          "size": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 8.0,
+            "title": "Size"
+          },
+          "style": {
+            "$ref": "#/components/schemas/TitleStyle"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "hint",
+          "template",
+          "text",
+          "x",
+          "y",
+          "size",
+          "style"
+        ],
+        "title": "TitlePreset"
+      },
+      "TitleStyle": {
+        "properties": {
+          "font": {
+            "type": "string",
+            "enum": [
+              "Arial",
+              "Segoe UI",
+              "Tahoma",
+              "Verdana",
+              "Times New Roman",
+              "Georgia",
+              "Bahnschrift",
+              "Cambria",
+              "Calibri"
+            ],
+            "title": "Font",
+            "default": "Arial"
+          },
+          "bold": {
+            "type": "boolean",
+            "title": "Bold",
+            "default": true
+          },
+          "italic": {
+            "type": "boolean",
+            "title": "Italic",
+            "default": false
+          },
+          "color": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Color",
+            "default": "#FFFFFF"
+          },
+          "outline": {
+            "type": "number",
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Outline",
+            "default": 4
+          },
+          "outline_color": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Outline Color",
+            "default": "#000000"
+          },
+          "shadow": {
+            "type": "number",
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Shadow",
+            "description": "Offset of the drop shadow",
+            "default": 0
+          },
+          "shadow_color": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Shadow Color",
+            "default": "#000000"
+          },
+          "box": {
+            "type": "boolean",
+            "title": "Box",
+            "description": "A background box behind the text",
+            "default": false
+          },
+          "box_color": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Box Color",
+            "default": "#000000"
+          },
+          "box_opacity": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Box Opacity",
+            "default": 0.7
+          },
+          "box_padding": {
+            "type": "number",
+            "maximum": 60.0,
+            "minimum": 0.0,
+            "title": "Box Padding",
+            "default": 14
+          },
+          "fade_ms": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Fade Ms",
+            "description": "Fade in and out",
+            "default": 250
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "TitleStyle",
+        "description": "Look of one text element (v5). Sizes are pixels at 1080p, scaled to the output height."
       },
       "Track": {
         "properties": {

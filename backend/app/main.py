@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.routing import APIRoute
 
-from app.api import assets, glossary, jobs, projects
+from app.api import assets, glossary, jobs, projects, title_presets
 from app.config import get_settings
 
 
@@ -30,6 +30,7 @@ def create_app() -> FastAPI:
     app.include_router(assets.router)
     app.include_router(jobs.router)
     app.include_router(glossary.router)
+    app.include_router(title_presets.router)
 
     @app.get("/api/health", tags=["meta"])
     async def health() -> dict[str, str]:

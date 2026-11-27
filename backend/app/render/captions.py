@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.schemas.timeline import TEMPLATE_PLACE, CaptionStyle, Timeline
+from app.schemas.timeline import TEMPLATE_PLACE, CaptionStyle, Timeline, TitleStyle
 
 REFERENCE_HEIGHT = 1080  # CaptionStyle sizes are given for a 1080-pixel-high frame
 
@@ -28,6 +28,7 @@ class TitleEvent:
     rotation: float = 0
     size: int | None = None
     opacity: float = 1.0
+    style: TitleStyle | None = None  # v5: own look (None = the template's)
 
 
 def title_events(tl: Timeline) -> list[TitleEvent]:
@@ -44,7 +45,7 @@ def title_events(tl: Timeline) -> list[TitleEvent]:
                     s, e, t.template, t.text, t.subtitle,
                     x=dx if t.x is None else t.x, y=dy if t.y is None else t.y,
                     rotation=t.rotation, size=dsize if t.size is None else t.size,
-                    opacity=t.opacity,
+                    opacity=t.opacity, style=t.style,
                 ))  # fmt: skip
             else:
                 out.append(TitleEvent(s, e, t.template, t.text, t.subtitle))
@@ -127,9 +128,49 @@ def _title_styles(font: str, k: float) -> list[str]:
 TITLE_STYLE = {"title": "Title", "lower_third": "Lower", "label": "Label"}
 
 
+def _own_styles(
+    name: str, st: TitleStyle, size: int, k: float, opacity: float = 1.0
+) -> list[tuple[str, str]]:
+    """(style name, ASS Style line) for a text element with its own look, bottom layer first.
+
+    libass draws a background box with BorderStyle 3, in the outline colour and with the outline
+    width as padding, so it cannot outline the glyphs at the same time: box + outline = a box
+    layer (text drawn invisible) under an outlined text layer. The element's opacity is folded
+    into every colour (an alpha tag would override the invisible text and the box alpha).
+    """
+
+    def col(hex_rgb: str, alpha: int = 0) -> str:
+        return _ass_color(hex_rgb, 255 - round((255 - alpha) * opacity))
+
+    def line(
+        n: str, primary: str, outline_col: str, border: int, outline: float, shadow: float
+    ) -> str:
+        return (
+            f"Style: {n},{st.font},{max(1, round(size * k))},{primary},&H000000FF,{outline_col},"
+            f"{col(st.shadow_color, 0x80)},{-1 if st.bold else 0},{-1 if st.italic else 0},"
+            f"0,0,100,100,0,0,{border},{round(outline * k, 1)},{round(shadow * k, 1)},5,0,0,0,1"
+        )
+
+    text = col(st.color)
+    stroke = col(st.outline_color)
+    if not st.box:
+        return [(name, line(name, text, stroke, 1, st.outline, st.shadow))]
+    box = col(st.box_color, round(255 * (1 - st.box_opacity)))
+    if st.outline <= 0:
+        return [(name, line(name, text, box, 3, st.box_padding, st.shadow))]
+    return [
+        (f"{name}b", line(f"{name}b", col(st.color, 0xFF), box, 3, st.box_padding, st.shadow)),
+        (name, line(name, text, stroke, 1, st.outline, 0)),
+    ]
+
+
 def _title_text(ev: TitleEvent, k: float, width: int, height: int) -> str:
     text = _ass_text(ev.text)
-    fade = "\\fad(250,250)" if ev.template == "title" else ""
+    if ev.style is not None:
+        f = ev.style.fade_ms
+        fade = f"\\fad({f},{f})" if f else ""
+    else:
+        fade = "\\fad(250,250)" if ev.template == "title" else ""
     sub_size = 38
     if ev.x is not None and ev.y is not None:
         # free element: centred on (x, y), rotated clockwise (ASS \frz is counter-clockwise)
@@ -138,7 +179,7 @@ def _title_text(ev: TitleEvent, k: float, width: int, height: int) -> str:
         alpha = round(255 * (1 - ev.opacity))
         tags = (f"\\an5\\pos({ev.x * width:.1f},{ev.y * height:.1f})"
                 f"\\frz{-ev.rotation:.2f}\\fs{max(1, round(size * k))}")  # fmt: skip
-        if alpha:
+        if alpha and ev.style is None:  # own look: the opacity is in its colours
             tags += f"\\alpha&H{alpha:02X}&"
         head = "{" + tags + fade + "}"
     else:
@@ -179,9 +220,18 @@ def to_ass(
         f"{back},{-1 if style.bold else 0},0,0,0,100,100,0,0,{border_style},{outline},0,"
         f"{ALIGN[style.position]},{margin_h},{margin_h},{margin_v},1\n"
         + "".join(line + "\n" for line in _title_styles(style.font, k))
+        + "{own_styles}"
         + "\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    )
+    # text elements with their own look: one or two styles each (see _own_styles)
+    own: dict[int, list[tuple[str, str]]] = {}
+    for n, tev in enumerate(titles or []):
+        if tev.style is not None:
+            own[n] = _own_styles(f"T{n}", tev.style, tev.size or 54, k, tev.opacity)
+    header = header.replace(
+        "{own_styles}", "".join(ln + "\n" for styles in own.values() for _, ln in styles)
     )
     lines = []
     for ev in events:
@@ -190,13 +240,17 @@ def to_ass(
             continue
         when = f"{_ass_time(max(0, s))},{_ass_time(e)}"
         lines.append(f"Dialogue: 0,{when},Default,,0,0,0,,{_ass_text(ev.text)}")
-    for tev in titles or []:
+    for n, tev in enumerate(titles or []):
         s, e = tev.start_ms - offset_ms, tev.end_ms - offset_ms
         if e <= 0:
             continue
         when = f"{_ass_time(max(0, s))},{_ass_time(e)}"
         body = _title_text(tev, k, width, height)
-        lines.append(f"Dialogue: 1,{when},{TITLE_STYLE[tev.template]},,0,0,0,,{body}")
+        if n in own:
+            for layer, (name, _) in enumerate(own[n], start=1):
+                lines.append(f"Dialogue: {layer},{when},{name},,0,0,0,,{body}")
+        else:
+            lines.append(f"Dialogue: 1,{when},{TITLE_STYLE[tev.template]},,0,0,0,,{body}")
     return header + "\n".join(lines) + ("\n" if lines else "")
 
 

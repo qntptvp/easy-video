@@ -11,7 +11,14 @@ from app.operations import OpContext, OperationError, apply_operation, apply_ope
 from app.render.plan import RenderSource
 from app.render.runner import render_timeline
 from app.schemas.operations import InsertClip, SetClipFrame, SetOutput
-from app.schemas.timeline import AssetRef, OutputSettings, Rational, Timeline, empty_timeline
+from app.schemas.timeline import (
+    SCHEMA_VERSION,
+    AssetRef,
+    OutputSettings,
+    Rational,
+    Timeline,
+    empty_timeline,
+)
 from app.services.migrations import load_timeline
 from tests.media_helpers import FFMPEG, FFPROBE, close, pixel
 
@@ -33,7 +40,7 @@ def base() -> Timeline:
 
 def test_defaults_and_migration_from_v3() -> None:
     tl = base()
-    assert tl.schema_version == 4 and tl.output.fit == "contain"
+    assert tl.schema_version == SCHEMA_VERSION and tl.output.fit == "contain"
     assert tl.main.clips[0].frame_x == 0.5
     v3 = {
         "schema_version": 3,
@@ -44,7 +51,11 @@ def test_defaults_and_migration_from_v3() -> None:
         "captions": {"items": []},
     }
     t = load_timeline(v3)
-    assert t.schema_version == 4 and t.output.fit == "contain" and t.main.clips[0].frame_x == 0.5
+    assert (
+        t.schema_version == SCHEMA_VERSION
+        and t.output.fit == "contain"
+        and t.main.clips[0].frame_x == 0.5
+    )
 
 
 def test_set_output_fit_and_clip_frame() -> None:
