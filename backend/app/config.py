@@ -71,6 +71,11 @@ class Settings(BaseSettings):
         return self.data_dir / "tmp"
 
     @property
+    def glossary_path(self) -> Path:
+        """Channel glossary (user data, edited in the UI; not removed by `clean`)."""
+        return self.data_dir / "glossary.txt"
+
+    @property
     def models_dir(self) -> Path:
         """Downloaded ML models (Whisper). Not intermediate: `clean` keeps it unless --models."""
         return self.data_dir / "models"

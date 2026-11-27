@@ -17,6 +17,7 @@ from typing import Any, Protocol
 
 import numpy as np
 
+from app.analysis.glossary import apply_fixes
 from app.analysis.speech import extract_audio_args
 from app.media.ffmpeg import CancelFn, ProgressFn, run_ffmpeg
 from app.schemas.analysis import (
@@ -305,6 +306,7 @@ def _transcribe_sync(
         audio,
         language=params.language,
         beam_size=params.beam_size,
+        hotwords=params.hotwords,
         word_timestamps=True,
         vad_filter=True,  # skips non-speech: faster, and fewer hallucinations in silence
         **DECODE_OPTIONS,
@@ -321,6 +323,7 @@ def _transcribe_sync(
         state.progress = min(1.0, max(state.progress, _ms(seg.end) / duration_ms))
     out.sort(key=lambda x: x.start_ms)
     out = clean_blips(out, duration_ms)
+    out, _ = apply_fixes(out, tuple((tuple(w.split()), tuple(r.split())) for w, r in params.fixes))
     return TranscriptAnalysis(
         duration_ms=duration_ms,
         language=getattr(info, "language", None) or params.language,

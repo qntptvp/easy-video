@@ -52,6 +52,10 @@ class TranscriptParams(_M):
     compute_type: str
     language: str | None = Field(default=None, description="Forced language; null = auto-detect")
     beam_size: int = 5
+    hotwords: str | None = Field(default=None, description="From the channel glossary")
+    fixes: list[tuple[str, str]] = Field(
+        default_factory=list, description="Glossary fix rules applied after transcription"
+    )
 
 
 class TranscriptWord(_M):

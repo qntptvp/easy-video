@@ -11,6 +11,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.analysis.glossary import Glossary, parse_glossary
 from app.analysis.probe import ProbeError, ProbeResult, probe_file
 from app.analysis.proxy import build_proxy_args
 from app.analysis.scenes import detect_scenes
@@ -275,6 +276,14 @@ async def needs_transcript(session: AsyncSession, asset_id: str) -> bool:
 # ------------------------------------------------------------------ transcribe_asset
 
 
+def load_glossary(s: Settings) -> Glossary:
+    """The channel glossary (DATA_DIR/glossary.txt); empty if not saved yet."""
+    path = s.glossary_path
+    if not path.is_file():
+        return Glossary()
+    return parse_glossary(path.read_text(encoding="utf-8"))
+
+
 async def transcribe_asset(ctx: JobContext) -> dict[str, Any]:
     """Speech-to-text (faster-whisper) of one asset. Re-running replaces the transcript.
 
@@ -299,9 +308,11 @@ async def transcribe_asset(ctx: JobContext) -> dict[str, Any]:
         )
     except TranscriptionUnavailable as e:
         raise PermanentJobError(str(e)) from e
+    gl = load_glossary(s)
     params = TranscriptParams(
         model=rt.model, device=rt.device, compute_type=rt.compute_type,
         language=language, beam_size=s.whisper_beam_size,
+        hotwords=gl.hotwords, fixes=[(w, r) for w, r in gl.fix_rules()],
     )  # fmt: skip
 
     no_speech = (
