@@ -198,6 +198,9 @@ async def render(ctx: JobContext) -> dict[str, Any]:
         "frames": outcome.frames,
         "chunks": outcome.chunks,
         "size_bytes": out.stat().st_size,
+        # captions of this version (the SRT to upload with this file; 0 = none)
+        "captions": len(tl.captions.items),
+        "captions_burnt": bool(tl.captions.items) and not tl.captions.muted,
     }
 
 

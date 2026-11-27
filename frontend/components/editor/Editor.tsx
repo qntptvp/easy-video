@@ -918,6 +918,9 @@ export default function Editor({ projectId }: { projectId: string }) {
               jobs={renderJobs}
               onError={notify}
               onChanged={() => void loadJobs()}
+              captions={timeline?.captions?.items?.length ?? 0}
+              captionsMuted={!!timeline?.captions?.muted}
+              run={run}
             />
           )}
           {state && (

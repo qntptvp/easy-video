@@ -137,6 +137,7 @@ async def test_edit_undo_redo_render_flow(client: httpx.AsyncClient, tmp_path: P
     job = (await client.get(f"/api/jobs/{job_id}")).json()
     assert job["status"] == "succeeded", job
     assert job["result"]["version"] == 3 and job["progress"] == 1.0
+    assert job["result"]["captions"] == 0 and job["result"]["captions_burnt"] is False
 
     r = await client.get(f"/api/jobs/{job_id}/output")
     assert r.status_code == 200 and r.headers["content-type"] == "video/mp4"

@@ -1675,3 +1675,12 @@ button svg {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+
+.render-opt {
+  margin-bottom: var(--sp-2);
+}
+
+.render-hint {
+  font-size: var(--fs-sm);
+  margin-bottom: var(--sp-2);
+}

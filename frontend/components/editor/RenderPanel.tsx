@@ -1,6 +1,6 @@
 "use client";
 
-import { api, errorMessage, renderOutputUrl, type Job } from "@/lib/api";
+import { API_URL, api, errorMessage, renderOutputUrl, type Job, type Operation } from "@/lib/api";
 import { formatMs } from "@/lib/timeline-math";
 
 type Props = {
@@ -10,6 +10,10 @@ type Props = {
   jobs: Job[];
   onError: (msg: string) => void;
   onChanged: () => void;
+  /** captions of the current timeline: how many, and whether they are burnt into renders */
+  captions: number;
+  captionsMuted: boolean;
+  run: (ops: Operation[]) => Promise<boolean>;
 };
 
 const STATUS_VI: Record<Job["status"], string> = {
@@ -21,7 +25,18 @@ const STATUS_VI: Record<Job["status"], string> = {
   cancelled: "đã huỷ",
 };
 
-export default function RenderPanel({ projectId, version, canRender, jobs, onError, onChanged }: Props) {
+export default function RenderPanel({
+  projectId,
+  version,
+  canRender,
+  jobs,
+  onError,
+  onChanged,
+  captions,
+  captionsMuted,
+  run,
+}: Props) {
+  const srtUrl = (v: number) => `${API_URL}/api/projects/${projectId}/captions.srt?version=${v}`;
   async function render() {
     const { error } = await api.POST("/api/projects/{project_id}/renders", {
       params: { path: { project_id: projectId } },
@@ -46,12 +61,38 @@ export default function RenderPanel({ projectId, version, canRender, jobs, onErr
   return (
     <div style={{ marginTop: 20 }}>
       <h2>Render</h2>
+      {captions > 0 ? (
+        <label
+          className="row render-opt"
+          title="Cùng một cài đặt với biểu tượng con mắt ở đầu làn Phụ đề trên timeline"
+        >
+          <input
+            type="checkbox"
+            checked={!captionsMuted}
+            onChange={() => void run([{ op: "set_caption_track", muted: !captionsMuted }])}
+          />
+          In phụ đề vào video ({captions} câu)
+        </label>
+      ) : (
+        <div className="muted render-opt">Project chưa có phụ đề.</div>
+      )}
+      {captions > 0 && !captionsMuted && (
+        <div className="muted render-hint">
+          Sẽ upload file SRT lên YouTube? Bỏ chọn ô trên, kẻo phụ đề hiện hai lần.
+        </div>
+      )}
       <button className="primary" disabled={!canRender} onClick={render}>
         Render MP4 (phiên bản {version})
       </button>
       <div className="list" style={{ marginTop: 10 }}>
         {jobs.map((j) => {
-          const r = j.result as { version?: number; encoder?: string; duration_ms?: number } | null;
+          const r = j.result as {
+            version?: number;
+            encoder?: string;
+            duration_ms?: number;
+            captions?: number;
+            captions_burnt?: boolean;
+          } | null;
           const v = (j.payload as { version?: number }).version;
           return (
             <div key={j.id} className="asset">
@@ -72,14 +113,28 @@ export default function RenderPanel({ projectId, version, canRender, jobs, onErr
                 </>
               )}
               {j.status === "succeeded" && r && (
-                <div className="row">
-                  <a href={renderOutputUrl(j.id)} download>
-                    Tải MP4
-                  </a>
-                  <span className="muted mono">
-                    {r.duration_ms !== undefined && formatMs(r.duration_ms)} · {r.encoder}
-                  </span>
-                </div>
+                <>
+                  <div className="row">
+                    <a href={renderOutputUrl(j.id)} download>
+                      Tải MP4
+                    </a>
+                    {/* the SRT of the same version, so its timing matches this file;
+                        renders made before captions were recorded: offered anyway */}
+                    {v !== undefined && (r.captions === undefined || r.captions > 0) && (
+                      <a href={srtUrl(v)} download title="Phụ đề của đúng phiên bản này, để upload lên YouTube">
+                        Tải SRT
+                      </a>
+                    )}
+                    <span className="muted mono">
+                      {r.duration_ms !== undefined && formatMs(r.duration_ms)} · {r.encoder}
+                    </span>
+                  </div>
+                  {r.captions !== undefined && r.captions > 0 && (
+                    <div className="muted render-hint">
+                      {r.captions_burnt ? "Phụ đề đã in vào video" : "Phụ đề không in vào video (dùng file SRT)"}
+                    </div>
+                  )}
+                </>
               )}
               {(j.status === "failed" || j.status === "cancelled") && (
                 <>
