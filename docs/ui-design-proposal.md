@@ -1,0 +1,110 @@
+# Đề xuất thiết kế giao diện trang dựng (sắp xếp lại trước khi thêm tính năng)
+
+> Trạng thái: **CHỜ DUYỆT** (2026-11-27). Đã làm trước 2 việc người dùng yêu cầu (commit `ae840b4`):
+> - bấm vào preview không còn phát/dừng;
+> - Delete xoá bất cứ thứ gì đang chọn.
+>
+> Yêu cầu của người dùng: bố trí giao diện cẩn thận ngay từ đầu, để mỗi lần thêm chức năng không làm rối thêm và vẫn dễ thao tác.
+
+## 1. Hiện trạng: chỗ nào đang rối
+
+Giao diện lớn dần theo từng giai đoạn, mỗi tính năng tự gắn nút vào chỗ còn trống:
+
+| Khu vực | Đang có | Vấn đề |
+|---|---|---|
+| Thanh trên | Tên, hoàn tác/làm lại, nút thu panel, một dòng dài liệt kê phím tắt | Dòng phím tắt chiếm chỗ; không có nút Xuất video ở chỗ dễ thấy |
+| Thư viện | Mỗi file có tới 5 nút (+Cuối, +Tại playhead, B-roll/Cảnh chèn, Lớp phủ, Nhạc nền) cộng trạng thái phân tích | Thẻ file cao, khó lướt; chưa kéo thả được từ thư viện vào timeline hay preview |
+| Khung phải | 4 tab: "Clip & render", "Lời thoại", "Phụ đề", "Chữ" | Lẫn ba loại khác nhau: **thuộc tính** của thứ đang chọn (clip), **công cụ** (lời thoại, phụ đề), **xuất** (render, lịch sử) |
+| Thuộc tính | Clip ở tab Clip; b-roll và lớp phủ ở thanh dưới timeline; chữ ở tab Chữ; phụ đề ở tab Phụ đề | Mỗi loại một chỗ, phải nhớ thứ nào chỉnh ở đâu |
+| Thanh công cụ timeline | 10 nút cùng một hàng (tách, đánh dấu vào/ra, cắt vùng, xoá, Tạo Short, tự cắt khoảng lặng, bỏ tiếng đệm, zoom…) | Thao tác cơ bản, công cụ tự động và xuất Short trộn lẫn; màn hẹp thì tràn |
+| Track phụ | Mỗi track một thanh ngang **trên** timeline (tên, tắt tiếng, âm lượng, ducking), cộng một thanh cho item đang chọn | Mất nhiều chiều cao; điều khiển track nằm xa làn của nó |
+
+## 2. Bố cục đề xuất (theo kiểu trình dựng phổ biến)
+
+```
+┌─────────────────────────── Thanh trên ────────────────────────────────────────┐
+│ ← Tên project   ↶ ↷        [Trình bày: ◧ ◨]   ? phím tắt      [Xuất video ▾]  │
+├──────────────┬───────────────────────────────────────────┬────────────────────┤
+│ Khung trái   │            Preview                        │ Khung phải         │
+│ (tab):       │   ┌───────────────────────────┐           │ THUỘC TÍNH         │
+│ • Thư viện   │   │ khung đầu ra, element kéo │           │ của thứ đang chọn  │
+│ • Chữ        │   │ thả, xoay, đổi cỡ          │           │ (clip / b-roll /   │
+│ • Lời thoại  │   └───────────────────────────┘           │ lớp phủ / chữ /    │
+│ • Phụ đề     │  ▶ 00:12.300 / 04:56   [vừa khung] [lưới] │ phụ đề). Không     │
+│              │                                           │ chọn gì: đầu ra    │
+├──────────────┴───────────────────────────────────────────┴────────────────────┤
+│ Thanh timeline: [✂ Tách][I][O][Cắt][Xoá] │ [Tự động ▾] │ [📱 Short] │ zoom     │
+├──────────┬────────────────────────────────────────────────────────────────────┤
+│ Đầu track│ thước thời gian                                                    │
+│ Chữ   👁 │ ▭▭▭                                                                │
+│ Lớp phủ👁│      ▭▭▭▭                                                          │
+│ B-roll 🔇│   ▭▭▭▭▭                                                            │
+│ Chính  🔊│ ████████████████████████████████                                   │
+│ Phụ đề 👁│ ▭ ▭ ▭ ▭ ▭ ▭                                                         │
+│ Nhạc  🔊 │ ════════════════════════════                                       │
+└──────────┴────────────────────────────────────────────────────────────────────┘
+```
+
+### 2.1 Mỗi khu vực một vai trò
+
+| Khu vực | Vai trò | Gồm |
+|---|---|---|
+| **Khung trái** | Thứ để **thêm** vào video | Tab Thư viện (file), Chữ (mẫu chữ), Lời thoại (đọc, tìm, chọn chữ để cắt), Phụ đề (tạo từ lời thoại, danh sách câu) |
+| **Preview** | **Xem** và **đặt chỗ** trực tiếp | Khung đầu ra, element tự do, thanh phát nhỏ |
+| **Khung phải** | **Thuộc tính** của đúng một thứ đang chọn | Nội dung đổi theo thứ được chọn; không chọn gì thì là thiết lập đầu ra (nền tảng, fps, cách lấp khung) |
+| **Timeline** | **Thời gian**: cắt, sắp xếp, độ dài | Một thanh công cụ gọn, đầu track bên trái mỗi làn |
+| **Thanh trên** | Việc của cả project | Hoàn tác, **Xuất video** (render, tải MP4/SRT, lịch sử phiên bản), trợ giúp phím tắt |
+
+### 2.2 Khung thuộc tính: cùng một khuôn cho mọi loại
+
+Thứ tự các nhóm luôn giống nhau. Nhóm nào không áp dụng cho loại đang chọn thì ẩn đi.
+
+1. **Tiêu đề**: loại + tên (ví dụ "Lớp phủ · logo.png"), nút xoá.
+2. **Thời gian**: bắt đầu, độ dài; vào/ra nguồn với video và nhạc.
+3. **Biến đổi** (element trên hình): x, y, cỡ, góc, lật ngang/dọc, độ đậm; nút "đặt lại".
+4. **Nội dung** (chữ): chữ, dòng phụ, mẫu kiểu, cỡ chữ.
+5. **Âm thanh**: âm lượng, fade vào/ra; với track nhạc thêm ducking.
+6. **Khung** (clip chính, khi lấp kiểu "cắt hai bên"): vị trí khung.
+
+### 2.3 Quy tắc thao tác (áp dụng cho mọi tính năng mới)
+
+| Quy tắc | Cách làm |
+|---|---|
+| Chọn | Mỗi lúc chỉ **một** thứ được chọn, trên timeline hoặc trên preview; chọn ở chỗ này thì chỗ kia sáng theo |
+| Xoá | **Delete/Backspace** xoá thứ đang chọn; **Esc** bỏ chọn |
+| Phát | **Space** hoặc nút ▶; bấm vào preview không bao giờ phát/dừng (đã làm) |
+| Thêm | Kéo từ khung trái thả vào timeline hoặc preview. Nút "+" chỉ còn một cái cho mỗi thẻ (thêm tại playhead, kiểu hợp lý nhất cho loại file đó) |
+| Thao tác phụ | Chuột phải: menu ngữ cảnh (tách, nhân đôi, chuyển thành lớp phủ hay cảnh chèn, xoá…) thay vì thêm nút |
+| Công cụ tự động | Gom vào một menu **"Tự động ▾"** (tự cắt khoảng lặng, bỏ tiếng đệm, tạo phụ đề). Luôn xem trước rồi mới áp dụng |
+| Thông báo | Một chỗ duy nhất (góc dưới); lỗi màu đỏ, thông tin màu xám; không chặn thao tác |
+| Phím tắt | Danh sách trong nút "?", không viết thẳng lên thanh trên |
+
+### 2.4 Quy ước hình thức (dùng chung, không mỗi chỗ một kiểu)
+
+- **Khoảng cách:** theo thang 4 / 8 / 12 / 16 px.
+- **Cỡ chữ:** 11 (phụ), 12 (thường), 13 (tiêu đề nhóm).
+- **Nút:** cao 28 px. Nút chỉ có biểu tượng thì luôn có chú thích khi rê chuột. **Mỗi khu vực tối đa một nút chính (màu xanh).** Nút xoá màu đỏ.
+- **Màu theo loại**, dùng giống nhau ở làn timeline, viền chọn trên preview và tiêu đề khung thuộc tính: clip chính, b-roll, lớp phủ, chữ, phụ đề, nhạc.
+- **Thành phần dùng chung:** `IconButton`, `Field` (nhãn + ô số có đơn vị, kéo chuột để chỉnh số), `Section` (nhóm thuộc tính thu gọn được), `Menu`. Không viết lại kiểu riêng trong từng component.
+
+## 3. Các bước (mỗi bước chạy được, có kiểm tra rồi mới sang bước sau)
+
+| Bước | Nội dung | Cỡ |
+|---|---|---|
+| U1 | Bộ thành phần dùng chung (`IconButton`, `Field`, `Section`, `Menu`) và quy ước hình thức (CSS token); đầu track bên trái làn, bỏ các thanh track nằm trên timeline | Vừa |
+| U2 | **Khung thuộc tính** theo ngữ cảnh (gom thuộc tính của clip, item, lớp phủ, chữ, phụ đề về một chỗ) | Vừa |
+| U3 | Khung trái thành các tab (Thư viện, Chữ, Lời thoại, Phụ đề); thẻ file gọn lại; kéo thả từ thư viện vào timeline và preview | Vừa |
+| U4 | Thanh trên: nút **Xuất video** (render, tải, lịch sử); menu **Tự động ▾**; nút **?** phím tắt; menu chuột phải | Vừa |
+| U5 | Kiểm tra trên màn 1366×768 và 1920×1080; sửa chỗ tràn | Nhỏ |
+
+Không đổi backend hay schema; chỉ sắp xếp lại frontend. Các test hiện có vẫn giữ nguyên; thêm test cho phần tính toán mới.
+
+## 4. Giữ cho gọn về sau
+
+Ghi phần 2.3 và 2.4 thành **skill của dự án** (`.claude/skills/editor-ui/SKILL.md`). Mỗi phiên Claude Code sau, khi sửa giao diện, sẽ tự nạp và làm theo: thêm tính năng thì đặt đúng khu vực, dùng thành phần chung, không thêm nút rời.
+
+## 5. Câu hỏi để chốt
+
+1. Đồng ý bố cục ở mục 2 không? Nhất là: **khung trái để thêm, khung phải là thuộc tính, Xuất video lên thanh trên.**
+2. Đồng ý thứ tự U1 → U5 không?
+3. Có tạo skill của dự án như mục 4 không?
