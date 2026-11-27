@@ -1,0 +1,77 @@
+---
+name: editor-ui
+description: Layout and interaction rules for the easy-video editor frontend (Next.js, plain CSS). Use before adding or moving any button, panel, control or shortcut in frontend/, and when reviewing editor UI changes.
+---
+
+# Editor UI rules (easy-video)
+
+The editor grows one feature at a time. These rules keep it from turning into a wall of
+buttons. Full rationale and the layout sketch: `docs/ui-design-proposal.md`.
+
+Before writing Next.js code, read the matching guide in `frontend/node_modules/next/dist/docs/`
+(version-matched; see `frontend/AGENTS.md`). Do not rely on memory of older Next.js versions.
+
+## 1. Every control has one home
+
+| Area | Role | Put here |
+|---|---|---|
+| Left panel (tabs) | Things to **add** | Library (files), Text templates, Transcript, Captions |
+| Preview | **See and place** | Output frame, free elements (move, resize, rotate), small play bar |
+| Right panel | **Properties of the one selected thing** | Changes with the selection; nothing selected = output settings |
+| Timeline | **Time**: cut, order, length | One compact toolbar, track headers left of each lane |
+| Top bar | **Whole project** | Undo/redo, Export (render, downloads, versions), `?` shortcuts |
+
+If a new control does not fit one role, it is a sign the feature needs rethinking. Do not add a
+new floating bar.
+
+## 2. Interaction rules
+
+- **One selection** across the editor (clip, track item, caption, text). Selecting one clears the
+  others; selected in the timeline means highlighted on the preview and vice versa.
+- **Delete/Backspace** deletes the selection (or cuts the marked range). **Esc** clears it.
+- **Space** or the ▶ button plays. Clicking the preview never plays or pauses (elements are
+  dragged there). Clicking empty preview space deselects.
+- **Adding**: drag from the left panel to the timeline or preview; at most one `+` per card.
+- **Secondary actions** go in a right-click menu, not new buttons.
+- **Automatic tools** (silence cut, filler cut, captions from transcript) live in one `Tự động ▾`
+  menu and always preview before applying.
+- **Every edit is undoable** (it is a timeline operation), so destructive actions need no confirm
+  dialog. Things that are not undoable (deleting a file or a render) do confirm.
+- **Messages**: one place (bottom corner), never blocking. Errors say what failed and what to do.
+- Shortcuts are listed behind `?`, not written across the top bar.
+- Drag gestures need a typed alternative: every transform has number fields in the right panel.
+
+## 3. Visual conventions
+
+- Spacing 4 / 8 / 12 / 16 px. Font sizes 11 (secondary), 12 (body), 13 (group heading).
+- Buttons 28 px high; icon-only buttons have `aria-label` and `title`. At most one primary (blue)
+  button per area. Delete is red.
+- One colour per element kind, used the same in timeline lanes, preview selection outline and the
+  right panel header: main clip, b-roll, overlay, text, captions, music. Never colour alone: pair
+  it with a label or icon.
+- Use the shared components (`IconButton`, `Field`, `Section`, `Menu` once they exist) and the CSS
+  variables in `app/globals.css`. Do not restyle per component.
+- Numbers that change while playing (timecode, durations) use `font-variant-numeric: tabular-nums`.
+- Visible `:focus-visible` outline; respect `prefers-reduced-motion`; no `transition: all`.
+
+## 4. Text in the UI
+
+- Vietnamese, sentence case (not Title Case), plain verbs naming what happens: "Tạo phụ đề",
+  "Xuất video". The same action keeps the same name in its button, toast and history.
+- Loading text ends with `…` ("Đang render…").
+
+## 5. Relation to the other skills here
+
+- `frontend-design`: follow its quality floor and restraint. **Do not** apply its "distinctive
+  visual identity" / hero guidance: this is a tool, not a landing page. Keep the existing dark
+  editor look unless the user asks for a redesign.
+- `web-design-guidelines`: use it to review changed files after each UI step. Project overrides:
+  sentence case instead of Title Case; tabs and panel sizes stay in local state / localStorage,
+  not the URL; no confirm modal for undoable edits (see above).
+
+## 6. Checklist for a UI change
+
+1. Which area (section 1) owns it? Does an existing menu or panel already fit?
+2. Keyboard path and typed alternative exist?
+3. Works at 1366×768 and 1920×1080 without overflow?
+4. `pnpm lint; pnpm typecheck; pnpm test` pass; run `web-design-guidelines` on the changed files.

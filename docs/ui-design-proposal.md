@@ -99,12 +99,23 @@ Thứ tự các nhóm luôn giống nhau. Nhóm nào không áp dụng cho loạ
 
 Không đổi backend hay schema; chỉ sắp xếp lại frontend. Các test hiện có vẫn giữ nguyên; thêm test cho phần tính toán mới.
 
-## 4. Giữ cho gọn về sau
+## 4. Giữ cho gọn về sau (đã làm 2026-11-27)
 
-Ghi phần 2.3 và 2.4 thành **skill của dự án** (`.claude/skills/editor-ui/SKILL.md`). Mỗi phiên Claude Code sau, khi sửa giao diện, sẽ tự nạp và làm theo: thêm tính năng thì đặt đúng khu vực, dùng thành phần chung, không thêm nút rời.
+- `.claude/skills/editor-ui/SKILL.md`: quy tắc ở mục 2.1–2.4, ở dạng Claude Code tự nạp khi sửa giao diện.
+- `.claude/skills/frontend-design` (Apache 2.0) và `.claude/skills/web-design-guidelines` (MIT): chép nguyên từ `github.com/laguagu/claude-code-nextjs-skills`, có kèm file giấy phép. `command.md` có SHA-256 khớp với mã ghi trong skill.
+  - Không cài cả plugin, vì plugin kèm một MCP server.
+  - Không dùng các skill shadcn/Tailwind.
+- Những chỗ dự án làm khác hai skill trên (ghi trong `editor-ui` mục 5):
+  - Chữ trên giao diện viết hoa như câu thường, không viết hoa mọi chữ đầu từ (Title Case).
+  - Trạng thái tab và kích thước panel không đưa lên URL.
+  - Thao tác hoàn tác được thì không hỏi xác nhận.
+  - Không theo hướng "thiết kế độc đáo cho trang giới thiệu" của `frontend-design`.
+- Theo hướng dẫn Next.js cho AI agent (`nextjs.org/docs/app/guides/ai-agents`):
+  - `frontend/AGENTS.md` do `next dev` sinh, yêu cầu đọc tài liệu đúng phiên bản trong `node_modules/next/dist/docs/`.
+  - Thêm `frontend/CLAUDE.md` nhập file đó vào.
+  - Không cài thêm các skill tối ưu của Vercel (`npx skills add`): chúng dành cho cache và prefetch, chưa cần.
 
 ## 5. Câu hỏi để chốt
 
 1. Đồng ý bố cục ở mục 2 không? Nhất là: **khung trái để thêm, khung phải là thuộc tính, Xuất video lên thanh trên.**
 2. Đồng ý thứ tự U1 → U5 không?
-3. Có tạo skill của dự án như mục 4 không?

@@ -102,6 +102,7 @@ backend/
   alembic/
 frontend/
   lib/api-types.ts # SINH TỰ ĐỘNG bằng `pnpm gen:api`, không sửa tay
+.claude/skills/    # editor-ui (quy tắc giao diện), frontend-design, web-design-guidelines (chép từ laguagu/claude-code-nextjs-skills)
 scripts/           # setup.ps1, start.ps1
 docs/
   legacy-notes.md
@@ -147,6 +148,7 @@ Giai đoạn 1 xong khi: tạo project, nhập video, cắt và ghép vài đo�
 - Render phải có test tích hợp với một video mẫu ngắn sinh bằng FFmpeg (không commit video thật).
 - Thay đổi schema timeline phải kèm migration cho timeline cũ và cập nhật `docs/timeline-schema.md`.
 - Quyết định kiến trúc đáng kể thì ghi vào `docs/decisions/`.
+- Sửa giao diện frontend: theo skill `editor-ui` (`.claude/skills/editor-ui/SKILL.md`); soát bằng skill `web-design-guidelines`. Viết code Next.js: đọc tài liệu đúng phiên bản trong `frontend/node_modules/next/dist/docs/` (xem `frontend/AGENTS.md`).
 - Hỏi người dùng trước khi: đổi schema timeline, thêm dịch vụ hạ tầng mới (Redis, object storage...), thêm phụ thuộc nặng, hoặc xóa dữ liệu trong `data/`.
 - Commit nhỏ, message theo Conventional Commits. Không push hay tạo PR khi chưa được yêu cầu.
 
