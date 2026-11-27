@@ -416,3 +416,44 @@ export function captionAt<C extends CaptionLike>(
   }
   return hit;
 }
+
+// ---------------------------------------------------------------- trimming secondary items (E4)
+
+export type EdgeSide = "start" | "end";
+
+/** What a secondary-track item looks like after dragging one edge by `deltaMs`. */
+export type ItemTrim = { start: number; in_ms: number; out_ms: number };
+
+/**
+ * Drag an item's edge. The END edge changes where it stops; the START edge changes where it
+ * starts while its end stays put (the source in-point moves along, except for stills, which
+ * have no "content" to slide). Clamped to the source (0 .. assetDurationMs), to timeline
+ * time >= 0 and to a minimum length.
+ */
+export function trimItemEdge(
+  item: { in_ms: number; out_ms: number },
+  start: number,
+  side: EdgeSide,
+  deltaMs: number,
+  assetDurationMs: number,
+  minMs: number,
+  still: boolean,
+): ItemTrim {
+  const len = item.out_ms - item.in_ms;
+  if (side === "end") {
+    const out = clamp(Math.round(item.out_ms + deltaMs), item.in_ms + minMs, assetDurationMs);
+    return { start, in_ms: item.in_ms, out_ms: out };
+  }
+  // start edge: the end stays where it is
+  const lo = still ? -start : Math.max(-start, -item.in_ms); // can't go before 0 / before the source
+  const d = clamp(Math.round(deltaMs), lo, len - minMs);
+  if (still) return { start: start + d, in_ms: item.in_ms, out_ms: item.out_ms - d };
+  return { start: start + d, in_ms: item.in_ms + d, out_ms: item.out_ms };
+}
+
+/** Same for things that only have a duration (titles, captions). */
+export function trimSpanEdge(start: number, duration: number, side: EdgeSide, deltaMs: number, minMs: number) {
+  if (side === "end") return { start, duration: Math.max(minMs, Math.round(duration + deltaMs)) };
+  const d = clamp(Math.round(deltaMs), -start, duration - minMs);
+  return { start: start + d, duration: duration - d };
+}

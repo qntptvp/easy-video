@@ -872,3 +872,17 @@ select {
 .title-row.selected {
   outline: 1px solid var(--accent);
 }
+
+/* trim handles on secondary lanes (E4): visible on hover / selection */
+.tl-item {
+  position: absolute;
+}
+
+.tl-item .tl-handle {
+  opacity: 0;
+}
+
+.tl-item:hover .tl-handle,
+.tl-item.selected .tl-handle {
+  opacity: 1;
+}

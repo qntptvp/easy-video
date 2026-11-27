@@ -160,3 +160,30 @@ def test_many_cuts_keep_the_timeline_valid() -> None:
     assert len(out.tracks[0].items) == 1
     assert 0 <= out.item_start_ms(item(out)) < out.duration_ms
     assert Timeline.model_validate_json(out.model_dump_json()) == out
+
+
+# ------------------------------------------------------------------ edge trims (E4)
+
+
+def test_start_edge_trim_keeps_the_end_in_one_batch() -> None:
+    """What the UI sends when the START edge of an item is dragged: the end stays put."""
+    from app.schemas.operations import TrimItem
+
+    tl = base()  # b-roll itm_00004 = CITY[0..3 s] at 12 s (anchored to clp_00002)
+    item = tl.tracks[0].items[0]
+    end = tl.item_start_ms(item) + item.duration_ms
+    # shrink by 1 s from the left: trim first, then move
+    t = apply_operations(tl, [TrimItem(item_id=item.id, in_ms=1000, out_ms=3000),
+                              MoveItem(item_id=item.id, at_ms=13_000)], ctx())  # fmt: skip
+    it2 = t.tracks[0].items[0]
+    assert (t.item_start_ms(it2), it2.in_ms, t.item_start_ms(it2) + it2.duration_ms) == (
+        13_000,
+        1000,
+        end,
+    )
+    # grow it back by 1 s to the left: move first, then trim
+    t = apply_operations(t, [MoveItem(item_id=item.id, at_ms=12_000),
+                             TrimItem(item_id=item.id, in_ms=0, out_ms=3000)], ctx())  # fmt: skip
+    it3 = t.tracks[0].items[0]
+    assert (t.item_start_ms(it3), it3.in_ms, it3.out_ms) == (12_000, 0, 3000)
+    assert it3.anchor is not None and it3.anchor.clip_id == "clp_00002"

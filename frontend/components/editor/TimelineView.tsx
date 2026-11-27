@@ -11,7 +11,11 @@ import {
   formatMs,
   placeWithOverride,
   silentOffsets,
+  trimItemEdge,
   trimRange,
+  trimSpanEdge,
+  type EdgeSide,
+  type ItemTrim,
   type PlacedCaption,
   type PlacedClip,
   type ThumbSheet,
@@ -50,7 +54,13 @@ type Props = {
   selectedTitleId: string | null;
   onSelectTitle: (id: string | null) => void;
   onMoveTitle: (id: string, atMs: number) => void;
+  /** edge drags on secondary lanes (E4) */
+  onTrimItem: (itemId: string, before: ItemTrim, after: ItemTrim) => void;
+  onTrimSpan: (kind: "caption" | "title", id: string, before: Span, after: Span) => void;
 };
+
+type Span = { start: number; duration: number };
+type EdgeDrag = { kind: "item" | "caption" | "title"; id: string; side: EdgeSide; startX: number; deltaMs: number };
 
 type ItemDrag = { itemId: string; startX: number; origMs: number; deltaMs: number };
 
@@ -87,6 +97,34 @@ export default function TimelineView(p: Props) {
   const [itemDrag, setItemDrag] = useState<ItemDrag | null>(null);
   const [capDrag, setCapDrag] = useState<ItemDrag | null>(null);
   const [titleDrag, setTitleDrag] = useState<ItemDrag | null>(null);
+  const [edge, setEdge] = useState<EdgeDrag | null>(null);
+
+  /** A trim handle on one edge of a lane block; `onRelease` gets the final drag distance. */
+  const edgeHandle = (kind: EdgeDrag["kind"], id: string, side: EdgeSide, onRelease: (deltaMs: number) => void) => (
+    <div
+      className={`tl-handle ${side === "start" ? "in" : "out"}`}
+      title={side === "start" ? "Kéo để đổi điểm bắt đầu" : "Kéo để đổi điểm kết thúc"}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        capture(e);
+        setEdge({ kind, id, side, startX: e.clientX, deltaMs: 0 });
+      }}
+      onPointerMove={(e) => {
+        if (edge && edge.id === id && edge.side === side)
+          setEdge({ ...edge, deltaMs: (e.clientX - edge.startX) / pxPerMs });
+      }}
+      onPointerUp={(e) => {
+        e.stopPropagation();
+        if (!edge || edge.id !== id) return;
+        const d = edge.deltaMs;
+        setEdge(null);
+        if (Math.abs(d) >= 1) onRelease(d);
+      }}
+      onClick={(e) => e.stopPropagation()}
+    />
+  );
+  const edgeDelta = (id: string) => (edge && edge.id === id ? edge : null);
 
   const pxPerMs = p.pxPerSec / 1000;
   const widthPx = Math.max(p.durationMs * pxPerMs + 200, 0);
@@ -284,12 +322,19 @@ export default function TimelineView(p: Props) {
             {(track.items ?? []).map((item) => {
               const dragging = itemDrag?.itemId === item.id;
               const base = p.startOf(item);
-              const start = dragging ? Math.max(0, base + itemDrag.deltaMs) : base;
+              const ref = p.assets.get(item.asset_id)?.ref;
+              const trimOf = (side: EdgeSide, d: number) =>
+                trimItemEdge(item, base, side, d, ref?.duration_ms ?? item.out_ms, p.minClipMs, !!ref?.still);
+              const ed = edgeDelta(item.id);
+              const live = ed ? trimOf(ed.side, ed.deltaMs) : null;
+              const start = live ? live.start : dragging ? Math.max(0, base + itemDrag.deltaMs) : base;
+              const len = live ? live.out_ms - live.in_ms : item.out_ms - item.in_ms;
+              const before = { start: base, in_ms: item.in_ms, out_ms: item.out_ms };
               return (
                 <div
                   key={item.id}
                   className={`tl-item${item.id === p.selectedItemId ? " selected" : ""}`}
-                  style={{ left: start * pxPerMs, width: Math.max((item.out_ms - item.in_ms) * pxPerMs, 4) }}
+                  style={{ left: start * pxPerMs, width: Math.max(len * pxPerMs, 4) }}
                   title={`${p.assets.get(item.asset_id)?.original_name ?? item.asset_id}\n${item.anchor ? "gắn vào clip — đi theo khi cắt" : "vị trí cố định"} · kéo để dời`}
                   onPointerDown={(e) => {
                     e.stopPropagation();
@@ -309,7 +354,9 @@ export default function TimelineView(p: Props) {
                     if (at !== itemDrag.origMs) p.onMoveItem(item.id, at);
                   }}
                 >
+                  {edgeHandle("item", item.id, "start", (d) => p.onTrimItem(item.id, before, trimOf("start", d)))}
                   {p.assets.get(item.asset_id)?.original_name ?? item.asset_id}
+                  {edgeHandle("item", item.id, "end", (d) => p.onTrimItem(item.id, before, trimOf("end", d)))}
                 </div>
               );
             })}
@@ -324,13 +371,17 @@ export default function TimelineView(p: Props) {
             <span className="tl-lane-name">💬 Phụ đề{p.captionsMuted ? " (không in)" : ""}</span>
             {p.captions.map((c) => {
               const dragging = capDrag?.itemId === c.caption.id;
+              const ed = edgeDelta(c.caption.id);
+              const span = { start: c.start, duration: c.caption.duration_ms };
+              const live = ed ? trimSpanEdge(c.start, c.caption.duration_ms, "end", ed.deltaMs, p.minClipMs) : null;
               const start = dragging ? Math.max(0, c.start + capDrag.deltaMs) : c.start;
+              const shownEnd = live ? start + live.duration : c.end;
               return (
                 <div
                   key={c.caption.id}
                   className={`tl-item caption${c.caption.id === p.selectedCaptionId ? " selected" : ""}`}
-                  style={{ left: start * pxPerMs, width: Math.max((c.end - c.start) * pxPerMs, 3) }}
-                  title={`${c.caption.text}\ngắn vào clip — đi theo khi cắt · kéo để dời`}
+                  style={{ left: start * pxPerMs, width: Math.max((shownEnd - start) * pxPerMs, 3) }}
+                  title={`${c.caption.text}\ngắn vào clip — đi theo khi cắt · kéo để dời, kéo mép phải để đổi độ dài`}
                   onPointerDown={(e) => {
                     e.stopPropagation();
                     capture(e);
@@ -351,6 +402,14 @@ export default function TimelineView(p: Props) {
                   }}
                 >
                   {c.caption.text}
+                  {edgeHandle("caption", c.caption.id, "end", (d) =>
+                    p.onTrimSpan(
+                      "caption",
+                      c.caption.id,
+                      span,
+                      trimSpanEdge(c.start, c.caption.duration_ms, "end", d, p.minClipMs),
+                    ),
+                  )}
                 </div>
               );
             })}
@@ -362,12 +421,16 @@ export default function TimelineView(p: Props) {
             <span className="tl-lane-name">T Chữ</span>
             {p.titles.map((t) => {
               const dragging = titleDrag?.itemId === t.title.id;
-              const start = dragging ? Math.max(0, t.start + titleDrag.deltaMs) : t.start;
+              const ed = edgeDelta(t.title.id);
+              const span = { start: t.start, duration: t.title.duration_ms };
+              const live = ed ? trimSpanEdge(t.start, t.title.duration_ms, ed.side, ed.deltaMs, p.minClipMs) : null;
+              const start = live ? live.start : dragging ? Math.max(0, t.start + titleDrag.deltaMs) : t.start;
+              const width = live ? live.duration : t.end - t.start;
               return (
                 <div
                   key={t.title.id}
                   className={`tl-item title${t.title.id === p.selectedTitleId ? " selected" : ""}`}
-                  style={{ left: start * pxPerMs, width: Math.max((t.end - t.start) * pxPerMs, 3) }}
+                  style={{ left: start * pxPerMs, width: Math.max(width * pxPerMs, 3) }}
                   title={`${t.title.text}\ngắn vào clip — đi theo khi cắt · kéo để dời`}
                   onPointerDown={(e) => {
                     e.stopPropagation();
@@ -388,7 +451,23 @@ export default function TimelineView(p: Props) {
                     else p.onSeek(t.start);
                   }}
                 >
+                  {edgeHandle("title", t.title.id, "start", (d) =>
+                    p.onTrimSpan(
+                      "title",
+                      t.title.id,
+                      span,
+                      trimSpanEdge(t.start, t.title.duration_ms, "start", d, p.minClipMs),
+                    ),
+                  )}
                   {t.title.text}
+                  {edgeHandle("title", t.title.id, "end", (d) =>
+                    p.onTrimSpan(
+                      "title",
+                      t.title.id,
+                      span,
+                      trimSpanEdge(t.start, t.title.duration_ms, "end", d, p.minClipMs),
+                    ),
+                  )}
                 </div>
               );
             })}

@@ -1,6 +1,6 @@
 # Đề xuất: chỉnh sửa nâng cao, video Short, preset theo nền tảng, lớp phủ (schema v4)
 
-> Trạng thái: **ĐÃ DUYỆT** (2026-11-27, "đồng ý theo đề xuất"). E1 xong 2026-11-27; E2 xong 2026-11-27 (preset nền tảng, cách lấp khung, Tạo Short); E3 xong 2026-11-27 (ảnh, lớp phủ kéo thả, chữ theo mẫu); còn E4.
+> Trạng thái: **ĐÃ DUYỆT** (2026-11-27, "đồng ý theo đề xuất"). E1 xong 2026-11-27; E2 xong 2026-11-27 (preset nền tảng, cách lấp khung, Tạo Short); E3 xong 2026-11-27 (ảnh, lớp phủ kéo thả, chữ theo mẫu); E4 xong 2026-11-27 (kéo mép b-roll, nhạc, lớp phủ, chữ; phụ đề chỉ mép phải). **Giai đoạn 2e hoàn tất.**
 > Quyết định của người dùng (2026-11-27): hoãn agent (`docs/agent-scope-proposal.md`, phương án P3). Ưu tiên tính năng chỉnh sửa: xuất video Short, sẵn tuỳ chọn cho các nền tảng, chèn element, ảnh, video overlay, và cho chỉnh được kích thước panel.
 
 ## Hiện trạng

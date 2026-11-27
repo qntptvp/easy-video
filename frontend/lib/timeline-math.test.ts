@@ -30,6 +30,8 @@ import {
   splitWords,
   placeCaptions,
   captionAt,
+  trimItemEdge,
+  trimSpanEdge,
 } from "./timeline-math";
 
 const clips = [
@@ -298,5 +300,52 @@ describe("captions", () => {
     expect(captionAt(pc, 4500)?.caption.id).toBe("cap_b");
     expect(captionAt(pc, 5500)).toBeUndefined();
     expect(captionAt(pc, 8999)?.caption.id).toBe("cap_late");
+  });
+});
+
+describe("trimming items", () => {
+  const item = { in_ms: 2000, out_ms: 6000 }; // 4 s of source, placed at 10 s
+  it("end edge changes where it stops, within the source", () => {
+    expect(trimItemEdge(item, 10_000, "end", -1000, 20_000, 40, false)).toEqual({
+      start: 10_000,
+      in_ms: 2000,
+      out_ms: 5000,
+    });
+    expect(trimItemEdge(item, 10_000, "end", 99_000, 20_000, 40, false).out_ms).toBe(20_000);
+    expect(trimItemEdge(item, 10_000, "end", -99_000, 20_000, 40, false).out_ms).toBe(2040); // min length
+  });
+  it("start edge keeps the end in place and slides the in-point", () => {
+    expect(trimItemEdge(item, 10_000, "start", 1500, 20_000, 40, false)).toEqual({
+      start: 11_500,
+      in_ms: 3500,
+      out_ms: 6000,
+    });
+    // extending left is limited by the source start (in 0) ...
+    expect(trimItemEdge(item, 10_000, "start", -5000, 20_000, 40, false)).toEqual({
+      start: 8000,
+      in_ms: 0,
+      out_ms: 6000,
+    });
+    // ... and by the timeline start
+    expect(trimItemEdge(item, 500, "start", -5000, 20_000, 40, false)).toEqual({ start: 0, in_ms: 1500, out_ms: 6000 });
+    expect(trimItemEdge(item, 10_000, "start", 99_000, 20_000, 40, false).in_ms).toBe(5960);
+  });
+  it("a still just gets shorter or longer", () => {
+    const still = { in_ms: 0, out_ms: 5000 };
+    expect(trimItemEdge(still, 3000, "start", -2000, 3_600_000, 40, true)).toEqual({
+      start: 1000,
+      in_ms: 0,
+      out_ms: 7000,
+    });
+    expect(trimItemEdge(still, 3000, "start", 1000, 3_600_000, 40, true)).toEqual({
+      start: 4000,
+      in_ms: 0,
+      out_ms: 4000,
+    });
+  });
+  it("spans (titles, captions)", () => {
+    expect(trimSpanEdge(1000, 3000, "end", 500, 40)).toEqual({ start: 1000, duration: 3500 });
+    expect(trimSpanEdge(1000, 3000, "start", -2000, 40)).toEqual({ start: 0, duration: 4000 });
+    expect(trimSpanEdge(1000, 3000, "start", 9000, 40)).toEqual({ start: 3960, duration: 40 });
   });
 });

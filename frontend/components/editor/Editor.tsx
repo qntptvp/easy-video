@@ -965,6 +965,32 @@ export default function Editor({ projectId }: { projectId: string }) {
             if (id) setSideTab("titles");
           }}
           onMoveTitle={(id, atMs) => void run([{ op: "move_title", title_id: id, at_ms: atMs }])}
+          onTrimItem={(itemId, b, a) => {
+            const trim: Operation = { op: "trim_item", item_id: itemId, in_ms: a.in_ms, out_ms: a.out_ms };
+            const move: Operation = { op: "move_item", item_id: itemId, at_ms: a.start, track_id: null };
+            if (a.start === b.start) void run([trim]);
+            // growing to the left: move first (else the longer item may touch the next one); shrinking: trim first
+            else void run(a.start < b.start ? [move, trim] : [trim, move]);
+          }}
+          onTrimSpan={(kind, id, b, a) => {
+            const ops: Operation[] = [];
+            if (kind === "caption") {
+              if (a.duration !== b.duration)
+                ops.push({ op: "set_caption", caption_id: id, duration_ms: a.duration, text: null });
+            } else {
+              if (a.start !== b.start) ops.push({ op: "move_title", title_id: id, at_ms: a.start });
+              if (a.duration !== b.duration)
+                ops.push({
+                  op: "set_title",
+                  title_id: id,
+                  duration_ms: a.duration,
+                  text: null,
+                  subtitle: null,
+                  template: null,
+                });
+            }
+            if (ops.length) void run(ops);
+          }}
         />
       </section>
 
