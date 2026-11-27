@@ -237,6 +237,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/shorts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Short Route
+         * @description New vertical project (1080x1920, fit=blur) from timeline range [start_ms, end_ms) of
+         *     `version`: its clips and captions (restyled for vertical). Music and b-roll are not copied.
+         *     The source project is not changed.
+         */
+        post: operations["create_short_route"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assets": {
         parameters: {
             query?: never;
@@ -1027,6 +1049,12 @@ export interface components {
              * @default 0
              */
             volume_db: number;
+            /**
+             * Frame X
+             * @description With fit=cover: which part of a too-wide picture stays (0 left .. 1 right)
+             * @default 0.5
+             */
+            frame_x: number;
         };
         /** ConflictOut */
         ConflictOut: {
@@ -1214,6 +1242,17 @@ export interface components {
              * @description Timeline position; default end
              */
             at_ms?: number | null;
+            /**
+             * Volume Db
+             * @default 0
+             */
+            volume_db: number;
+            /**
+             * Frame X
+             * @description See Clip.frame_x
+             * @default 0.5
+             */
+            frame_x: number;
         };
         /** JobOut */
         JobOut: {
@@ -1351,7 +1390,7 @@ export interface components {
             /** Base Version */
             base_version: number;
             /** Ops */
-            ops: (components["schemas"]["InsertClip"] | components["schemas"]["CutRange"] | components["schemas"]["SplitClip"] | components["schemas"]["DeleteClip"] | components["schemas"]["MoveClip"] | components["schemas"]["TrimClip"] | components["schemas"]["SetOutput"] | components["schemas"]["SetClipVolume"] | components["schemas"]["AddTrack"] | components["schemas"]["RemoveTrack"] | components["schemas"]["SetTrack"] | components["schemas"]["AddItem"] | components["schemas"]["MoveItem"] | components["schemas"]["TrimItem"] | components["schemas"]["DeleteItem"] | components["schemas"]["SetItemAudio"] | components["schemas"]["AddCaption"] | components["schemas"]["SetCaption"] | components["schemas"]["MoveCaption"] | components["schemas"]["DeleteCaption"] | components["schemas"]["SplitCaption"] | components["schemas"]["MergeCaptions"] | components["schemas"]["SetCaptionTrack"] | components["schemas"]["ClearCaptions"])[];
+            ops: (components["schemas"]["InsertClip"] | components["schemas"]["CutRange"] | components["schemas"]["SplitClip"] | components["schemas"]["DeleteClip"] | components["schemas"]["MoveClip"] | components["schemas"]["TrimClip"] | components["schemas"]["SetOutput"] | components["schemas"]["SetClipVolume"] | components["schemas"]["SetClipFrame"] | components["schemas"]["AddTrack"] | components["schemas"]["RemoveTrack"] | components["schemas"]["SetTrack"] | components["schemas"]["AddItem"] | components["schemas"]["MoveItem"] | components["schemas"]["TrimItem"] | components["schemas"]["DeleteItem"] | components["schemas"]["SetItemAudio"] | components["schemas"]["AddCaption"] | components["schemas"]["SetCaption"] | components["schemas"]["MoveCaption"] | components["schemas"]["DeleteCaption"] | components["schemas"]["SplitCaption"] | components["schemas"]["MergeCaptions"] | components["schemas"]["SetCaptionTrack"] | components["schemas"]["ClearCaptions"])[];
         };
         /** OperationErrorOut */
         OperationErrorOut: {
@@ -1376,6 +1415,13 @@ export interface components {
             /** Height */
             height: number;
             fps: components["schemas"]["Rational"];
+            /**
+             * Fit
+             * @description Picture of another aspect ratio: contain = whole picture with black bars, cover = fill the frame and crop, blur = whole picture over a blurred copy of itself
+             * @default contain
+             * @enum {string}
+             */
+            fit: "contain" | "cover" | "blur";
         };
         /** ProjectCreate */
         ProjectCreate: {
@@ -1481,6 +1527,21 @@ export interface components {
             muted?: boolean | null;
         };
         /**
+         * SetClipFrame
+         * @description With fit=cover: which part of a too-wide picture stays (0 left, 0.5 centre, 1 right).
+         */
+        SetClipFrame: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "set_clip_frame";
+            /** Clip Id */
+            clip_id: string;
+            /** Frame X */
+            frame_x: number;
+        };
+        /**
          * SetClipVolume
          * @description Volume of a main-track clip's own audio, in dB (0 = unchanged).
          */
@@ -1529,6 +1590,8 @@ export interface components {
             /** Height */
             height?: number | null;
             fps?: components["schemas"]["Rational"] | null;
+            /** Fit */
+            fit?: ("contain" | "cover" | "blur") | null;
         };
         /**
          * SetTrack
@@ -1554,6 +1617,20 @@ export interface components {
              * @default false
              */
             ducking_off: boolean;
+        };
+        /** ShortCreate */
+        ShortCreate: {
+            /**
+             * Version
+             * @description Version of the source project to take the range from
+             */
+            version: number;
+            /** Start Ms */
+            start_ms: number;
+            /** End Ms */
+            end_ms: number;
+            /** Name */
+            name?: string | null;
         };
         /** SilenceCutIn */
         SilenceCutIn: {
@@ -1665,10 +1742,10 @@ export interface components {
         Timeline: {
             /**
              * Schema Version
-             * @default 3
+             * @default 4
              * @constant
              */
-            schema_version: 3;
+            schema_version: 4;
             /**
              * @default {
              *       "width": 1920,
@@ -1676,7 +1753,8 @@ export interface components {
              *       "fps": {
              *         "den": 1,
              *         "num": 30
-             *       }
+             *       },
+             *       "fit": "contain"
              *     }
              */
             output: components["schemas"]["OutputSettings"];
@@ -2518,6 +2596,41 @@ export interface operations {
                 content: {
                     "text/plain": string;
                     "application/x-subrip": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_short_route: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShortCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOut"];
                 };
             };
             /** @description Validation Error */

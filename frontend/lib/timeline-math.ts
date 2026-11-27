@@ -3,7 +3,14 @@
  * The backend is the source of truth; this is only for display and preview.
  */
 
-export type ClipLike = { id: string; asset_id: string; in_ms: number; out_ms: number; volume_db?: number };
+export type ClipLike = {
+  id: string;
+  asset_id: string;
+  in_ms: number;
+  out_ms: number;
+  volume_db?: number;
+  frame_x?: number;
+};
 
 export type PlacedClip<C extends ClipLike = ClipLike> = {
   index: number;

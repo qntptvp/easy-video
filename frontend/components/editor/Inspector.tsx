@@ -5,21 +5,13 @@ import { useState } from "react";
 import type { Asset, Operation, Timeline } from "@/lib/api";
 import { formatMs, type PlacedClip } from "@/lib/timeline-math";
 
-const OUTPUT_PRESETS = [
-  { label: "1080p 30", width: 1920, height: 1080, fps: { num: 30, den: 1 } },
-  { label: "1080p 29.97", width: 1920, height: 1080, fps: { num: 30000, den: 1001 } },
-  { label: "1080p 60", width: 1920, height: 1080, fps: { num: 60, den: 1 } },
-  { label: "1080p 25", width: 1920, height: 1080, fps: { num: 25, den: 1 } },
-  { label: "1440p 30", width: 2560, height: 1440, fps: { num: 30, den: 1 } },
-  { label: "4K 30", width: 3840, height: 2160, fps: { num: 30, den: 1 } },
-  { label: "720p 30", width: 1280, height: 720, fps: { num: 30, den: 1 } },
-  { label: "Dọc 1080×1920 30", width: 1080, height: 1920, fps: { num: 30, den: 1 } },
-];
+import { FIT_CHOICES, FPS_CHOICES, lengthWarning, platformOf, PLATFORMS, type Fit } from "@/lib/platforms";
 
 type Props = {
   timeline: Timeline;
   selected: PlacedClip | undefined;
   clipCount: number;
+  durationMs: number;
   playheadMs: number;
   assets: Map<string, Asset>;
   run: (ops: Operation[]) => Promise<boolean>;
@@ -53,6 +45,33 @@ function TrimForm({ clip, run }: { clip: PlacedClip["clip"]; run: Props["run"] }
   );
 }
 
+function ClipFrame({ clip, run }: { clip: PlacedClip["clip"]; run: Props["run"] }) {
+  // local value while dragging; one operation when released
+  const [v, setV] = useState(clip.frame_x ?? 0.5);
+  const commit = () => {
+    if (v !== (clip.frame_x ?? 0.5)) void run([{ op: "set_clip_frame", clip_id: clip.id, frame_x: v }]);
+  };
+  return (
+    <label className="row" title="Khung đầu ra hẹp hơn hình: chọn phần nào của hình được giữ lại">
+      Vị trí khung
+      <input
+        type="range"
+        min={0}
+        max={1}
+        step={0.01}
+        value={v}
+        onChange={(e) => setV(Number(e.target.value))}
+        onPointerUp={commit}
+        onKeyUp={commit}
+        style={{ flex: 1 }}
+      />
+      <span className="mono muted" style={{ width: 34 }}>
+        {v < 0.34 ? "trái" : v > 0.66 ? "phải" : "giữa"}
+      </span>
+    </label>
+  );
+}
+
 function ClipVolume({ clip, run }: { clip: PlacedClip["clip"]; run: Props["run"] }) {
   const [text, setText] = useState(String(clip.volume_db ?? 0));
   const commit = () => {
@@ -76,11 +95,12 @@ function ClipVolume({ clip, run }: { clip: PlacedClip["clip"]; run: Props["run"]
   );
 }
 
-export default function Inspector({ timeline, selected, clipCount, playheadMs, assets, run }: Props) {
+export default function Inspector({ timeline, selected, clipCount, durationMs, playheadMs, assets, run }: Props) {
   const out = timeline.output;
-  const presetIndex = OUTPUT_PRESETS.findIndex(
-    (p) => p.width === out.width && p.height === out.height && p.fps.num === out.fps.num && p.fps.den === out.fps.den,
-  );
+  const fit = (out.fit ?? "contain") as Fit;
+  const platform = platformOf(out);
+  const fpsIndex = FPS_CHOICES.findIndex((f) => f.fps.num === out.fps.num && f.fps.den === out.fps.den);
+  const warning = lengthWarning(platform, durationMs);
 
   const playheadInside = selected && playheadMs > selected.start && playheadMs < selected.end;
   const sourceAtPlayhead = selected ? selected.clip.in_ms + (playheadMs - selected.start) : 0;
@@ -103,6 +123,9 @@ export default function Inspector({ timeline, selected, clipCount, playheadMs, a
             run={run}
           />
           <ClipVolume key={`${selected.clip.id}:${selected.clip.volume_db ?? 0}`} clip={selected.clip} run={run} />
+          {fit === "cover" && (
+            <ClipFrame key={`${selected.clip.id}:${selected.clip.frame_x ?? 0.5}`} clip={selected.clip} run={run} />
+          )}
           <div className="row">
             <button
               disabled={!playheadInside}
@@ -140,24 +163,63 @@ export default function Inspector({ timeline, selected, clipCount, playheadMs, a
       )}
 
       <h2 style={{ marginTop: 20 }}>Đầu ra</h2>
-      <select
-        value={presetIndex}
-        onChange={(e) => {
-          const p = OUTPUT_PRESETS[Number(e.target.value)];
-          if (p) void run([{ op: "set_output", width: p.width, height: p.height, fps: p.fps }]);
-        }}
-      >
-        {presetIndex === -1 && (
-          <option value={-1}>
-            {out.width}×{out.height} @ {(out.fps.num / out.fps.den).toFixed(3)}
-          </option>
-        )}
-        {OUTPUT_PRESETS.map((p, i) => (
-          <option key={p.label} value={i}>
-            {p.label}
-          </option>
-        ))}
-      </select>
+      <div className="list">
+        <label className="row">
+          Nền tảng
+          <select
+            value={platform?.id ?? ""}
+            onChange={(e) => {
+              const p = PLATFORMS.find((x) => x.id === e.target.value);
+              if (p) void run([{ op: "set_output", width: p.width, height: p.height, fit: p.fit }]);
+            }}
+            style={{ flex: 1 }}
+          >
+            {!platform && (
+              <option value="">
+                {out.width}×{out.height}
+              </option>
+            )}
+            {PLATFORMS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="row">
+          Khung hình/giây
+          <select
+            value={fpsIndex}
+            onChange={(e) => {
+              const f = FPS_CHOICES[Number(e.target.value)];
+              if (f) void run([{ op: "set_output", fps: f.fps }]);
+            }}
+          >
+            {fpsIndex === -1 && <option value={-1}>{(out.fps.num / out.fps.den).toFixed(3)}</option>}
+            {FPS_CHOICES.map((f, i) => (
+              <option key={f.label} value={i}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="row" title={FIT_CHOICES.find((f) => f.fit === fit)?.hint}>
+          Hình khác tỷ lệ
+          <select
+            value={fit}
+            onChange={(e) => void run([{ op: "set_output", fit: e.target.value as Fit }])}
+            style={{ flex: 1 }}
+          >
+            {FIT_CHOICES.map((f) => (
+              <option key={f.fit} value={f.fit}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {fit === "cover" && <div className="muted">Chọn một clip để chỉnh vị trí khung của clip đó.</div>}
+        {warning && <div className="error">{warning}</div>}
+      </div>
     </aside>
   );
 }

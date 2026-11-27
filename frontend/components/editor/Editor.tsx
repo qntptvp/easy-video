@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import AssetPanel from "./AssetPanel";
@@ -8,6 +9,7 @@ import CaptionOverlay from "./CaptionOverlay";
 import CaptionsPanel from "./CaptionsPanel";
 import FillerCutBar from "./FillerCutBar";
 import Inspector from "./Inspector";
+import PreviewFrame from "./PreviewFrame";
 import RenderPanel from "./RenderPanel";
 import SilenceCutBar from "./SilenceCutBar";
 import Splitter from "./Splitter";
@@ -35,6 +37,7 @@ import {
   captionAt,
   clamp,
   clampZoom,
+  clipAt,
   fitZoom,
   formatMs,
   frameMs,
@@ -115,6 +118,8 @@ export default function Editor({ projectId }: { projectId: string }) {
   const videoA = useRef<HTMLVideoElement>(null);
   const videoB = useRef<HTMLVideoElement>(null);
   const videoBroll = useRef<HTMLVideoElement>(null);
+  const mainVideos = useMemo(() => [videoA, videoB], []);
+  const router = useRouter();
   const playerRef = useRef<PreviewPlayer | null>(null);
 
   const notify = useCallback((text: string, kind: "error" | "info" = "error") => {
@@ -230,6 +235,11 @@ export default function Editor({ projectId }: { projectId: string }) {
   const selected = placed.find((p) => p.clip.id === selectedId);
   const placedCaptions = useMemo(() => placeCaptions(timeline?.captions?.items ?? [], placed), [timeline, placed]);
   const shownCaption = captionAt(placedCaptions, playhead);
+  // how the picture fills the output frame (same as the render; frame_x of the clip under the playhead)
+  const outFit = timeline?.output.fit ?? "contain";
+  const frameX = clipAt(placed, playhead)?.clip.frame_x ?? 0.5;
+  const videoFit: React.CSSProperties =
+    outFit === "cover" ? { objectFit: "cover", objectPosition: `${frameX * 100}% 50%` } : { objectFit: "contain" };
   const frame = timeline ? frameMs(timeline.output.fps) : 1000 / 30;
 
   // analysis (speech/silence, scene cuts) of every asset used in the timeline
@@ -445,6 +455,21 @@ export default function Editor({ projectId }: { projectId: string }) {
 
   const hasMark = markIn !== null && markOut !== null && Math.abs(markOut - markIn) >= 1;
 
+  /** New vertical project from timeline range [startMs, endMs); opens it. */
+  const createShort = useCallback(
+    async (startMs: number, endMs: number) => {
+      if (!state || endMs <= startMs) return;
+      const { data, error } = await api.POST("/api/projects/{project_id}/shorts", {
+        params: { path: { project_id: projectId } },
+        body: { version: state.version, start_ms: Math.round(startMs), end_ms: Math.round(endMs) },
+      });
+      if (!data) return notify(errorMessage(error));
+      notify(`Đã tạo "${data.name}" (9:16). Project gốc giữ nguyên.`, "info");
+      router.push(`/projects/${data.id}`);
+    },
+    [state, projectId, notify, router],
+  );
+
   const cutMarked = useCallback(async () => {
     if (markIn === null || markOut === null) return;
     const start = Math.round(clamp(Math.min(markIn, markOut), 0, duration));
@@ -611,8 +636,10 @@ export default function Editor({ projectId }: { projectId: string }) {
           void loadAssets();
           void loadJobs();
         }}
-        onAppend={(id) => void run([{ op: "insert_clip", asset_id: id }])}
-        onInsertAtPlayhead={(id) => void run([{ op: "insert_clip", asset_id: id, at_ms: Math.round(playhead) }])}
+        onAppend={(id) => void run([{ op: "insert_clip", asset_id: id, volume_db: 0, frame_x: 0.5 }])}
+        onInsertAtPlayhead={(id) =>
+          void run([{ op: "insert_clip", asset_id: id, at_ms: Math.round(playhead), volume_db: 0, frame_x: 0.5 }])
+        }
         onAddMusic={(id) => void addToTrack(id, "audio")}
         onAddBroll={(id) => void addToTrack(id, "video")}
         onError={notify}
@@ -620,17 +647,24 @@ export default function Editor({ projectId }: { projectId: string }) {
 
       <section className="preview">
         <div className="stage" onClick={() => playerRef.current?.toggle()}>
-          <video ref={videoA} playsInline preload="auto" />
-          <video ref={videoB} playsInline preload="auto" />
-          <video ref={videoBroll} className="broll" playsInline preload="auto" />
-          {timeline && (
-            <CaptionOverlay
-              text={timeline.captions?.muted ? null : (shownCaption?.caption.text ?? null)}
-              style={timeline.captions?.style ?? {}}
-              outputWidth={timeline.output.width}
-              outputHeight={timeline.output.height}
-            />
-          )}
+          <PreviewFrame
+            outputWidth={timeline?.output.width ?? 1920}
+            outputHeight={timeline?.output.height ?? 1080}
+            fit={outFit}
+            videos={mainVideos}
+          >
+            <video ref={videoA} playsInline preload="auto" style={videoFit} />
+            <video ref={videoB} playsInline preload="auto" style={videoFit} />
+            <video ref={videoBroll} className="broll" playsInline preload="auto" style={videoFit} />
+            {timeline && (
+              <CaptionOverlay
+                text={timeline.captions?.muted ? null : (shownCaption?.caption.text ?? null)}
+                style={timeline.captions?.style ?? {}}
+                outputWidth={timeline.output.width}
+                outputHeight={timeline.output.height}
+              />
+            )}
+          </PreviewFrame>
         </div>
         <div className="transport">
           <button onClick={() => playerRef.current?.toggle()} disabled={!placed.length}>
@@ -667,6 +701,7 @@ export default function Editor({ projectId }: { projectId: string }) {
             onSeek={seek}
             onTranscribe={transcribe}
             onError={notify}
+            onShort={(a, b) => void createShort(a, b)}
             busy={busy}
             onCut={(startMs, endMs) =>
               run([{ op: "cut_range", start_ms: Math.round(startMs), end_ms: Math.round(endMs) }]).then((ok) => {
@@ -697,6 +732,7 @@ export default function Editor({ projectId }: { projectId: string }) {
             timeline={timeline}
             selected={selected}
             clipCount={placed.length}
+            durationMs={duration}
             playheadMs={playhead}
             assets={assetMap}
             run={run}
@@ -755,6 +791,13 @@ export default function Editor({ projectId }: { projectId: string }) {
             title="Delete"
           >
             Xoá clip
+          </button>
+          <button
+            onClick={() => hasMark && void createShort(Math.min(markIn!, markOut!), Math.max(markIn!, markOut!))}
+            disabled={busy || !hasMark}
+            title="Tạo project dọc 9:16 mới từ vùng đánh dấu (I/O); project này giữ nguyên"
+          >
+            📱 Tạo Short
           </button>
           <button onClick={() => setSilenceOpen((o) => !o)} disabled={!placed.length}>
             Tự cắt khoảng lặng…

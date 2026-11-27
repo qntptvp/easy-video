@@ -725,3 +725,32 @@ select {
   padding: 4px;
   resize: vertical;
 }
+
+/* ---------- output frame in the preview ---------- */
+
+.preview-box {
+  position: absolute;
+  inset: 0;
+}
+
+.preview-frame {
+  position: absolute;
+  overflow: hidden;
+  background: #000;
+}
+
+.preview-frame video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.preview-blur {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: blur(14px);
+  transform: scale(1.1); /* hide the blur's soft edges */
+}

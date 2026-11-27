@@ -28,6 +28,8 @@ type Props = {
   onCut: (startMs: number, endMs: number) => Promise<boolean>;
   busy: boolean;
   onError: (msg: string, kind?: "error" | "info") => void;
+  /** Make a vertical short from timeline range [startMs, endMs). */
+  onShort: (startMs: number, endMs: number) => void;
 };
 
 const LANGS: [string, string][] = [
@@ -123,6 +125,13 @@ export default function TranscriptPanel(p: Props) {
           </span>
           <button className="danger" disabled={p.busy} onClick={() => void cutSelection()} title="Ctrl+Z để hoàn tác">
             ✂ Cắt đoạn này
+          </button>
+          <button
+            disabled={p.busy}
+            onClick={() => selStart !== undefined && selEnd !== undefined && p.onShort(selStart, selEnd)}
+            title="Tạo project dọc 9:16 mới từ đoạn chữ đã chọn"
+          >
+            📱 Tạo Short
           </button>
           <button onClick={() => setSel(null)}>Bỏ chọn</button>
         </div>

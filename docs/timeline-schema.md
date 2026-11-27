@@ -1,10 +1,11 @@
 # Schema timeline
 
-> Trạng thái: **đang dùng v3** (`schema_version: 3`, `backend/app/schemas/timeline.py`).
+> Trạng thái: **đang dùng v4** (`schema_version: 4`, `backend/app/schemas/timeline.py`).
 > - v1 — đã duyệt 2026-11-26 (`docs/decisions/0001`): mục 1–8 bên dưới, vẫn đúng cho track chính.
 > - v2 — đã duyệt và đã làm 2026-11-26 (`docs/decisions/0006`): thêm track phụ, xem **mục 9**.
 >   Thiết kế chi tiết và lý do: `docs/timeline-schema-v2-proposal.md`.
 > - v3 — đã làm 2026-11-26 (`docs/decisions/0008-captions.md`): thêm phụ đề, xem **mục 10**.
+> - v4 — đang làm từ 2026-11-27 (`docs/editing-v4-proposal.md`): cách lấp khung, vị trí cắt ngang; lớp phủ (E3) sẽ thêm vào cùng v4. Xem **mục 11**.
 > Khảo sát hệ cũ: `docs/legacy-notes.md`.
 
 ## 1. Mục tiêu
@@ -286,7 +287,7 @@ Thêm vào v1, không đổi ý nghĩa của bất kỳ trường hay operation 
 - Migration v1 → v2 (`backend/app/services/migrations.py`): thêm `"tracks": []` và
   `volume_db: 0` cho mỗi clip; chạy khi load như mục 6.
 
-## 10. Schema v3 (đang dùng)
+## 10. Schema v3
 
 Thêm vào v2, không đổi ý nghĩa của bất kỳ trường hay operation nào đã có.
 
@@ -316,3 +317,17 @@ Thêm vào v2, không đổi ý nghĩa của bất kỳ trường hay operation 
   - `split_clip`, `insert_clip`, `move_clip`: câu đi theo clip, giống b-roll.
 - **Operation mới:** `add_caption`, `set_caption` (sửa chữ thì bỏ `words`), `move_caption`, `delete_caption`, `split_caption` (cần có `words`), `merge_captions`, `set_caption_track`, `clear_captions`.
 - **Migration v2 → v3:** không phải đổi dữ liệu, vì `captions` có giá trị mặc định.
+
+## 11. Schema v4 (đang dùng; E3 sẽ thêm trường tuỳ chọn cho lớp phủ)
+
+- `output.fit`: `contain` (mặc định, viền đen, như v3) | `cover` (đầy khung, cắt bớt) | `blur` (toàn bộ hình trên nền là chính hình đó, phóng to và làm mờ). Áp dụng cho cả clip chính và b-roll.
+- `clip.frame_x` (0..1, mặc định 0,5): khi `cover`, chọn phần nào của hình quá rộng được giữ lại (0 = trái, 1 = phải). Đi theo clip qua cắt, tách, trim (vì chép nguyên clip).
+- **Operation:**
+  - `set_output` nhận thêm `fit`.
+  - Thêm `set_clip_frame`.
+  - `insert_clip` nhận thêm `volume_db`, `frame_x` (tuỳ chọn), để tạo Short giữ được thiết lập của clip gốc.
+- **Migration v3 → v4:** không phải đổi dữ liệu, vì các trường mới đều có giá trị mặc định và mặc định cho kết quả render giống v3.
+- **Tạo Short** (`POST /api/projects/{id}/shorts`):
+  - Tạo **project mới** 1080×1920, `fit=blur`, giữ fps của project gốc.
+  - Dựng bằng các operation thường: clip của đoạn đã chọn, cộng phụ đề trong đoạn đó (cắt theo đoạn, kiểu chữ to và cao hơn cho video dọc).
+  - Không chép nhạc và b-roll. Project gốc không đổi.

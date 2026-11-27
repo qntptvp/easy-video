@@ -130,7 +130,7 @@ docker-compose.yml
 | 2b. Track phụ | Schema timeline v2 kiểu Final Cut: nhạc nền (bước 1), b-roll neo vào clip (bước 2) — `docs/timeline-schema-v2-proposal.md` | Xong (2026-11-26): nhạc nền, b-roll neo vào clip |
 | 2c. Lời thoại & phụ đề | Chép lời sạch hơn, cắt theo chữ, bỏ tiếng đệm, phụ đề (schema v3) in vào video, xuất SRT — `docs/captions-proposal.md`, `docs/decisions/0008-captions.md` | Xong (2026-11-26), người dùng xác nhận 2026-11-27 |
 | 2d. Chất lượng lời thoại | Làm sạch từ khi chép lời, từ điển của kênh — `docs/next-phases-plan.md` mục 1 | Xong 2026-11-27 (`docs/decisions/0009-glossary.md`); tiếng đệm, karaoke để sau |
-| 2e. Chỉnh sửa nâng cao | Panel đổi kích thước, preset nền tảng + video Short, lớp phủ ảnh/video/chữ (schema v4), trim item — `docs/editing-v4-proposal.md` | **Đang làm**: E1 xong; tiếp E2 |
+| 2e. Chỉnh sửa nâng cao | Panel đổi kích thước, preset nền tảng + video Short, lớp phủ ảnh/video/chữ (schema v4), trim item — `docs/editing-v4-proposal.md` | **Đang làm**: E1, E2 xong; tiếp E3 |
 | 3. Agent | Phạm vi và cách chạy: `docs/agent-scope-proposal.md` (chưa chọn công nghệ; Agent SDK không dùng được đăng nhập claude.ai) | **Hoãn** (người dùng, 2026-11-27): ưu tiên 2e trước |
 | 4. YouTube | Upload, hẹn lịch, bình luận, có bước duyệt | Chưa |
 

@@ -829,6 +829,60 @@
         }
       }
     },
+    "/api/projects/{project_id}/shorts": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Create Short Route",
+        "description": "New vertical project (1080x1920, fit=blur) from timeline range [start_ms, end_ms) of\n`version`: its clips and captions (restyled for vertical). Music and b-roll are not copied.\nThe source project is not changed.",
+        "operationId": "create_short_route",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShortCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/assets": {
       "get": {
         "tags": [
@@ -2557,6 +2611,14 @@
             "minimum": -60.0,
             "title": "Volume Db",
             "default": 0
+          },
+          "frame_x": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Frame X",
+            "description": "With fit=cover: which part of a too-wide picture stays (0 left .. 1 right)",
+            "default": 0.5
           }
         },
         "additionalProperties": false,
@@ -2910,6 +2972,21 @@
             ],
             "title": "At Ms",
             "description": "Timeline position; default end"
+          },
+          "volume_db": {
+            "type": "number",
+            "maximum": 12.0,
+            "minimum": -60.0,
+            "title": "Volume Db",
+            "default": 0
+          },
+          "frame_x": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Frame X",
+            "description": "See Clip.frame_x",
+            "default": 0.5
           }
         },
         "additionalProperties": false,
@@ -3255,6 +3332,9 @@
                   "$ref": "#/components/schemas/SetClipVolume"
                 },
                 {
+                  "$ref": "#/components/schemas/SetClipFrame"
+                },
+                {
                   "$ref": "#/components/schemas/AddTrack"
                 },
                 {
@@ -3322,6 +3402,7 @@
                   "remove_track": "#/components/schemas/RemoveTrack",
                   "set_caption": "#/components/schemas/SetCaption",
                   "set_caption_track": "#/components/schemas/SetCaptionTrack",
+                  "set_clip_frame": "#/components/schemas/SetClipFrame",
                   "set_clip_volume": "#/components/schemas/SetClipVolume",
                   "set_item_audio": "#/components/schemas/SetItemAudio",
                   "set_output": "#/components/schemas/SetOutput",
@@ -3401,6 +3482,17 @@
           },
           "fps": {
             "$ref": "#/components/schemas/Rational"
+          },
+          "fit": {
+            "type": "string",
+            "enum": [
+              "contain",
+              "cover",
+              "blur"
+            ],
+            "title": "Fit",
+            "description": "Picture of another aspect ratio: contain = whole picture with black bars, cover = fill the frame and crop, blur = whole picture over a blurred copy of itself",
+            "default": "contain"
           }
         },
         "additionalProperties": false,
@@ -3657,6 +3749,35 @@
         "title": "SetCaptionTrack",
         "description": "Caption look (whole style) and/or whether captions are burnt into renders."
       },
+      "SetClipFrame": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "set_clip_frame",
+            "title": "Op",
+            "default": "set_clip_frame"
+          },
+          "clip_id": {
+            "type": "string",
+            "pattern": "^clp_[A-Za-z0-9]{4,32}$",
+            "title": "Clip Id"
+          },
+          "frame_x": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Frame X"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "clip_id",
+          "frame_x"
+        ],
+        "title": "SetClipFrame",
+        "description": "With fit=cover: which part of a too-wide picture stays (0 left, 0.5 centre, 1 right)."
+      },
       "SetClipVolume": {
         "properties": {
           "op": {
@@ -3790,6 +3911,22 @@
                 "type": "null"
               }
             ]
+          },
+          "fit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "contain",
+                  "cover",
+                  "blur"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fit"
           }
         },
         "additionalProperties": false,
@@ -3869,6 +4006,47 @@
         ],
         "title": "SetTrack",
         "description": "Change track settings. Omitted fields keep their value; `ducking_off` removes ducking."
+      },
+      "ShortCreate": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "Version of the source project to take the range from"
+          },
+          "start_ms": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Start Ms"
+          },
+          "end_ms": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "End Ms"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "start_ms",
+          "end_ms"
+        ],
+        "title": "ShortCreate"
       },
       "SilenceCutIn": {
         "properties": {
@@ -4094,9 +4272,9 @@
         "properties": {
           "schema_version": {
             "type": "integer",
-            "const": 3,
+            "const": 4,
             "title": "Schema Version",
-            "default": 3
+            "default": 4
           },
           "output": {
             "$ref": "#/components/schemas/OutputSettings",
@@ -4106,7 +4284,8 @@
               "fps": {
                 "den": 1,
                 "num": 30
-              }
+              },
+              "fit": "contain"
             }
           },
           "assets": {
