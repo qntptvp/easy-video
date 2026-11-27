@@ -1,6 +1,6 @@
 # Vai trò và phạm vi của agent (giai đoạn 3) — để người dùng quyết định
 
-> Trạng thái: **ĐỂ XEM XÉT** (2026-11-27). Chưa có code. Chưa chọn phương án.
+> Trạng thái: **HOÃN** (người dùng, 2026-11-27: "làm agent có vẻ chưa đáng", chọn P3). Ưu tiên tính năng chỉnh sửa: `docs/editing-v4-proposal.md`. Chưa có code.
 > Bối cảnh: `docs/next-phases-plan.md` mục 2. Tra tài liệu Agent SDK (2026-11-27): sản phẩm tự xây **không được dùng đăng nhập claude.ai**, phải dùng API key, tính tiền theo token.
 
 ## 1. Agent dùng để làm gì

@@ -129,8 +129,9 @@ docker-compose.yml
 | 2. Phân tích local | Transcribe, khoảng lặng, chuyển cảnh, nút tự cắt khoảng lặng theo quy tắc | Xong (2026-11-26): khoảng lặng, chuyển cảnh, tự cắt; transcribe trên GPU (`docs/decisions/0007-transcription.md`). Tiếp theo: xem `docs/next-phases-plan.md` (chờ duyệt) |
 | 2b. Track phụ | Schema timeline v2 kiểu Final Cut: nhạc nền (bước 1), b-roll neo vào clip (bước 2) — `docs/timeline-schema-v2-proposal.md` | Xong (2026-11-26): nhạc nền, b-roll neo vào clip |
 | 2c. Lời thoại & phụ đề | Chép lời sạch hơn, cắt theo chữ, bỏ tiếng đệm, phụ đề (schema v3) in vào video, xuất SRT — `docs/captions-proposal.md`, `docs/decisions/0008-captions.md` | Xong (2026-11-26), người dùng xác nhận 2026-11-27 |
-| 2d. Chất lượng lời thoại | Làm sạch từ khi chép lời, từ điển của kênh (rồi: tiếng đệm, karaoke, Shorts 9:16, trim item) — `docs/next-phases-plan.md` mục 1 | **Đang làm**: làm sạch từ, từ điển — xong 2026-11-27 (`docs/decisions/0009-glossary.md`); còn lại chờ chọn |
-| 3. Agent | Claude Agent SDK (Python), tool bọc quanh `operations`, hook để validate và ghi log | Chưa |
+| 2d. Chất lượng lời thoại | Làm sạch từ khi chép lời, từ điển của kênh — `docs/next-phases-plan.md` mục 1 | Xong 2026-11-27 (`docs/decisions/0009-glossary.md`); tiếng đệm, karaoke để sau |
+| 2e. Chỉnh sửa nâng cao | Panel đổi kích thước, preset nền tảng + video Short, lớp phủ ảnh/video/chữ (schema v4), trim item — `docs/editing-v4-proposal.md` | **Chờ duyệt** |
+| 3. Agent | Phạm vi và cách chạy: `docs/agent-scope-proposal.md` (chưa chọn công nghệ; Agent SDK không dùng được đăng nhập claude.ai) | **Hoãn** (người dùng, 2026-11-27): ưu tiên 2e trước |
 | 4. YouTube | Upload, hẹn lịch, bình luận, có bước duyệt | Chưa |
 
 Định hướng dài hạn: `docs/decisions/0006-product-direction.md`. Lớp AI tạo sinh: `docs/generative-proposal.md` (đã duyệt: local trước, API ngoài tuỳ chọn; làm sau giai đoạn 2b, trên máy chính).
