@@ -61,7 +61,42 @@ Agent chỉ đáng dùng cho những việc **cần hiểu nội dung lời nói
 - Một lần "Tìm đoạn nói hỏng" với Claude Opus 5.5 ($4 / 1 triệu token vào, $20 / 1 triệu token ra) khoảng **0,05–0,3 USD**.
 - Agent nhiều bước (Kiểu 2) có thể gấp 5–20 lần mức đó.
 
-## 4. Câu hỏi để chốt
+## 4. Đầu vào: lời thoại + khung hình chính (bổ sung 2026-11-27)
+
+Người dùng đề xuất cho AI xem vài khung hình của video. Hướng này hợp, nhưng nên dùng **kèm** lời thoại, không thay lời thoại.
+
+- **Lời thoại có thời gian** vẫn là nguồn chính cho kênh nói nhiều. A1–A4 chủ yếu dựa vào nó.
+- **Khung hình chính theo cảnh:** dò chuyển cảnh (đã chạy trên máy, không tốn tiền) rồi lấy mỗi cảnh một khung hình. Ghép thành **một ảnh lưới** có ghi thời điểm từng ô.
+  - Đã có sẵn ảnh ghép nhiều khung hình nhỏ cho dải hình trên timeline, có thể dùng lại.
+  - Gửi một ảnh lưới tốn ít token hơn nhiều so với gửi từng ảnh (với Claude, mỗi ảnh khoảng 1.000–1.600 token tuỳ kích thước).
+- **Gửi model cùng lúc:** lời thoại có thời gian + ảnh lưới có thời điểm. Model sẽ hiểu được "ở giây X, người nói Y, trong hình có Z".
+- **Những việc mới làm được nhờ ảnh:**
+  - A6 (gợi ý chèn b-roll): mô tả nội dung từng file b-roll một lần rồi lưu lại, sau đó so với lời thoại.
+  - Chọn khung hình làm thumbnail.
+  - Đặt chữ hoặc logo không che mặt người.
+  - Chọn vị trí khung (`frame_x`) khi cắt Short dọc.
+  - Phát hiện đoạn hình hỏng: mờ, tối, rung.
+- **Giới hạn:** vài khung hình rời không cho biết chuyển động, nhịp hay âm thanh. Không dùng ảnh để quyết định cắt theo lời.
+- **Riêng tư:** khung hình sẽ được gửi ra dịch vụ ngoài. Muốn giữ trên máy thì dùng mô hình đọc ảnh chạy cục bộ (mục 5).
+- **Nguyên tắc giữ nguyên:** ảnh chỉ là thêm thông tin. Agent vẫn chỉ đề xuất các operation, người dùng duyệt.
+
+## 5. Nhà cung cấp model (không bắt buộc Claude)
+
+CLAUDE.md §4.6 đã quy định LLM nằm sau một interface (`agent/`), nên **đổi nhà cung cấp không phải sửa lõi**. Cần một model **hiểu** cả chữ lẫn ảnh, và trả về JSON theo schema.
+
+| Nhà cung cấp | Ghi chú |
+|---|---|
+| Anthropic Claude (API key ở console.anthropic.com) | Đọc được ảnh, có structured outputs. Không dùng được đăng nhập claude.ai (mục đầu) |
+| Google Gemini | Đọc được ảnh; theo tài liệu của Google thì nhận được cả file video trực tiếp. Cần kiểm tra giá và giới hạn lúc làm |
+| OpenAI (GPT có thị giác) | Đọc được ảnh, có structured outputs |
+| ByteDance Seed qua BytePlus ModelArk | Có mô hình đọc ảnh (Seed-VL), API kiểu OpenAI. Chưa xác minh tên model và giá hiện hành |
+| Chạy trên máy (ví dụ Qwen-VL bản nhỏ) | Không tốn tiền, không gửi dữ liệu ra ngoài. Với 6 GB VRAM chỉ chạy được bản nhỏ đã lượng tử hoá, nên chậm hơn và kém hơn. Hợp hướng "local trước" (`docs/generative-proposal.md`) |
+
+**Seedance không thuộc nhóm này.** Seedance là mô hình **tạo** video (từ chữ hoặc ảnh), không phải mô hình **đọc** video. Nếu dùng thì nó thuộc lớp AI tạo sinh (`docs/generative-proposal.md`), ví dụ tạo một cảnh b-roll ngắn, chứ không phải agent phân tích video.
+
+Đề xuất khi làm giai đoạn 3: đo cùng một bộ việc (A1, A3, A6) trên 2–3 nhà cung cấp với video thật của kênh, so chất lượng tiếng Việt và chi phí, rồi mới chọn.
+
+## 6. Câu hỏi để chốt
 
 1. Trong A1–A6, việc nào **thật sự có ích** cho cách bạn làm video? Việc nào bỏ được?
 2. Kiểu 1 (trợ lý một lần gọi, bạn duyệt từng đề xuất) có đủ không, hay bạn muốn có khung chat ra lệnh bằng lời (Kiểu 2)?
