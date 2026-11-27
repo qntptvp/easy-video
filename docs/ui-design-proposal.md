@@ -1,6 +1,6 @@
 # Đề xuất thiết kế giao diện trang dựng (sắp xếp lại trước khi thêm tính năng)
 
-> Trạng thái: **CHỜ DUYỆT** (2026-11-27). Đã làm trước 2 việc người dùng yêu cầu (commit `ae840b4`):
+> Trạng thái: **ĐÃ DUYỆT** (2026-11-27). U1 xong (2026-11-27). Đã làm trước 2 việc người dùng yêu cầu (commit `ae840b4`):
 > - bấm vào preview không còn phát/dừng;
 > - Delete xoá bất cứ thứ gì đang chọn.
 >
@@ -91,13 +91,30 @@ Thứ tự các nhóm luôn giống nhau. Nhóm nào không áp dụng cho loạ
 
 | Bước | Nội dung | Cỡ |
 |---|---|---|
-| U1 | Bộ thành phần dùng chung (`IconButton`, `Field`, `Section`, `Menu`) và quy ước hình thức (CSS token); đầu track bên trái làn, bỏ các thanh track nằm trên timeline | Vừa |
+| U1 ✅ | Bộ thành phần dùng chung (`IconButton`, `Field`, `Section`, `Menu`) và quy ước hình thức (CSS token); đầu track bên trái làn, bỏ các thanh track nằm trên timeline | Vừa |
 | U2 | **Khung thuộc tính** theo ngữ cảnh (gom thuộc tính của clip, item, lớp phủ, chữ, phụ đề về một chỗ) | Vừa |
 | U3 | Khung trái thành các tab (Thư viện, Chữ, Lời thoại, Phụ đề); thẻ file gọn lại; kéo thả từ thư viện vào timeline và preview | Vừa |
 | U4 | Thanh trên: nút **Xuất video** (render, tải, lịch sử); menu **Tự động ▾**; nút **?** phím tắt; menu chuột phải | Vừa |
 | U5 | Kiểm tra trên màn 1366×768 và 1920×1080; sửa chỗ tràn | Nhỏ |
 
 Không đổi backend hay schema; chỉ sắp xếp lại frontend. Các test hiện có vẫn giữ nguyên; thêm test cho phần tính toán mới.
+
+### Kết quả U1
+
+- `components/ui/`:
+  - `IconButton`: bắt buộc có nhãn.
+  - `Field`: ô số có đơn vị. Ghi một lần khi Enter, rời ô, phím ↑↓ (giữ Shift ×10), hoặc kéo nhãn sang trái/phải. Gõ trong ô không kích hoạt phím tắt của trình dựng.
+  - `Section`: nhóm thu gọn được.
+  - `Menu` và `MenuItem`: Esc, bấm ra ngoài hoặc chọn mục thì đóng; focus trả về nút mở; menu tự lật lên khi bên dưới hết chỗ.
+- Biến CSS: khoảng cách, cỡ chữ (chữ thường 12 px), nút cao 28 px, màu theo loại (`--kind-*`), viền `:focus-visible`, giảm chuyển động.
+- Timeline:
+  - Mỗi làn có phần đầu bên trái, đứng yên khi cuộn ngang.
+  - Track phụ có nút tắt tiếng và menu "⋯" (âm lượng, hạ nhạc khi có lời nói, xoá track).
+  - Làn phụ đề có nút in hay không in vào video.
+  - Bỏ các thanh track nằm trên timeline.
+  - Lớp phủ có màu riêng, khác cảnh chèn.
+- Tắt biểu tượng dev của Next.js (`devIndicators: false`), vì nó che phần đầu track.
+- Còn lại cho U2: thanh thuộc tính của item đang chọn vẫn nằm trên timeline và đẩy các làn xuống khi chọn. U2 chuyển nó sang khung phải.
 
 ## 4. Giữ cho gọn về sau (đã làm 2026-11-27)
 

@@ -49,8 +49,9 @@ new floating bar.
 - One colour per element kind, used the same in timeline lanes, preview selection outline and the
   right panel header: main clip, b-roll, overlay, text, captions, music. Never colour alone: pair
   it with a label or icon.
-- Use the shared components (`IconButton`, `Field`, `Section`, `Menu` once they exist) and the CSS
-  variables in `app/globals.css`. Do not restyle per component.
+- Use the shared components in `components/ui/` (`IconButton`, `Field`, `Section`, `Menu`/`MenuItem`)
+  and the CSS variables in `app/globals.css` (`--sp-*`, `--fs*`, `--h-control`, `--kind-*`).
+  Do not restyle per component. Lane headers: `LaneHead` / `TrackHeader` in `components/editor/`.
 - Numbers that change while playing (timecode, durations) use `font-variant-numeric: tabular-nums`.
 - Visible `:focus-visible` outline; respect `prefers-reduced-motion`; no `transition: all`.
 

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 
-import type { Asset, Schemas } from "@/lib/api";
+import type { Asset, Operation, Schemas } from "@/lib/api";
 import {
   assetColor,
   clamp,
@@ -21,6 +21,10 @@ import {
   type ThumbSheet,
   type TrimSide,
 } from "@/lib/timeline-math";
+
+import IconButton from "@/components/ui/IconButton";
+
+import { LaneHead, TrackHeader } from "./TrackHeader";
 
 type Props = {
   placed: PlacedClip[];
@@ -57,7 +61,12 @@ type Props = {
   /** edge drags on secondary lanes (E4) */
   onTrimItem: (itemId: string, before: ItemTrim, after: ItemTrim) => void;
   onTrimSpan: (kind: "caption" | "title", id: string, before: Span, after: Span) => void;
+  /** lane-header controls (track mute/volume/ducking/remove, captions burnt in or not) */
+  run: (ops: Operation[]) => Promise<boolean>;
 };
+
+/** Width of the lane headers at the left (they stay in place while the lanes scroll). */
+export const HEAD_W = 136;
 
 type Span = { start: number; duration: number };
 type EdgeDrag = { kind: "item" | "caption" | "title"; id: string; side: EdgeSide; startX: number; deltaMs: number };
@@ -139,7 +148,7 @@ export default function TimelineView(p: Props) {
   const msAtEvent = (e: React.PointerEvent | React.MouseEvent) => {
     const el = scrollRef.current;
     if (!el) return 0;
-    const x = e.clientX - el.getBoundingClientRect().left + el.scrollLeft;
+    const x = e.clientX - el.getBoundingClientRect().left + el.scrollLeft - HEAD_W;
     return clamp(Math.round(x / pxPerMs), 0, p.durationMs);
   };
 
@@ -197,294 +206,322 @@ export default function TimelineView(p: Props) {
 
   return (
     <div className="tl-scroll" ref={scrollRef}>
-      <div className="tl-inner" style={{ width: widthPx }}>
-        <div
-          className="tl-ruler"
-          onPointerDown={(e) => {
-            scrubbing.current = true;
-            capture(e);
-            p.onSeek(msAtEvent(e));
-          }}
-          onPointerMove={(e) => scrubbing.current && p.onSeek(msAtEvent(e))}
-          onPointerUp={() => (scrubbing.current = false)}
-        >
-          {ticks.map((t) => (
-            <div key={t} className="tl-tick" style={{ left: t * p.pxPerSec }}>
-              {tickLabel(t)}
-            </div>
-          ))}
-        </div>
-
-        <div
-          className="tl-track"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              p.onSelect(null);
-              p.onSeek(msAtEvent(e));
-            }
-          }}
-        >
-          {shown.map((pc) => {
-            const asset = p.assets.get(pc.clip.asset_id);
-            const classes = ["tl-clip"];
-            if (pc.clip.id === p.selectedId) classes.push("selected");
-            if (dropIndex === pc.index && dragId && dragId !== pc.clip.id) classes.push("drop-target");
-            return (
-              <div
-                key={pc.clip.id}
-                className={classes.join(" ")}
-                style={{
-                  left: pc.start * pxPerMs,
-                  width: Math.max((pc.end - pc.start) * pxPerMs, 2),
-                  background: assetColor(pc.clip.asset_id),
-                }}
-                title={`${asset?.original_name ?? pc.clip.asset_id}\nnguồn ${formatMs(pc.clip.in_ms)} → ${formatMs(pc.clip.out_ms)}\nkéo thả để đổi thứ tự`}
-                draggable={!trim}
-                onDragStart={(e) => {
-                  if (trim) return e.preventDefault();
-                  setDragId(pc.clip.id);
-                  e.dataTransfer.effectAllowed = "move";
-                  e.dataTransfer.setData("text/plain", pc.clip.id);
-                }}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDropIndex(pc.index);
-                }}
-                onDragLeave={() => setDropIndex((d) => (d === pc.index ? null : d))}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  const id = e.dataTransfer.getData("text/plain");
-                  setDropIndex(null);
-                  setDragId(null);
-                  if (id && id !== pc.clip.id) p.onMove(id, pc.index);
-                }}
-                onDragEnd={() => {
-                  setDragId(null);
-                  setDropIndex(null);
-                }}
-                onClick={(e) => {
-                  p.onSelect(pc.clip.id);
-                  p.onSeek(msAtEvent(e));
-                }}
-              >
-                {(() => {
-                  const an = p.analyses.get(pc.clip.asset_id);
-                  return (
-                    <>
-                      {an?.thumbs &&
-                        filmstripTiles(pc.clip, pxPerMs, an.thumbs.sheet, FILM_H).map((t) => (
-                          <div
-                            key={`f${t.left}`}
-                            className="tl-film"
-                            style={{
-                              left: t.left,
-                              width: t.width,
-                              height: FILM_H,
-                              backgroundImage: `url(${an.thumbs!.url})`,
-                              backgroundSize: `${an.thumbs!.sheet.cols * t.width}px ${an.thumbs!.sheet.rows * FILM_H}px`,
-                              backgroundPosition: `-${(t.k % an.thumbs!.sheet.cols) * t.width}px -${Math.floor(t.k / an.thumbs!.sheet.cols) * FILM_H}px`,
-                            }}
-                          />
-                        ))}
-                      {an?.speech &&
-                        silentOffsets(pc.clip, an.speech).map(([a, b]) => (
-                          <div
-                            key={`s${a}`}
-                            className="tl-silence"
-                            style={{ left: a * pxPerMs, width: (b - a) * pxPerMs }}
-                          />
-                        ))}
-                      {an?.scenes &&
-                        cutOffsets(pc.clip, an.scenes).map((t) => (
-                          <div key={`c${t}`} className="tl-scene" style={{ left: t * pxPerMs }} />
-                        ))}
-                    </>
-                  );
-                })()}
-                {handle(pc, "in")}
-                <div>{asset?.original_name ?? pc.clip.asset_id}</div>
-                <div style={{ opacity: 0.8 }}>{formatMs(pc.end - pc.start)}</div>
-                {handle(pc, "out")}
-              </div>
-            );
-          })}
-        </div>
-
-        {p.tracks.map((track, n) => (
+      <div className="tl-inner" style={{ width: widthPx + HEAD_W }}>
+        <div className="tl-row">
+          <div className="tl-head tl-corner" />
           <div
-            key={track.id}
-            className={`tl-lane ${track.kind}${track.muted && track.kind === "audio" ? " muted" : ""}`}
-            onClick={(e) => e.target === e.currentTarget && p.onSelectItem(null)}
+            className="tl-ruler"
+            style={{ width: widthPx }}
+            onPointerDown={(e) => {
+              scrubbing.current = true;
+              capture(e);
+              p.onSeek(msAtEvent(e));
+            }}
+            onPointerMove={(e) => scrubbing.current && p.onSeek(msAtEvent(e))}
+            onPointerUp={() => (scrubbing.current = false)}
           >
-            <span className="tl-lane-name">
-              {track.kind === "video" ? "▣" : "♪"} {track.name || `Track ${n + 1}`}
-            </span>
-            {(track.items ?? []).map((item) => {
-              const dragging = itemDrag?.itemId === item.id;
-              const base = p.startOf(item);
-              const ref = p.assets.get(item.asset_id)?.ref;
-              const trimOf = (side: EdgeSide, d: number) =>
-                trimItemEdge(item, base, side, d, ref?.duration_ms ?? item.out_ms, p.minClipMs, !!ref?.still);
-              const ed = edgeDelta(item.id);
-              const live = ed ? trimOf(ed.side, ed.deltaMs) : null;
-              const start = live ? live.start : dragging ? Math.max(0, base + itemDrag.deltaMs) : base;
-              const len = live ? live.out_ms - live.in_ms : item.out_ms - item.in_ms;
-              const before = { start: base, in_ms: item.in_ms, out_ms: item.out_ms };
+            {ticks.map((t) => (
+              <div key={t} className="tl-tick" style={{ left: t * p.pxPerSec }}>
+                {tickLabel(t)}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="tl-row tl-row-main">
+          <LaneHead kind="main" name="Mạch chính" />
+          <div
+            className="tl-track"
+            style={{ width: widthPx }}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                p.onSelect(null);
+                p.onSeek(msAtEvent(e));
+              }
+            }}
+          >
+            {shown.map((pc) => {
+              const asset = p.assets.get(pc.clip.asset_id);
+              const classes = ["tl-clip"];
+              if (pc.clip.id === p.selectedId) classes.push("selected");
+              if (dropIndex === pc.index && dragId && dragId !== pc.clip.id) classes.push("drop-target");
               return (
                 <div
-                  key={item.id}
-                  className={`tl-item${item.id === p.selectedItemId ? " selected" : ""}`}
-                  style={{ left: start * pxPerMs, width: Math.max(len * pxPerMs, 4) }}
-                  title={`${p.assets.get(item.asset_id)?.original_name ?? item.asset_id}\n${item.anchor ? "gắn vào clip — đi theo khi cắt" : "vị trí cố định"} · kéo để dời`}
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    capture(e);
-                    p.onSelectItem(item.id);
-                    setItemDrag({ itemId: item.id, startX: e.clientX, origMs: base, deltaMs: 0 });
+                  key={pc.clip.id}
+                  className={classes.join(" ")}
+                  style={{
+                    left: pc.start * pxPerMs,
+                    width: Math.max((pc.end - pc.start) * pxPerMs, 2),
+                    background: assetColor(pc.clip.asset_id),
                   }}
-                  onPointerMove={(e) => {
-                    if (itemDrag?.itemId === item.id) {
-                      setItemDrag({ ...itemDrag, deltaMs: (e.clientX - itemDrag.startX) / pxPerMs });
-                    }
+                  title={`${asset?.original_name ?? pc.clip.asset_id}\nnguồn ${formatMs(pc.clip.in_ms)} → ${formatMs(pc.clip.out_ms)}\nkéo thả để đổi thứ tự`}
+                  draggable={!trim}
+                  onDragStart={(e) => {
+                    if (trim) return e.preventDefault();
+                    setDragId(pc.clip.id);
+                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.setData("text/plain", pc.clip.id);
                   }}
-                  onPointerUp={() => {
-                    if (!itemDrag) return;
-                    const at = Math.max(0, Math.round(itemDrag.origMs + itemDrag.deltaMs));
-                    setItemDrag(null);
-                    if (at !== itemDrag.origMs) p.onMoveItem(item.id, at);
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDropIndex(pc.index);
+                  }}
+                  onDragLeave={() => setDropIndex((d) => (d === pc.index ? null : d))}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const id = e.dataTransfer.getData("text/plain");
+                    setDropIndex(null);
+                    setDragId(null);
+                    if (id && id !== pc.clip.id) p.onMove(id, pc.index);
+                  }}
+                  onDragEnd={() => {
+                    setDragId(null);
+                    setDropIndex(null);
+                  }}
+                  onClick={(e) => {
+                    p.onSelect(pc.clip.id);
+                    p.onSeek(msAtEvent(e));
                   }}
                 >
-                  {edgeHandle("item", item.id, "start", (d) => p.onTrimItem(item.id, before, trimOf("start", d)))}
-                  {p.assets.get(item.asset_id)?.original_name ?? item.asset_id}
-                  {edgeHandle("item", item.id, "end", (d) => p.onTrimItem(item.id, before, trimOf("end", d)))}
+                  {(() => {
+                    const an = p.analyses.get(pc.clip.asset_id);
+                    return (
+                      <>
+                        {an?.thumbs &&
+                          filmstripTiles(pc.clip, pxPerMs, an.thumbs.sheet, FILM_H).map((t) => (
+                            <div
+                              key={`f${t.left}`}
+                              className="tl-film"
+                              style={{
+                                left: t.left,
+                                width: t.width,
+                                height: FILM_H,
+                                backgroundImage: `url(${an.thumbs!.url})`,
+                                backgroundSize: `${an.thumbs!.sheet.cols * t.width}px ${an.thumbs!.sheet.rows * FILM_H}px`,
+                                backgroundPosition: `-${(t.k % an.thumbs!.sheet.cols) * t.width}px -${Math.floor(t.k / an.thumbs!.sheet.cols) * FILM_H}px`,
+                              }}
+                            />
+                          ))}
+                        {an?.speech &&
+                          silentOffsets(pc.clip, an.speech).map(([a, b]) => (
+                            <div
+                              key={`s${a}`}
+                              className="tl-silence"
+                              style={{ left: a * pxPerMs, width: (b - a) * pxPerMs }}
+                            />
+                          ))}
+                        {an?.scenes &&
+                          cutOffsets(pc.clip, an.scenes).map((t) => (
+                            <div key={`c${t}`} className="tl-scene" style={{ left: t * pxPerMs }} />
+                          ))}
+                      </>
+                    );
+                  })()}
+                  {handle(pc, "in")}
+                  <div>{asset?.original_name ?? pc.clip.asset_id}</div>
+                  <div style={{ opacity: 0.8 }}>{formatMs(pc.end - pc.start)}</div>
+                  {handle(pc, "out")}
                 </div>
               );
             })}
+          </div>
+        </div>
+
+        {p.tracks.map((track, n) => (
+          <div key={track.id} className="tl-row">
+            <TrackHeader track={track} index={n} run={p.run} />
+            <div
+              className={`tl-lane ${track.kind}${track.muted && track.kind === "audio" ? " muted" : ""}`}
+              style={{ width: widthPx }}
+              onClick={(e) => e.target === e.currentTarget && p.onSelectItem(null)}
+            >
+              {(track.items ?? []).map((item) => {
+                const dragging = itemDrag?.itemId === item.id;
+                const base = p.startOf(item);
+                const ref = p.assets.get(item.asset_id)?.ref;
+                const trimOf = (side: EdgeSide, d: number) =>
+                  trimItemEdge(item, base, side, d, ref?.duration_ms ?? item.out_ms, p.minClipMs, !!ref?.still);
+                const ed = edgeDelta(item.id);
+                const live = ed ? trimOf(ed.side, ed.deltaMs) : null;
+                const start = live ? live.start : dragging ? Math.max(0, base + itemDrag.deltaMs) : base;
+                const len = live ? live.out_ms - live.in_ms : item.out_ms - item.in_ms;
+                const before = { start: base, in_ms: item.in_ms, out_ms: item.out_ms };
+                return (
+                  <div
+                    key={item.id}
+                    className={`tl-item${item.transform ? " overlay" : ""}${item.id === p.selectedItemId ? " selected" : ""}`}
+                    style={{ left: start * pxPerMs, width: Math.max(len * pxPerMs, 4) }}
+                    title={`${p.assets.get(item.asset_id)?.original_name ?? item.asset_id}\n${item.anchor ? "gắn vào clip — đi theo khi cắt" : "vị trí cố định"} · kéo để dời`}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      capture(e);
+                      p.onSelectItem(item.id);
+                      setItemDrag({ itemId: item.id, startX: e.clientX, origMs: base, deltaMs: 0 });
+                    }}
+                    onPointerMove={(e) => {
+                      if (itemDrag?.itemId === item.id) {
+                        setItemDrag({ ...itemDrag, deltaMs: (e.clientX - itemDrag.startX) / pxPerMs });
+                      }
+                    }}
+                    onPointerUp={() => {
+                      if (!itemDrag) return;
+                      const at = Math.max(0, Math.round(itemDrag.origMs + itemDrag.deltaMs));
+                      setItemDrag(null);
+                      if (at !== itemDrag.origMs) p.onMoveItem(item.id, at);
+                    }}
+                  >
+                    {edgeHandle("item", item.id, "start", (d) => p.onTrimItem(item.id, before, trimOf("start", d)))}
+                    {p.assets.get(item.asset_id)?.original_name ?? item.asset_id}
+                    {edgeHandle("item", item.id, "end", (d) => p.onTrimItem(item.id, before, trimOf("end", d)))}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         ))}
 
         {p.captions.length > 0 && (
-          <div
-            className={`tl-lane caption${p.captionsMuted ? " muted" : ""}`}
-            onClick={(e) => e.target === e.currentTarget && p.onSelectCaption(null)}
-          >
-            <span className="tl-lane-name">💬 Phụ đề{p.captionsMuted ? " (không in)" : ""}</span>
-            {p.captions.map((c) => {
-              const dragging = capDrag?.itemId === c.caption.id;
-              const ed = edgeDelta(c.caption.id);
-              const span = { start: c.start, duration: c.caption.duration_ms };
-              const live = ed ? trimSpanEdge(c.start, c.caption.duration_ms, "end", ed.deltaMs, p.minClipMs) : null;
-              const start = dragging ? Math.max(0, c.start + capDrag.deltaMs) : c.start;
-              const shownEnd = live ? start + live.duration : c.end;
-              return (
-                <div
-                  key={c.caption.id}
-                  className={`tl-item caption${c.caption.id === p.selectedCaptionId ? " selected" : ""}`}
-                  style={{ left: start * pxPerMs, width: Math.max((shownEnd - start) * pxPerMs, 3) }}
-                  title={`${c.caption.text}\ngắn vào clip — đi theo khi cắt · kéo để dời, kéo mép phải để đổi độ dài`}
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    capture(e);
-                    p.onSelectCaption(c.caption.id);
-                    setCapDrag({ itemId: c.caption.id, startX: e.clientX, origMs: c.start, deltaMs: 0 });
-                  }}
-                  onPointerMove={(e) => {
-                    if (capDrag?.itemId === c.caption.id) {
-                      setCapDrag({ ...capDrag, deltaMs: (e.clientX - capDrag.startX) / pxPerMs });
-                    }
-                  }}
-                  onPointerUp={() => {
-                    if (!capDrag) return;
-                    const at = Math.max(0, Math.round(capDrag.origMs + capDrag.deltaMs));
-                    setCapDrag(null);
-                    if (Math.abs(at - capDrag.origMs) >= 1) p.onMoveCaption(c.caption.id, at);
-                    else p.onSeek(c.start);
-                  }}
-                >
-                  {c.caption.text}
-                  {edgeHandle("caption", c.caption.id, "end", (d) =>
-                    p.onTrimSpan(
-                      "caption",
-                      c.caption.id,
-                      span,
-                      trimSpanEdge(c.start, c.caption.duration_ms, "end", d, p.minClipMs),
-                    ),
-                  )}
-                </div>
-              );
-            })}
+          <div className="tl-row">
+            <LaneHead kind="caption" name="Phụ đề">
+              <IconButton
+                icon={p.captionsMuted ? "🚫" : "👁"}
+                label={
+                  p.captionsMuted
+                    ? "Phụ đề đang không in vào video — bấm để in"
+                    : "Phụ đề đang in vào video — bấm để không in"
+                }
+                active={p.captionsMuted}
+                onClick={() => void p.run([{ op: "set_caption_track", muted: !p.captionsMuted }])}
+              />
+            </LaneHead>
+            <div
+              className={`tl-lane caption${p.captionsMuted ? " muted" : ""}`}
+              style={{ width: widthPx }}
+              onClick={(e) => e.target === e.currentTarget && p.onSelectCaption(null)}
+            >
+              {p.captions.map((c) => {
+                const dragging = capDrag?.itemId === c.caption.id;
+                const ed = edgeDelta(c.caption.id);
+                const span = { start: c.start, duration: c.caption.duration_ms };
+                const live = ed ? trimSpanEdge(c.start, c.caption.duration_ms, "end", ed.deltaMs, p.minClipMs) : null;
+                const start = dragging ? Math.max(0, c.start + capDrag.deltaMs) : c.start;
+                const shownEnd = live ? start + live.duration : c.end;
+                return (
+                  <div
+                    key={c.caption.id}
+                    className={`tl-item caption${c.caption.id === p.selectedCaptionId ? " selected" : ""}`}
+                    style={{ left: start * pxPerMs, width: Math.max((shownEnd - start) * pxPerMs, 3) }}
+                    title={`${c.caption.text}\ngắn vào clip — đi theo khi cắt · kéo để dời, kéo mép phải để đổi độ dài`}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      capture(e);
+                      p.onSelectCaption(c.caption.id);
+                      setCapDrag({ itemId: c.caption.id, startX: e.clientX, origMs: c.start, deltaMs: 0 });
+                    }}
+                    onPointerMove={(e) => {
+                      if (capDrag?.itemId === c.caption.id) {
+                        setCapDrag({ ...capDrag, deltaMs: (e.clientX - capDrag.startX) / pxPerMs });
+                      }
+                    }}
+                    onPointerUp={() => {
+                      if (!capDrag) return;
+                      const at = Math.max(0, Math.round(capDrag.origMs + capDrag.deltaMs));
+                      setCapDrag(null);
+                      if (Math.abs(at - capDrag.origMs) >= 1) p.onMoveCaption(c.caption.id, at);
+                      else p.onSeek(c.start);
+                    }}
+                  >
+                    {c.caption.text}
+                    {edgeHandle("caption", c.caption.id, "end", (d) =>
+                      p.onTrimSpan(
+                        "caption",
+                        c.caption.id,
+                        span,
+                        trimSpanEdge(c.start, c.caption.duration_ms, "end", d, p.minClipMs),
+                      ),
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 
         {p.titles.length > 0 && (
-          <div className="tl-lane titles" onClick={(e) => e.target === e.currentTarget && p.onSelectTitle(null)}>
-            <span className="tl-lane-name">T Chữ</span>
-            {p.titles.map((t) => {
-              const dragging = titleDrag?.itemId === t.title.id;
-              const ed = edgeDelta(t.title.id);
-              const span = { start: t.start, duration: t.title.duration_ms };
-              const live = ed ? trimSpanEdge(t.start, t.title.duration_ms, ed.side, ed.deltaMs, p.minClipMs) : null;
-              const start = live ? live.start : dragging ? Math.max(0, t.start + titleDrag.deltaMs) : t.start;
-              const width = live ? live.duration : t.end - t.start;
-              return (
-                <div
-                  key={t.title.id}
-                  className={`tl-item title${t.title.id === p.selectedTitleId ? " selected" : ""}`}
-                  style={{ left: start * pxPerMs, width: Math.max(width * pxPerMs, 3) }}
-                  title={`${t.title.text}\ngắn vào clip — đi theo khi cắt · kéo để dời`}
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    capture(e);
-                    p.onSelectTitle(t.title.id);
-                    setTitleDrag({ itemId: t.title.id, startX: e.clientX, origMs: t.start, deltaMs: 0 });
-                  }}
-                  onPointerMove={(e) => {
-                    if (titleDrag?.itemId === t.title.id) {
-                      setTitleDrag({ ...titleDrag, deltaMs: (e.clientX - titleDrag.startX) / pxPerMs });
-                    }
-                  }}
-                  onPointerUp={() => {
-                    if (!titleDrag) return;
-                    const at = Math.max(0, Math.round(titleDrag.origMs + titleDrag.deltaMs));
-                    setTitleDrag(null);
-                    if (Math.abs(at - titleDrag.origMs) >= 1) p.onMoveTitle(t.title.id, at);
-                    else p.onSeek(t.start);
-                  }}
-                >
-                  {edgeHandle("title", t.title.id, "start", (d) =>
-                    p.onTrimSpan(
-                      "title",
-                      t.title.id,
-                      span,
-                      trimSpanEdge(t.start, t.title.duration_ms, "start", d, p.minClipMs),
-                    ),
-                  )}
-                  {t.title.text}
-                  {edgeHandle("title", t.title.id, "end", (d) =>
-                    p.onTrimSpan(
-                      "title",
-                      t.title.id,
-                      span,
-                      trimSpanEdge(t.start, t.title.duration_ms, "end", d, p.minClipMs),
-                    ),
-                  )}
-                </div>
-              );
-            })}
+          <div className="tl-row">
+            <LaneHead kind="text" name="Chữ" />
+            <div
+              className="tl-lane titles"
+              style={{ width: widthPx }}
+              onClick={(e) => e.target === e.currentTarget && p.onSelectTitle(null)}
+            >
+              {p.titles.map((t) => {
+                const dragging = titleDrag?.itemId === t.title.id;
+                const ed = edgeDelta(t.title.id);
+                const span = { start: t.start, duration: t.title.duration_ms };
+                const live = ed ? trimSpanEdge(t.start, t.title.duration_ms, ed.side, ed.deltaMs, p.minClipMs) : null;
+                const start = live ? live.start : dragging ? Math.max(0, t.start + titleDrag.deltaMs) : t.start;
+                const width = live ? live.duration : t.end - t.start;
+                return (
+                  <div
+                    key={t.title.id}
+                    className={`tl-item title${t.title.id === p.selectedTitleId ? " selected" : ""}`}
+                    style={{ left: start * pxPerMs, width: Math.max(width * pxPerMs, 3) }}
+                    title={`${t.title.text}\ngắn vào clip — đi theo khi cắt · kéo để dời`}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      capture(e);
+                      p.onSelectTitle(t.title.id);
+                      setTitleDrag({ itemId: t.title.id, startX: e.clientX, origMs: t.start, deltaMs: 0 });
+                    }}
+                    onPointerMove={(e) => {
+                      if (titleDrag?.itemId === t.title.id) {
+                        setTitleDrag({ ...titleDrag, deltaMs: (e.clientX - titleDrag.startX) / pxPerMs });
+                      }
+                    }}
+                    onPointerUp={() => {
+                      if (!titleDrag) return;
+                      const at = Math.max(0, Math.round(titleDrag.origMs + titleDrag.deltaMs));
+                      setTitleDrag(null);
+                      if (Math.abs(at - titleDrag.origMs) >= 1) p.onMoveTitle(t.title.id, at);
+                      else p.onSeek(t.start);
+                    }}
+                  >
+                    {edgeHandle("title", t.title.id, "start", (d) =>
+                      p.onTrimSpan(
+                        "title",
+                        t.title.id,
+                        span,
+                        trimSpanEdge(t.start, t.title.duration_ms, "start", d, p.minClipMs),
+                      ),
+                    )}
+                    {t.title.text}
+                    {edgeHandle("title", t.title.id, "end", (d) =>
+                      p.onTrimSpan(
+                        "title",
+                        t.title.id,
+                        span,
+                        trimSpanEdge(t.start, t.title.duration_ms, "end", d, p.minClipMs),
+                      ),
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 
         {markLo !== null && markHi !== null && (
-          <div className="tl-mark" style={{ left: markLo * pxPerMs, width: (markHi - markLo) * pxPerMs }} />
+          <div className="tl-mark" style={{ left: HEAD_W + markLo * pxPerMs, width: (markHi - markLo) * pxPerMs }} />
         )}
         {p.previewCuts.map((r) => (
           <div
             key={`p${r.start_ms}`}
             className="tl-cut-preview"
-            style={{ left: r.start_ms * pxPerMs, width: (r.end_ms - r.start_ms) * pxPerMs }}
+            style={{ left: HEAD_W + r.start_ms * pxPerMs, width: (r.end_ms - r.start_ms) * pxPerMs }}
           />
         ))}
-        <div className="tl-playhead" style={{ left: p.playheadMs * pxPerMs }} />
+        <div className="tl-playhead" style={{ left: HEAD_W + p.playheadMs * pxPerMs }} />
       </div>
     </div>
   );

@@ -14,7 +14,7 @@ import PreviewFrame from "./PreviewFrame";
 import RenderPanel from "./RenderPanel";
 import SilenceCutBar from "./SilenceCutBar";
 import Splitter from "./Splitter";
-import TimelineView, { type ClipAnalysis } from "./TimelineView";
+import TimelineView, { HEAD_W, type ClipAnalysis } from "./TimelineView";
 import TitlesPanel, { TitleOverlay, type PlacedTitle } from "./TitlesPanel";
 import TrackBar from "./TrackBar";
 import TranscriptPanel, { type TranscriptSource } from "./TranscriptPanel";
@@ -514,7 +514,7 @@ export default function Editor({ projectId }: { projectId: string }) {
 
   const zoomBy = useCallback((factor: number) => setPxPerSec((z) => clampZoom(z * factor)), []);
   const zoomToFit = useCallback(() => {
-    const w = document.querySelector(".tl-scroll")?.clientWidth ?? window.innerWidth;
+    const w = (document.querySelector(".tl-scroll")?.clientWidth ?? window.innerWidth) - HEAD_W;
     setPxPerSec(fitZoom(duration, w));
   }, [duration]);
 
@@ -1022,6 +1022,7 @@ export default function Editor({ projectId }: { projectId: string }) {
             if (id) setSideTab("titles");
           }}
           onMoveTitle={(id, atMs) => void run([{ op: "move_title", title_id: id, at_ms: atMs }])}
+          run={run}
           onTrimItem={(itemId, b, a) => {
             const trim: Operation = { op: "trim_item", item_id: itemId, in_ms: a.in_ms, out_ms: a.out_ms };
             const move: Operation = { op: "move_item", item_id: itemId, at_ms: a.start, track_id: null };
