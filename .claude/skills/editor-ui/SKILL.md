@@ -32,7 +32,9 @@ new floating bar.
 - **Space** or the ▶ button plays. Clicking the preview never plays or pauses (elements are
   dragged there). Clicking empty preview space deselects.
 - **Adding**: drag from the left panel to the timeline or preview; at most one `+` per card.
-- **Secondary actions** go in a right-click menu, not new buttons.
+- **Secondary actions** go in the right-click menu (`openContext` in `Editor.tsx`, `ui/ContextMenu`),
+  and for library files in the card's `⋯` menu, not new buttons.
+- **Drag and drop** from the library: `lib/dnd.ts` (`ASSET_DRAG`); main-track drops snap to clip boundaries.
 - **Automatic tools** (silence cut, filler cut, captions from transcript) live in one `Tự động ▾`
   menu and always preview before applying.
 - **Every edit is undoable** (it is a timeline operation), so destructive actions need no confirm

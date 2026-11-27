@@ -106,12 +106,14 @@ export function TitleOverlay({
   playheadMs,
   selectedId,
   onSelect,
+  onContext,
   run,
 }: {
   titles: PlacedTitle[];
   playheadMs: number;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  onContext?: (id: string, x: number, y: number) => void;
   run: (ops: Operation[]) => Promise<boolean>;
 }) {
   const shown = titles.filter((t) => t.start <= playheadMs && playheadMs < t.end);
@@ -131,6 +133,7 @@ export function TitleOverlay({
             className={free ? `title-look ${title.template}` : `title-el ${title.template}`}
             selected={title.id === selectedId}
             onSelect={() => onSelect(title.id)}
+            onContextMenu={(e) => onContext?.(title.id, e.clientX, e.clientY)}
             onCommit={(c) =>
               void run([
                 {

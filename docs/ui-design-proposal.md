@@ -1,6 +1,6 @@
 # Đề xuất thiết kế giao diện trang dựng (sắp xếp lại trước khi thêm tính năng)
 
-> Trạng thái: **ĐÃ DUYỆT** (2026-11-27). U1, U2 xong; U3, U4 một phần (2026-11-27). Đã làm trước 2 việc người dùng yêu cầu (commit `ae840b4`):
+> Trạng thái: **ĐÃ DUYỆT** (2026-11-27). U1–U4 xong (2026-11-27). U5: kiểm tra màn nhỏ. Đã làm trước 2 việc người dùng yêu cầu (commit `ae840b4`):
 > - bấm vào preview không còn phát/dừng;
 > - Delete xoá bất cứ thứ gì đang chọn.
 >
@@ -93,8 +93,8 @@ Thứ tự các nhóm luôn giống nhau. Nhóm nào không áp dụng cho loạ
 |---|---|---|
 | U1 ✅ | Bộ thành phần dùng chung (`IconButton`, `Field`, `Section`, `Menu`) và quy ước hình thức (CSS token); đầu track bên trái làn, bỏ các thanh track nằm trên timeline | Vừa |
 | U2 ✅ | **Khung thuộc tính** theo ngữ cảnh (gom thuộc tính của clip, item, lớp phủ, chữ, phụ đề về một chỗ) | Vừa |
-| U3 | Khung trái thành các tab (Thư viện, Chữ, Lời thoại, Phụ đề); thẻ file gọn lại; kéo thả từ thư viện vào timeline và preview | Vừa |
-| U4 | Thanh trên: nút **Xuất video** (render, tải, lịch sử); menu **Tự động ▾**; nút **?** phím tắt; menu chuột phải | Vừa |
+| U3 ✅ | Khung trái thành các tab (Thư viện, Chữ, Lời thoại, Phụ đề); thẻ file gọn lại; kéo thả từ thư viện vào timeline và preview | Vừa |
+| U4 ✅ | Thanh trên: nút **Xuất video** (render, tải, lịch sử); menu **Tự động ▾**; nút **?** phím tắt; menu chuột phải | Vừa |
 | U5 | Kiểm tra trên màn 1366×768 và 1920×1080; sửa chỗ tràn | Nhỏ |
 
 Không đổi backend hay schema; chỉ sắp xếp lại frontend. Các test hiện có vẫn giữ nguyên; thêm test cho phần tính toán mới.
@@ -146,8 +146,23 @@ Không đổi backend hay schema; chỉ sắp xếp lại frontend. Các test hi
   - Nút **bàn phím** mở bảng phím tắt, thay cho dòng phím tắt dài trước đây.
   - Nút thu/mở khung thuộc tính.
   - Biểu tượng quay về, hoàn tác, làm lại dùng lucide.
-- Còn lại của U3: thu gọn thẻ file trong thư viện; kéo thả từ thư viện vào timeline hoặc khung hình.
-- Còn lại của U4: menu "Tự động ▾"; menu chuột phải.
+### Kết quả phần còn lại của U3, U4
+
+- **Thẻ file gọn:**
+  - Một hàng gồm ảnh nhỏ, tên, loại, độ dài, cờ "lời" (đã chép lời) và trạng thái phân tích.
+  - Một nút **+** làm việc hợp lý nhất cho từng loại: video thì thêm vào mạch chính tại playhead; ảnh thì làm lớp phủ; file chỉ có tiếng thì làm nhạc nền.
+  - Menu **⋯** chứa mọi thao tác còn lại: thêm vào cuối, cảnh chèn, lớp phủ, nhạc nền, phân tích lại, ẩn hoặc hiện.
+- **Kéo thả từ thư viện:**
+  - Thả vào **mạch chính**: bám vào ranh giới clip gần nhất, nên không cắt đôi clip. Ảnh thả vào đây thành lớp phủ, file chỉ có tiếng thành nhạc nền.
+  - Thả vào **làn b-roll hoặc làn nhạc**: đặt đúng vào làn đó tại chỗ thả. Nếu chỗ đó đã có đoạn khác thì hiện thông báo.
+  - Thả vào **khung hình**: thành lớp phủ đặt ngay chỗ thả (file chỉ có tiếng thì thành nhạc nền).
+  - Khi đang kéo, timeline hiện vạch xanh ở chỗ sẽ thả, khung hình hiện viền xanh.
+- **Thanh công cụ timeline:** Tách, Vào (I), Ra (O), Cắt vùng, Xoá | Tạo Short, **Tự động ▾** (tự cắt khoảng lặng, bỏ tiếng đệm, tạo phụ đề từ lời thoại) | zoom. Tất cả có biểu tượng lucide.
+- **Menu chuột phải** (`components/ui/ContextMenu.tsx`), trên timeline và trên khung hình; dùng phím mũi tên để chọn mục:
+  - Clip: tách, cắt đầu/đuôi theo playhead, tạo Short từ clip, xoá.
+  - Cảnh chèn / lớp phủ: chuyển giữa toàn khung và lớp phủ, dời về playhead, xoá.
+  - Câu phụ đề: tách tại playhead, gộp với câu sau, xoá.
+  - Chữ: nhân đôi, dời về playhead, xoá.
 
 ## 4. Giữ cho gọn về sau (đã làm 2026-11-27)
 

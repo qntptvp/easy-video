@@ -2,15 +2,25 @@
 
 import {
   ArrowLeft,
+  ArrowRightToLine,
   Captions,
+  Copy,
   Download,
   FileText,
   FolderOpen,
   Keyboard,
   PanelRight,
+  Maximize,
+  Minus,
+  PictureInPicture2,
+  Plus,
   Redo2,
+  Scissors,
+  Smartphone,
+  Trash,
   Type,
   Undo2,
+  WandSparkles,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -26,7 +36,7 @@ import PreviewFrame from "./PreviewFrame";
 import RenderPanel from "./RenderPanel";
 import SilenceCutBar from "./SilenceCutBar";
 import Splitter from "./Splitter";
-import TimelineView, { HEAD_W, type ClipAnalysis } from "./TimelineView";
+import TimelineView, { HEAD_W, type ClipAnalysis, type CtxTarget, type DropTarget } from "./TimelineView";
 import TitlesPanel, { TitleOverlay, type PlacedTitle } from "./TitlesPanel";
 import TranscriptPanel, { type TranscriptSource } from "./TranscriptPanel";
 import VersionHistory from "./VersionHistory";
@@ -75,8 +85,10 @@ import {
 } from "@/lib/timeline-math";
 import { isTerminal, useJobEvents } from "@/lib/use-job-events";
 
+import ContextMenu, { type ContextItem } from "@/components/ui/ContextMenu";
 import IconButton from "@/components/ui/IconButton";
-import Menu from "@/components/ui/Menu";
+import Menu, { MenuItem } from "@/components/ui/Menu";
+import { ASSET_DRAG, framePoint, isAssetDrag } from "@/lib/dnd";
 
 /** Listed behind the keyboard button in the top bar (editor-ui: not written across the bar). */
 const SHORTCUTS: [string, string][] = [
@@ -514,18 +526,24 @@ export default function Editor({ projectId }: { projectId: string }) {
    * kind that is free at the playhead, or adds one.
    */
   const addToTrack = useCallback(
-    async (assetId: string, mode: "audio" | "cutaway" | "overlay") => {
+    async (
+      assetId: string,
+      mode: "audio" | "cutaway" | "overlay",
+      opts: { atMs?: number; trackId?: string; x?: number; y?: number } = {},
+    ) => {
       let cur = state;
       if (!cur) return;
       const kind = mode === "audio" ? "audio" : "video";
       const name = mode === "audio" ? "Nhạc nền" : mode === "overlay" ? OVERLAY_TRACK : "B-roll";
-      const at = Math.round(playhead);
+      const at = Math.round(opts.atMs ?? playhead);
       const fits = (st: TimelineState) => {
         const pl = placeClips(st.timeline.main?.clips ?? []);
         return (st.timeline.tracks ?? []).find(
           (t) =>
             (t.kind ?? "audio") === kind &&
-            (mode === "audio" || (t.name === OVERLAY_TRACK) === (mode === "overlay")) &&
+            (opts.trackId
+              ? t.id === opts.trackId
+              : mode === "audio" || (t.name === OVERLAY_TRACK) === (mode === "overlay")) &&
             (t.items ?? []).every((i) => {
               const s0 = itemStart(i, pl);
               return at < s0 || at >= s0 + i.out_ms - i.in_ms;
@@ -533,6 +551,10 @@ export default function Editor({ projectId }: { projectId: string }) {
         );
       };
       let track = fits(cur);
+      if (!track && opts.trackId) {
+        notify("Chỗ thả trên làn đó đã có đoạn khác: thả vào chỗ trống, hoặc vào làn khác.");
+        return;
+      }
       if (!track) {
         cur = await runState([{ op: "add_track", kind, name }]);
         if (!cur) return;
@@ -541,12 +563,171 @@ export default function Editor({ projectId }: { projectId: string }) {
       }
       const transform =
         mode === "overlay"
-          ? { x: 0.82, y: 0.2, scale: 0.28, opacity: 1, rotation: 0, flip_h: false, flip_v: false }
+          ? { x: opts.x ?? 0.82, y: opts.y ?? 0.2, scale: 0.28, opacity: 1, rotation: 0, flip_h: false, flip_v: false }
           : null;
       await runState([{ op: "add_item", track_id: track.id, asset_id: assetId, at_ms: at, transform }], cur);
     },
-    [state, runState, playhead],
+    [state, runState, playhead, notify],
   );
+
+  /** A library file dropped on a timeline lane. */
+  const dropAsset = useCallback(
+    (assetId: string, target: DropTarget, atMs: number) => {
+      const a = assetMap.get(assetId)?.ref;
+      if (!a) return;
+      if (target.kind === "main") {
+        if (a.still) void addToTrack(assetId, "overlay", { atMs });
+        else if (!a.has_video) void addToTrack(assetId, "audio", { atMs });
+        else void run([{ op: "insert_clip", asset_id: assetId, at_ms: Math.round(atMs), volume_db: 0, frame_x: 0.5 }]);
+        return;
+      }
+      const track = tracks.find((t) => t.id === target.trackId);
+      if (!track) return;
+      if ((track.kind ?? "audio") === "audio") {
+        if (a.has_audio) void addToTrack(assetId, "audio", { atMs, trackId: track.id });
+        else notify("File này không có tiếng: thả vào làn video hoặc mạch chính.");
+      } else if (!a.has_video) {
+        notify("File này chỉ có tiếng: thả vào làn nhạc hoặc mạch chính.");
+      } else {
+        void addToTrack(assetId, track.name === OVERLAY_TRACK ? "overlay" : "cutaway", { atMs, trackId: track.id });
+      }
+    },
+    [assetMap, tracks, addToTrack, run, notify],
+  );
+
+  const [ctx, setCtx] = useState<{ x: number; y: number; items: ContextItem[] } | null>(null);
+  const closeCtx = useCallback(() => setCtx(null), []);
+  const [previewDrop, setPreviewDrop] = useState(false);
+
+  /** Right click on a timeline block or a preview element: its secondary actions. */
+  const openContext = (t: CtxTarget, x: number, y: number) => {
+    const ic = (node: React.ReactNode) => node;
+    const del = (op: Operation): ContextItem => ({
+      label: "Xoá",
+      icon: ic(<Trash size={14} aria-hidden="true" />),
+      danger: true,
+      hint: "Delete",
+      onSelect: () => void run([op]).then((ok) => ok && clearSelection()),
+    });
+    const ph = Math.round(playhead);
+    let items: ContextItem[] = [];
+    if (t.kind === "clip") {
+      const pc = placed.find((c) => c.clip.id === t.id);
+      if (!pc) return;
+      const inside = ph > pc.start && ph < pc.end;
+      const src = Math.round(pc.clip.in_ms + (ph - pc.start));
+      items = [
+        {
+          label: "Tách tại playhead",
+          icon: <Scissors size={14} aria-hidden="true" />,
+          hint: "S",
+          disabled: !inside,
+          onSelect: () => void run([{ op: "split_clip", at_ms: ph }]),
+        },
+        {
+          label: "Cắt đầu tới playhead",
+          disabled: !inside,
+          onSelect: () => void run([{ op: "trim_clip", clip_id: t.id, in_ms: src }]),
+        },
+        {
+          label: "Cắt đuôi từ playhead",
+          disabled: !inside,
+          onSelect: () => void run([{ op: "trim_clip", clip_id: t.id, out_ms: src }]),
+        },
+        {
+          label: "Tạo Short từ clip này",
+          icon: <Smartphone size={14} aria-hidden="true" />,
+          onSelect: () => void createShort(pc.start, pc.end),
+        },
+        "separator",
+        del({ op: "delete_clip", clip_id: t.id }),
+      ];
+    } else if (t.kind === "item") {
+      const track = tracks.find((tr) => (tr.items ?? []).some((i) => i.id === t.id));
+      const item = track?.items?.find((i) => i.id === t.id);
+      if (!track || !item) return;
+      const video = (track.kind ?? "audio") === "video";
+      items = [
+        ...(video
+          ? [
+              {
+                label: item.transform ? "Chuyển thành toàn khung" : "Chuyển thành lớp phủ",
+                icon: item.transform ? (
+                  <Maximize size={14} aria-hidden="true" />
+                ) : (
+                  <PictureInPicture2 size={14} aria-hidden="true" />
+                ),
+                onSelect: () =>
+                  void run([
+                    {
+                      op: "set_item_transform",
+                      item_id: item.id,
+                      transform: item.transform
+                        ? null
+                        : { x: 0.82, y: 0.2, scale: 0.28, opacity: 1, rotation: 0, flip_h: false, flip_v: false },
+                    },
+                  ]),
+              },
+            ]
+          : []),
+        {
+          label: "Dời về playhead",
+          icon: <ArrowRightToLine size={14} aria-hidden="true" />,
+          onSelect: () => void run([{ op: "move_item", item_id: item.id, at_ms: ph }]),
+        },
+        "separator",
+        del({ op: "delete_item", item_id: item.id }),
+      ];
+    } else if (t.kind === "caption") {
+      const pc = placedCaptions.find((c) => c.caption.id === t.id);
+      if (!pc) return;
+      const inside = ph > pc.start && ph < pc.start + pc.caption.duration_ms;
+      items = [
+        {
+          label: "Tách câu tại playhead",
+          icon: <Scissors size={14} aria-hidden="true" />,
+          disabled: !inside,
+          onSelect: () => void run([{ op: "split_caption", caption_id: t.id, at_ms: ph }]),
+        },
+        { label: "Gộp với câu sau", onSelect: () => void run([{ op: "merge_captions", caption_id: t.id }]) },
+        "separator",
+        del({ op: "delete_caption", caption_id: t.id }),
+      ];
+    } else {
+      const pt = placedTitles.find((x) => x.title.id === t.id);
+      if (!pt) return;
+      const tt = pt.title;
+      items = [
+        {
+          label: "Nhân đôi (ngay sau chữ này)",
+          icon: <Copy size={14} aria-hidden="true" />,
+          onSelect: () =>
+            void run([
+              {
+                op: "add_title",
+                at_ms: Math.round(pt.end),
+                duration_ms: tt.duration_ms,
+                template: tt.template,
+                text: tt.text,
+                subtitle: tt.subtitle ?? null,
+                x: tt.x ?? null,
+                y: tt.y ?? null,
+                rotation: tt.rotation ?? 0,
+                size: tt.size ?? null,
+              },
+            ]),
+        },
+        {
+          label: "Dời về playhead",
+          icon: <ArrowRightToLine size={14} aria-hidden="true" />,
+          onSelect: () => void run([{ op: "move_title", title_id: t.id, at_ms: ph }]),
+        },
+        "separator",
+        del({ op: "delete_title", title_id: t.id }),
+      ];
+    }
+    setCtx({ x, y, items });
+  };
 
   const undoRedo = useCallback(
     async (which: "undo" | "redo") => {
@@ -839,7 +1020,33 @@ export default function Editor({ projectId }: { projectId: string }) {
       />
 
       <section className="preview">
-        <div className="stage" onClick={clearSelection} title="Space hoặc nút ▶ để phát/dừng">
+        <div
+          className={`stage${previewDrop ? " drop-over" : ""}`}
+          onClick={clearSelection}
+          title="Space hoặc nút ▶ để phát/dừng"
+          onDragOver={(e) => {
+            if (!isAssetDrag([...e.dataTransfer.types])) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+            if (!previewDrop) setPreviewDrop(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPreviewDrop(false);
+          }}
+          onDrop={(e) => {
+            if (!isAssetDrag([...e.dataTransfer.types])) return;
+            e.preventDefault();
+            setPreviewDrop(false);
+            const id = e.dataTransfer.getData(ASSET_DRAG);
+            const a = assetMap.get(id)?.ref;
+            if (!a) return;
+            const frame = e.currentTarget.querySelector(".preview-frame");
+            const pt = frame ? framePoint(frame.getBoundingClientRect(), e.clientX, e.clientY) : { x: 0.5, y: 0.5 };
+            // on the picture: an overlay where it was dropped; sound only: music at the playhead
+            if (a.has_video) void addToTrack(id, "overlay", pt);
+            else void addToTrack(id, "audio");
+          }}
+        >
           <PreviewFrame
             outputWidth={timeline?.output.width ?? 1920}
             outputHeight={timeline?.output.height ?? 1080}
@@ -866,6 +1073,7 @@ export default function Editor({ projectId }: { projectId: string }) {
                 outputAspect={timeline.output.width / timeline.output.height}
                 selectedItemId={selectedItemId}
                 onSelect={selectItem}
+                onContext={(id, x, y) => openContext({ kind: "item", id }, x, y)}
                 onTransform={(itemId, t) => void run([{ op: "set_item_transform", item_id: itemId, transform: t }])}
               />
             )}
@@ -876,6 +1084,7 @@ export default function Editor({ projectId }: { projectId: string }) {
               onSelect={(id) => {
                 selectTitle(id);
               }}
+              onContext={(id, x, y) => openContext({ kind: "title", id }, x, y)}
               run={run}
             />
             {timeline && (
@@ -951,7 +1160,10 @@ export default function Editor({ projectId }: { projectId: string }) {
         </aside>
       )}
 
-      <div className="panel side" style={{ padding: 0, display: layout.sideOpen ? "flex" : "none", flexDirection: "column" }}>
+      <div
+        className="panel side"
+        style={{ padding: 0, display: layout.sideOpen ? "flex" : "none", flexDirection: "column" }}
+      >
         {timeline && (
           <Inspector
             timeline={timeline}
@@ -967,19 +1179,30 @@ export default function Editor({ projectId }: { projectId: string }) {
         )}
       </div>
 
+      {ctx && <ContextMenu x={ctx.x} y={ctx.y} items={ctx.items} onClose={closeCtx} />}
+
       <section className="timeline">
         <div className="tl-tools">
-          <button onClick={split} disabled={busy || playhead <= 0 || playhead >= duration} title="S">
-            ✂ Tách tại playhead
+          <button
+            onClick={split}
+            disabled={busy || playhead <= 0 || playhead >= duration}
+            title="Tách clip tại playhead (S)"
+          >
+            <Scissors size={14} aria-hidden="true" /> Tách
           </button>
-          <button onClick={() => setMarkIn(playhead)} title="I">
-            Đánh dấu vào
+          <button onClick={() => setMarkIn(playhead)} title="Đánh dấu điểm vào tại playhead (I)">
+            Vào <span className="kbd">I</span>
           </button>
-          <button onClick={() => setMarkOut(playhead)} title="O">
-            Đánh dấu ra
+          <button onClick={() => setMarkOut(playhead)} title="Đánh dấu điểm ra tại playhead (O)">
+            Ra <span className="kbd">O</span>
           </button>
-          <button className="danger" onClick={() => void cutMarked()} disabled={busy || !hasMark} title="X">
-            Cắt vùng đánh dấu
+          <button
+            className="danger"
+            onClick={() => void cutMarked()}
+            disabled={busy || !hasMark}
+            title="Cắt bỏ vùng đánh dấu vào–ra (X)"
+          >
+            Cắt vùng
             {hasMark && ` (${formatMs(Math.abs((markOut ?? 0) - (markIn ?? 0)))})`}
           </button>
           <button
@@ -988,31 +1211,47 @@ export default function Editor({ projectId }: { projectId: string }) {
             disabled={busy || (!hasMark && !selectedId && !selectedItemId && !selectedCaptionId && !selectedTitleId)}
             title="Xoá thứ đang chọn (clip, b-roll, nhạc, lớp phủ, chữ, phụ đề) hoặc vùng đánh dấu — phím Delete"
           >
-            Xoá
+            <Trash size={14} aria-hidden="true" /> Xoá
           </button>
+          <span className="tl-sep" aria-hidden="true" />
           <button
             onClick={() => hasMark && void createShort(Math.min(markIn!, markOut!), Math.max(markIn!, markOut!))}
             disabled={busy || !hasMark}
             title="Tạo project dọc 9:16 mới từ vùng đánh dấu (I/O); project này giữ nguyên"
           >
-            📱 Tạo Short
+            <Smartphone size={14} aria-hidden="true" /> Tạo Short
           </button>
-          <button onClick={() => setSilenceOpen((o) => !o)} disabled={!placed.length}>
-            Tự cắt khoảng lặng…
-          </button>
-          <button
-            onClick={() => setFillerOpen((o) => !o)}
+          <Menu
+            label="Công cụ tự động (luôn xem trước rồi mới áp dụng)"
+            trigger={
+              <>
+                <WandSparkles size={14} aria-hidden="true" /> Tự động
+              </>
+            }
             disabled={!placed.length}
-            title="Cắt các tiếng ừ, ờ... dựa trên lời thoại"
           >
-            Bỏ tiếng đệm…
-          </button>
+            {(close) => (
+              <>
+                <MenuItem close={close} onSelect={() => setSilenceOpen(true)}>
+                  Tự cắt khoảng lặng…
+                </MenuItem>
+                <MenuItem close={close} onSelect={() => setFillerOpen(true)}>
+                  Bỏ tiếng đệm (ừ, ờ…)…
+                </MenuItem>
+                <MenuItem close={close} onSelect={() => updateLayout({ leftTab: "captions", libOpen: true })}>
+                  Tạo phụ đề từ lời thoại…
+                </MenuItem>
+              </>
+            )}
+          </Menu>
           <span style={{ flex: 1 }} />
           <span className="row muted">
             Zoom
-            <button onClick={() => zoomBy(1 / ZOOM_STEP)} title="Thu nhỏ (phím -)">
-              −
-            </button>
+            <IconButton
+              icon={<Minus size={14} />}
+              label="Thu nhỏ timeline (phím -)"
+              onClick={() => zoomBy(1 / ZOOM_STEP)}
+            />
             <input
               type="range"
               min={0}
@@ -1021,9 +1260,11 @@ export default function Editor({ projectId }: { projectId: string }) {
               onChange={(e) => setPxPerSec(sliderToZoom(Number(e.target.value)))}
               aria-label="Zoom"
             />
-            <button onClick={() => zoomBy(ZOOM_STEP)} title="Phóng to (phím =)">
-              +
-            </button>
+            <IconButton
+              icon={<Plus size={14} />}
+              label="Phóng to timeline (phím =)"
+              onClick={() => zoomBy(ZOOM_STEP)}
+            />
             <button onClick={zoomToFit} disabled={!duration} title="Cả timeline vừa khung nhìn">
               Vừa khung
             </button>
@@ -1091,6 +1332,8 @@ export default function Editor({ projectId }: { projectId: string }) {
           }}
           onMoveTitle={(id, atMs) => void run([{ op: "move_title", title_id: id, at_ms: atMs }])}
           run={run}
+          onDropAsset={dropAsset}
+          onContext={openContext}
           onTrimItem={(itemId, b, a) => {
             const trim: Operation = { op: "trim_item", item_id: itemId, in_ms: a.in_ms, out_ms: a.out_ms };
             const move: Operation = { op: "move_item", item_id: itemId, at_ms: a.start, track_id: null };

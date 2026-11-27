@@ -24,6 +24,8 @@ import {
 
 import { Eye, EyeOff } from "lucide-react";
 
+import { ASSET_DRAG, isAssetDrag, nearestBoundary } from "@/lib/dnd";
+
 import IconButton from "@/components/ui/IconButton";
 
 import { LaneHead, TrackHeader } from "./TrackHeader";
@@ -65,7 +67,14 @@ type Props = {
   onTrimSpan: (kind: "caption" | "title", id: string, before: Span, after: Span) => void;
   /** lane-header controls (track mute/volume/ducking/remove, captions burnt in or not) */
   run: (ops: Operation[]) => Promise<boolean>;
+  /** a library file dropped on a lane (main: snapped to a clip boundary) */
+  onDropAsset: (assetId: string, target: DropTarget, atMs: number) => void;
+  /** right click on a block: the editor shows its menu at (x, y) */
+  onContext: (target: CtxTarget, x: number, y: number) => void;
 };
+
+export type DropTarget = { kind: "main" } | { kind: "track"; trackId: string };
+export type CtxTarget = { kind: "clip" | "item" | "caption" | "title"; id: string };
 
 /** Width of the lane headers at the left (they stay in place while the lanes scroll). */
 export const HEAD_W = 136;
@@ -109,6 +118,7 @@ export default function TimelineView(p: Props) {
   const [capDrag, setCapDrag] = useState<ItemDrag | null>(null);
   const [titleDrag, setTitleDrag] = useState<ItemDrag | null>(null);
   const [edge, setEdge] = useState<EdgeDrag | null>(null);
+  const [drop, setDrop] = useState<{ ms: number; key: string } | null>(null);
 
   /** A trim handle on one edge of a lane block; `onRelease` gets the final drag distance. */
   const edgeHandle = (kind: EdgeDrag["kind"], id: string, side: EdgeSide, onRelease: (deltaMs: number) => void) => (
@@ -152,6 +162,44 @@ export default function TimelineView(p: Props) {
     if (!el) return 0;
     const x = e.clientX - el.getBoundingClientRect().left + el.scrollLeft - HEAD_W;
     return clamp(Math.round(x / pxPerMs), 0, p.durationMs);
+  };
+
+  /** Accept library files on a lane: a green line shows where it will go. */
+  const dropHandlers = (target: DropTarget) => {
+    const key = target.kind === "main" ? "main" : target.trackId;
+    // the scroll box is found from the event (no ref: these handlers are made while rendering)
+    const at = (e: React.DragEvent) => {
+      const el = (e.currentTarget as Element).closest(".tl-scroll");
+      if (!el) return 0;
+      const x = e.clientX - el.getBoundingClientRect().left + el.scrollLeft - HEAD_W;
+      const raw = clamp(Math.round(x / pxPerMs), 0, p.durationMs);
+      return target.kind === "main" ? nearestBoundary(p.placed, raw) : raw;
+    };
+    return {
+      onDragOver: (e: React.DragEvent) => {
+        if (!isAssetDrag([...e.dataTransfer.types])) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+        const ms = at(e);
+        if (!drop || drop.ms !== ms || drop.key !== key) setDrop({ ms, key });
+      },
+      onDragLeave: (e: React.DragEvent) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrop(null);
+      },
+      onDrop: (e: React.DragEvent) => {
+        if (!isAssetDrag([...e.dataTransfer.types])) return;
+        e.preventDefault();
+        setDrop(null);
+        const id = e.dataTransfer.getData(ASSET_DRAG);
+        if (id) p.onDropAsset(id, target, at(e));
+      },
+    };
+  };
+  const context = (target: CtxTarget, select: () => void) => (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    select();
+    p.onContext(target, e.clientX, e.clientY);
   };
 
   // Dragging an edge by +d ms moves that edge's source time by +d: the in-point
@@ -235,6 +283,7 @@ export default function TimelineView(p: Props) {
           <div
             className="tl-track"
             style={{ width: widthPx }}
+            {...dropHandlers({ kind: "main" })}
             onClick={(e) => {
               if (e.target === e.currentTarget) {
                 p.onSelect(null);
@@ -265,11 +314,13 @@ export default function TimelineView(p: Props) {
                     e.dataTransfer.setData("text/plain", pc.clip.id);
                   }}
                   onDragOver={(e) => {
+                    if (isAssetDrag([...e.dataTransfer.types])) return; // a library file: the track handles it
                     e.preventDefault();
                     setDropIndex(pc.index);
                   }}
                   onDragLeave={() => setDropIndex((d) => (d === pc.index ? null : d))}
                   onDrop={(e) => {
+                    if (isAssetDrag([...e.dataTransfer.types])) return;
                     e.preventDefault();
                     const id = e.dataTransfer.getData("text/plain");
                     setDropIndex(null);
@@ -284,6 +335,7 @@ export default function TimelineView(p: Props) {
                     p.onSelect(pc.clip.id);
                     p.onSeek(msAtEvent(e));
                   }}
+                  onContextMenu={context({ kind: "clip", id: pc.clip.id }, () => p.onSelect(pc.clip.id))}
                 >
                   {(() => {
                     const an = p.analyses.get(pc.clip.asset_id);
@@ -336,6 +388,7 @@ export default function TimelineView(p: Props) {
               className={`tl-lane ${track.kind}${track.muted && track.kind === "audio" ? " muted" : ""}`}
               style={{ width: widthPx }}
               onClick={(e) => e.target === e.currentTarget && p.onSelectItem(null)}
+              {...dropHandlers({ kind: "track", trackId: track.id })}
             >
               {(track.items ?? []).map((item) => {
                 const dragging = itemDrag?.itemId === item.id;
@@ -352,6 +405,7 @@ export default function TimelineView(p: Props) {
                   <div
                     key={item.id}
                     className={`tl-item${item.transform ? " overlay" : ""}${item.id === p.selectedItemId ? " selected" : ""}`}
+                    onContextMenu={context({ kind: "item", id: item.id }, () => p.onSelectItem(item.id))}
                     style={{ left: start * pxPerMs, width: Math.max(len * pxPerMs, 4) }}
                     title={`${p.assets.get(item.asset_id)?.original_name ?? item.asset_id}\n${item.anchor ? "gắn vào clip — đi theo khi cắt" : "vị trí cố định"} · kéo để dời`}
                     onPointerDown={(e) => {
@@ -412,6 +466,9 @@ export default function TimelineView(p: Props) {
                   <div
                     key={c.caption.id}
                     className={`tl-item caption${c.caption.id === p.selectedCaptionId ? " selected" : ""}`}
+                    onContextMenu={context({ kind: "caption", id: c.caption.id }, () =>
+                      p.onSelectCaption(c.caption.id),
+                    )}
                     style={{ left: start * pxPerMs, width: Math.max((shownEnd - start) * pxPerMs, 3) }}
                     title={`${c.caption.text}\ngắn vào clip — đi theo khi cắt · kéo để dời, kéo mép phải để đổi độ dài`}
                     onPointerDown={(e) => {
@@ -468,6 +525,7 @@ export default function TimelineView(p: Props) {
                   <div
                     key={t.title.id}
                     className={`tl-item title${t.title.id === p.selectedTitleId ? " selected" : ""}`}
+                    onContextMenu={context({ kind: "title", id: t.title.id }, () => p.onSelectTitle(t.title.id))}
                     style={{ left: start * pxPerMs, width: Math.max(width * pxPerMs, 3) }}
                     title={`${t.title.text}\ngắn vào clip — đi theo khi cắt · kéo để dời`}
                     onPointerDown={(e) => {
@@ -524,6 +582,7 @@ export default function TimelineView(p: Props) {
           />
         ))}
         <div className="tl-playhead" style={{ left: HEAD_W + p.playheadMs * pxPerMs }} />
+        {drop && <div className="tl-drop-line" style={{ left: HEAD_W + drop.ms * pxPerMs }} />}
       </div>
     </div>
   );

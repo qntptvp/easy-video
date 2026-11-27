@@ -36,6 +36,7 @@ export default function FreeElement({
   selected,
   onSelect,
   onCommit,
+  onContextMenu,
   children,
 }: {
   x: number | null;
@@ -50,6 +51,8 @@ export default function FreeElement({
   selected: boolean;
   onSelect: () => void;
   onCommit: (c: ElementChange) => void;
+  /** right click: select, then the editor shows the element's menu */
+  onContextMenu?: (e: React.MouseEvent) => void;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -137,7 +140,13 @@ export default function FreeElement({
       style={style}
       title="Kéo để dời · góc dưới phải: đổi cỡ · chấm tròn: xoay (giữ Shift: bước 15°)"
       onClick={(e) => e.stopPropagation()}
-      onPointerDown={(e) => begin("move", e)}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onSelect();
+        onContextMenu?.(e);
+      }}
+      onPointerDown={(e) => e.button === 0 && begin("move", e)}
       onPointerMove={move}
       onPointerUp={end}
     >

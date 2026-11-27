@@ -22,6 +22,7 @@ type Props = {
   outputAspect: number; // output width / height
   selectedItemId: string | null;
   onSelect: (itemId: string) => void;
+  onContext?: (itemId: string, x: number, y: number) => void;
   onTransform: (itemId: string, t: Transform) => void;
 };
 
@@ -60,6 +61,7 @@ export default function OverlayLayer(p: Props) {
             className="overlay-item"
             selected={item.id === p.selectedItemId}
             onSelect={() => p.onSelect(item.id)}
+            onContextMenu={(e) => p.onContext?.(item.id, e.clientX, e.clientY)}
             onCommit={(c) =>
               p.onTransform(item.id, {
                 ...t,
