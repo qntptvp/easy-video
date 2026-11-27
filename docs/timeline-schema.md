@@ -5,7 +5,7 @@
 > - v2 — đã duyệt và đã làm 2026-11-26 (`docs/decisions/0006`): thêm track phụ, xem **mục 9**.
 >   Thiết kế chi tiết và lý do: `docs/timeline-schema-v2-proposal.md`.
 > - v3 — đã làm 2026-11-26 (`docs/decisions/0008-captions.md`): thêm phụ đề, xem **mục 10**.
-> - v4 — đang làm từ 2026-11-27 (`docs/editing-v4-proposal.md`): cách lấp khung, vị trí cắt ngang; lớp phủ (E3) sẽ thêm vào cùng v4. Xem **mục 11**.
+> - v4 — đã làm 2026-11-27 (`docs/editing-v4-proposal.md`): cách lấp khung, vị trí cắt ngang, ảnh, lớp phủ, chữ. Xem **mục 11**.
 > Khảo sát hệ cũ: `docs/legacy-notes.md`.
 
 ## 1. Mục tiêu
@@ -318,7 +318,7 @@ Thêm vào v2, không đổi ý nghĩa của bất kỳ trường hay operation 
 - **Operation mới:** `add_caption`, `set_caption` (sửa chữ thì bỏ `words`), `move_caption`, `delete_caption`, `split_caption` (cần có `words`), `merge_captions`, `set_caption_track`, `clear_captions`.
 - **Migration v2 → v3:** không phải đổi dữ liệu, vì `captions` có giá trị mặc định.
 
-## 11. Schema v4 (đang dùng; E3 sẽ thêm trường tuỳ chọn cho lớp phủ)
+## 11. Schema v4 (đang dùng)
 
 - `output.fit`: `contain` (mặc định, viền đen, như v3) | `cover` (đầy khung, cắt bớt) | `blur` (toàn bộ hình trên nền là chính hình đó, phóng to và làm mờ). Áp dụng cho cả clip chính và b-roll.
 - `clip.frame_x` (0..1, mặc định 0,5): khi `cover`, chọn phần nào của hình quá rộng được giữ lại (0 = trái, 1 = phải). Đi theo clip qua cắt, tách, trim (vì chép nguyên clip).
@@ -331,3 +331,19 @@ Thêm vào v2, không đổi ý nghĩa của bất kỳ trường hay operation 
   - Tạo **project mới** 1080×1920, `fit=blur`, giữ fps của project gốc.
   - Dựng bằng các operation thường: clip của đoạn đã chọn, cộng phụ đề trong đoạn đó (cắt theo đoạn, kiểu chữ to và cao hơn cho video dọc).
   - Không chép nhạc và b-roll. Project gốc không đổi.
+- **Ảnh** (E3a):
+  - `AssetRef.still = true`, thời lượng danh nghĩa `STILL_DURATION_MS` (1 giờ), để vào/ra/trim dùng chung cơ chế với video.
+  - Chỉ đặt trên track video. `insert_clip` lên track chính bị từ chối (`still_on_main`).
+  - `add_item` mặc định cho ảnh dài 5 giây.
+  - Preview là ảnh PNG (giữ nền trong suốt). Render là input lặp (`-loop 1`).
+- **Lớp phủ** (E3b):
+  - `TrackItem.transform {x, y, scale, opacity}` (tỷ lệ theo khung: tâm, bề rộng, độ đậm). Chỉ có trên track video.
+  - Không có `transform` = cảnh chèn toàn khung như v2.
+  - Operation: `add_item` nhận `transform`; thêm `set_item_transform` (`null` = về toàn khung).
+  - Render: scale theo bề rộng, giữ alpha, đặt theo tâm.
+- **Chữ** (E3c):
+  - `timeline.titles[]`, mỗi mục gồm `id`, `anchor`, `duration_ms`, `template` (`title` | `lower_third` | `label`), `text`, `subtitle?`.
+  - Neo vào clip như b-roll: đi theo khi cắt hoặc dời clip; bị xoá cùng clip.
+  - Operation: `add_title`, `set_title`, `move_title`, `delete_title`.
+  - Render bằng libass, chung một file ASS với phụ đề.
+- Các trường của E3 đều có giá trị mặc định nên **không cần tăng số phiên bản**: timeline v4 lưu trước khi có E3 vẫn đọc được bình thường.

@@ -798,3 +798,77 @@ select {
   border-radius: 2px;
   cursor: nwse-resize;
 }
+
+/* ---------- text elements (sizes follow the frame height, like the render) ---------- */
+
+.title-layer {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  pointer-events: none;
+  font-family: Arial, sans-serif;
+  color: #fff;
+  font-weight: 700;
+}
+
+.title-el {
+  position: absolute;
+}
+
+.title-el.title {
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 9.26cqh;
+  padding: 0 7.4cqh;
+  text-shadow:
+    -0.37cqh -0.37cqh 0 #000,
+    0.37cqh -0.37cqh 0 #000,
+    -0.37cqh 0.37cqh 0 #000,
+    0.37cqh 0.37cqh 0 #000;
+}
+
+.title-el.lower_third {
+  left: 7.4cqh;
+  bottom: 18.5cqh;
+  font-size: 5cqh;
+  background: rgba(0, 0, 0, 0.69);
+  padding: 0.8cqh 1.3cqh;
+}
+
+.title-el.lower_third .sub {
+  font-size: 3.5cqh;
+  font-weight: 400;
+}
+
+.title-el.label {
+  left: 4.6cqh;
+  top: 4.6cqh;
+  font-size: 3.5cqh;
+  background: rgba(0, 0, 0, 0.69);
+  padding: 0.6cqh 0.9cqh;
+}
+
+.tl-lane.titles .tl-item.title {
+  background: #a8794f;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+}
+
+.title-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px;
+  border-radius: 4px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+}
+
+.title-row.selected {
+  outline: 1px solid var(--accent);
+}

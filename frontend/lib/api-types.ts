@@ -706,6 +706,34 @@ export interface components {
             transform?: components["schemas"]["Transform"] | null;
         };
         /**
+         * AddTitle
+         * @description Add a text element at timeline time `at_ms` (anchored to the clip under it).
+         */
+        AddTitle: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "add_title";
+            /** At Ms */
+            at_ms: number;
+            /**
+             * Duration Ms
+             * @default 3000
+             */
+            duration_ms: number;
+            /**
+             * Template
+             * @default title
+             * @enum {string}
+             */
+            template: "title" | "lower_third" | "label";
+            /** Text */
+            text: string;
+            /** Subtitle */
+            subtitle?: string | null;
+        };
+        /**
          * AddTrack
          * @description Add an empty track: "audio" (music, sound effects) or "video" (b-roll cutaways).
          */
@@ -1125,6 +1153,16 @@ export interface components {
             /** Item Id */
             item_id: string;
         };
+        /** DeleteTitle */
+        DeleteTitle: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "delete_title";
+            /** Title Id */
+            title_id: string;
+        };
         /**
          * Ducking
          * @description Lower this track while there is speech on the main track.
@@ -1390,6 +1428,18 @@ export interface components {
             /** Track Id */
             track_id?: string | null;
         };
+        /** MoveTitle */
+        MoveTitle: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "move_title";
+            /** Title Id */
+            title_id: string;
+            /** At Ms */
+            at_ms: number;
+        };
         /**
          * OperationBatch
          * @description Apply `ops` in order, atomically, on top of `base_version`. Produces one new version.
@@ -1398,7 +1448,7 @@ export interface components {
             /** Base Version */
             base_version: number;
             /** Ops */
-            ops: (components["schemas"]["InsertClip"] | components["schemas"]["CutRange"] | components["schemas"]["SplitClip"] | components["schemas"]["DeleteClip"] | components["schemas"]["MoveClip"] | components["schemas"]["TrimClip"] | components["schemas"]["SetOutput"] | components["schemas"]["SetClipVolume"] | components["schemas"]["SetClipFrame"] | components["schemas"]["AddTrack"] | components["schemas"]["RemoveTrack"] | components["schemas"]["SetTrack"] | components["schemas"]["AddItem"] | components["schemas"]["MoveItem"] | components["schemas"]["TrimItem"] | components["schemas"]["DeleteItem"] | components["schemas"]["SetItemTransform"] | components["schemas"]["SetItemAudio"] | components["schemas"]["AddCaption"] | components["schemas"]["SetCaption"] | components["schemas"]["MoveCaption"] | components["schemas"]["DeleteCaption"] | components["schemas"]["SplitCaption"] | components["schemas"]["MergeCaptions"] | components["schemas"]["SetCaptionTrack"] | components["schemas"]["ClearCaptions"])[];
+            ops: (components["schemas"]["InsertClip"] | components["schemas"]["CutRange"] | components["schemas"]["SplitClip"] | components["schemas"]["DeleteClip"] | components["schemas"]["MoveClip"] | components["schemas"]["TrimClip"] | components["schemas"]["SetOutput"] | components["schemas"]["SetClipVolume"] | components["schemas"]["SetClipFrame"] | components["schemas"]["AddTrack"] | components["schemas"]["RemoveTrack"] | components["schemas"]["SetTrack"] | components["schemas"]["AddItem"] | components["schemas"]["MoveItem"] | components["schemas"]["TrimItem"] | components["schemas"]["DeleteItem"] | components["schemas"]["SetItemTransform"] | components["schemas"]["SetItemAudio"] | components["schemas"]["AddCaption"] | components["schemas"]["SetCaption"] | components["schemas"]["MoveCaption"] | components["schemas"]["DeleteCaption"] | components["schemas"]["SplitCaption"] | components["schemas"]["MergeCaptions"] | components["schemas"]["SetCaptionTrack"] | components["schemas"]["ClearCaptions"] | components["schemas"]["AddTitle"] | components["schemas"]["SetTitle"] | components["schemas"]["MoveTitle"] | components["schemas"]["DeleteTitle"])[];
         };
         /** OperationErrorOut */
         OperationErrorOut: {
@@ -1616,6 +1666,27 @@ export interface components {
             fit?: ("contain" | "cover" | "blur") | null;
         };
         /**
+         * SetTitle
+         * @description Edit a text element. Omitted fields keep their value; `subtitle: ""` removes it.
+         */
+        SetTitle: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "set_title";
+            /** Title Id */
+            title_id: string;
+            /** Text */
+            text?: string | null;
+            /** Subtitle */
+            subtitle?: string | null;
+            /** Template */
+            template?: ("title" | "lower_third" | "label") | null;
+            /** Duration Ms */
+            duration_ms?: number | null;
+        };
+        /**
          * SetTrack
          * @description Change track settings. Omitted fields keep their value; `ducking_off` removes ducking.
          */
@@ -1813,6 +1884,11 @@ export interface components {
              *     }
              */
             captions: components["schemas"]["Captions"];
+            /**
+             * Titles
+             * @default []
+             */
+            titles: components["schemas"]["Title"][];
         };
         /** TimelineStateOut */
         TimelineStateOut: {
@@ -1830,6 +1906,32 @@ export interface components {
             /** Duration Ms */
             duration_ms: number;
             timeline: components["schemas"]["Timeline"];
+        };
+        /**
+         * Title
+         * @description A text element from a template (decision 0006 §4): `title` (big, centred),
+         *     `lower_third` (name + description, bottom left), `label` (small, top left).
+         *     Anchored to a clip like b-roll: it moves with the clip, and goes when the clip is deleted.
+         */
+        Title: {
+            /** Id */
+            id: string;
+            anchor: components["schemas"]["Anchor"];
+            /** Duration Ms */
+            duration_ms: number;
+            /**
+             * Template
+             * @default title
+             * @enum {string}
+             */
+            template: "title" | "lower_third" | "label";
+            /** Text */
+            text: string;
+            /**
+             * Subtitle
+             * @description lower_third: 2nd line
+             */
+            subtitle?: string | null;
         };
         /** Track */
         Track: {

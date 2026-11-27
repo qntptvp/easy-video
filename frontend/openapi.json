@@ -1989,6 +1989,64 @@
         "title": "AddItem",
         "description": "Place a source range on a track at timeline time `at_ms`.\n\nplacement \"anchored\": attached to the main-track clip under `at_ms`, follows it on edits\n(default on video tracks). \"absolute\": fixed timeline position (default on audio tracks)."
       },
+      "AddTitle": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "add_title",
+            "title": "Op",
+            "default": "add_title"
+          },
+          "at_ms": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "At Ms"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "maximum": 600000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Duration Ms",
+            "default": 3000
+          },
+          "template": {
+            "type": "string",
+            "enum": [
+              "title",
+              "lower_third",
+              "label"
+            ],
+            "title": "Template",
+            "default": "title"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "at_ms",
+          "text"
+        ],
+        "title": "AddTitle",
+        "description": "Add a text element at timeline time `at_ms` (anchored to the clip under it)."
+      },
       "AddTrack": {
         "properties": {
           "op": {
@@ -2765,6 +2823,27 @@
         ],
         "title": "DeleteItem"
       },
+      "DeleteTitle": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "delete_title",
+            "title": "Op",
+            "default": "delete_title"
+          },
+          "title_id": {
+            "type": "string",
+            "pattern": "^ttl_[A-Za-z0-9]{4,32}$",
+            "title": "Title Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title_id"
+        ],
+        "title": "DeleteTitle"
+      },
       "Ducking": {
         "properties": {
           "under_speech_db": {
@@ -3315,6 +3394,33 @@
         "title": "MoveItem",
         "description": "Move an item to timeline time `at_ms`, optionally onto another track.\n\nAn anchored item is re-anchored to the clip under the new position."
       },
+      "MoveTitle": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "move_title",
+            "title": "Op",
+            "default": "move_title"
+          },
+          "title_id": {
+            "type": "string",
+            "pattern": "^ttl_[A-Za-z0-9]{4,32}$",
+            "title": "Title Id"
+          },
+          "at_ms": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "At Ms"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title_id",
+          "at_ms"
+        ],
+        "title": "MoveTitle"
+      },
       "OperationBatch": {
         "properties": {
           "base_version": {
@@ -3402,6 +3508,18 @@
                 },
                 {
                   "$ref": "#/components/schemas/ClearCaptions"
+                },
+                {
+                  "$ref": "#/components/schemas/AddTitle"
+                },
+                {
+                  "$ref": "#/components/schemas/SetTitle"
+                },
+                {
+                  "$ref": "#/components/schemas/MoveTitle"
+                },
+                {
+                  "$ref": "#/components/schemas/DeleteTitle"
                 }
               ],
               "discriminator": {
@@ -3409,17 +3527,20 @@
                 "mapping": {
                   "add_caption": "#/components/schemas/AddCaption",
                   "add_item": "#/components/schemas/AddItem",
+                  "add_title": "#/components/schemas/AddTitle",
                   "add_track": "#/components/schemas/AddTrack",
                   "clear_captions": "#/components/schemas/ClearCaptions",
                   "cut_range": "#/components/schemas/CutRange",
                   "delete_caption": "#/components/schemas/DeleteCaption",
                   "delete_clip": "#/components/schemas/DeleteClip",
                   "delete_item": "#/components/schemas/DeleteItem",
+                  "delete_title": "#/components/schemas/DeleteTitle",
                   "insert_clip": "#/components/schemas/InsertClip",
                   "merge_captions": "#/components/schemas/MergeCaptions",
                   "move_caption": "#/components/schemas/MoveCaption",
                   "move_clip": "#/components/schemas/MoveClip",
                   "move_item": "#/components/schemas/MoveItem",
+                  "move_title": "#/components/schemas/MoveTitle",
                   "remove_track": "#/components/schemas/RemoveTrack",
                   "set_caption": "#/components/schemas/SetCaption",
                   "set_caption_track": "#/components/schemas/SetCaptionTrack",
@@ -3428,6 +3549,7 @@
                   "set_item_audio": "#/components/schemas/SetItemAudio",
                   "set_item_transform": "#/components/schemas/SetItemTransform",
                   "set_output": "#/components/schemas/SetOutput",
+                  "set_title": "#/components/schemas/SetTitle",
                   "set_track": "#/components/schemas/SetTrack",
                   "split_caption": "#/components/schemas/SplitCaption",
                   "split_clip": "#/components/schemas/SplitClip",
@@ -3989,6 +4111,82 @@
         "title": "SetOutput",
         "description": "Change output resolution and/or frame rate."
       },
+      "SetTitle": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "set_title",
+            "title": "Op",
+            "default": "set_title"
+          },
+          "title_id": {
+            "type": "string",
+            "pattern": "^ttl_[A-Za-z0-9]{4,32}$",
+            "title": "Title Id"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "template": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "title",
+                  "lower_third",
+                  "label"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 600000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title_id"
+        ],
+        "title": "SetTitle",
+        "description": "Edit a text element. Omitted fields keep their value; `subtitle: \"\"` removes it."
+      },
       "SetTrack": {
         "properties": {
           "op": {
@@ -4384,6 +4582,14 @@
               },
               "items": []
             }
+          },
+          "titles": {
+            "items": {
+              "$ref": "#/components/schemas/Title"
+            },
+            "type": "array",
+            "title": "Titles",
+            "default": []
           }
         },
         "additionalProperties": false,
@@ -4427,6 +4633,63 @@
           "timeline"
         ],
         "title": "TimelineStateOut"
+      },
+      "Title": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^ttl_[A-Za-z0-9]{4,32}$",
+            "title": "Id"
+          },
+          "anchor": {
+            "$ref": "#/components/schemas/Anchor"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "maximum": 600000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Duration Ms"
+          },
+          "template": {
+            "type": "string",
+            "enum": [
+              "title",
+              "lower_third",
+              "label"
+            ],
+            "title": "Template",
+            "default": "title"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle",
+            "description": "lower_third: 2nd line"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "anchor",
+          "duration_ms",
+          "text"
+        ],
+        "title": "Title",
+        "description": "A text element from a template (decision 0006 §4): `title` (big, centred),\n`lower_third` (name + description, bottom left), `label` (small, top left).\nAnchored to a clip like b-roll: it moves with the clip, and goes when the clip is deleted."
       },
       "Track": {
         "properties": {

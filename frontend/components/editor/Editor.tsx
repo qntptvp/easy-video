@@ -15,6 +15,7 @@ import RenderPanel from "./RenderPanel";
 import SilenceCutBar from "./SilenceCutBar";
 import Splitter from "./Splitter";
 import TimelineView, { type ClipAnalysis } from "./TimelineView";
+import TitlesPanel, { TitleOverlay, type PlacedTitle } from "./TitlesPanel";
 import TrackBar from "./TrackBar";
 import TranscriptPanel, { type TranscriptSource } from "./TranscriptPanel";
 import VersionHistory from "./VersionHistory";
@@ -78,7 +79,8 @@ export default function Editor({ projectId }: { projectId: string }) {
   const [previewCuts, setPreviewCuts] = useState<{ start_ms: number; end_ms: number }[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [transcripts, setTranscripts] = useState<Map<string, AssetTranscript | null>>(new Map());
-  const [sideTab, setSideTab] = useState<"clip" | "transcript" | "captions">("clip");
+  const [sideTab, setSideTab] = useState<"clip" | "transcript" | "captions" | "titles">("clip");
+  const [selectedTitleId, setSelectedTitleId] = useState<string | null>(null);
   const [selectedCaptionId, setSelectedCaptionId] = useState<string | null>(null);
 
   // ------------------------------------------------------------ panel sizes (per browser)
@@ -238,6 +240,10 @@ export default function Editor({ projectId }: { projectId: string }) {
   const selected = placed.find((p) => p.clip.id === selectedId);
   const placedCaptions = useMemo(() => placeCaptions(timeline?.captions?.items ?? [], placed), [timeline, placed]);
   const shownCaption = captionAt(placedCaptions, playhead);
+  const placedTitles: PlacedTitle[] = useMemo(
+    () => placeCaptions(timeline?.titles ?? [], placed).map((p) => ({ title: p.caption, start: p.start, end: p.end })),
+    [timeline, placed],
+  );
   // how the picture fills the output frame (same as the render; frame_x of the clip under the playhead)
   const outFit = timeline?.output.fit ?? "contain";
   const frameX = clipAt(placed, playhead)?.clip.frame_x ?? 0.5;
@@ -698,6 +704,7 @@ export default function Editor({ projectId }: { projectId: string }) {
                 onTransform={(itemId, t) => void run([{ op: "set_item_transform", item_id: itemId, transform: t }])}
               />
             )}
+            <TitleOverlay titles={placedTitles} playheadMs={playhead} />
             {timeline && (
               <CaptionOverlay
                 text={timeline.captions?.muted ? null : (shownCaption?.caption.text ?? null)}
@@ -733,6 +740,9 @@ export default function Editor({ projectId }: { projectId: string }) {
           <button className={sideTab === "captions" ? "active" : ""} onClick={() => setSideTab("captions")}>
             Phụ đề
           </button>
+          <button className={sideTab === "titles" ? "active" : ""} onClick={() => setSideTab("titles")}>
+            Chữ
+          </button>
         </div>
         {sideTab === "transcript" && (
           <TranscriptPanel
@@ -751,6 +761,17 @@ export default function Editor({ projectId }: { projectId: string }) {
                 return ok;
               })
             }
+          />
+        )}
+        {sideTab === "titles" && (
+          <TitlesPanel
+            titles={placedTitles}
+            playheadMs={playhead}
+            busy={busy}
+            selectedId={selectedTitleId}
+            onSelect={setSelectedTitleId}
+            onSeek={seek}
+            run={run}
           />
         )}
         {sideTab === "captions" && state && (
@@ -937,6 +958,13 @@ export default function Editor({ projectId }: { projectId: string }) {
             if (id) setSideTab("captions");
           }}
           onMoveCaption={(id, atMs) => void run([{ op: "move_caption", caption_id: id, at_ms: atMs }])}
+          titles={placedTitles}
+          selectedTitleId={selectedTitleId}
+          onSelectTitle={(id) => {
+            setSelectedTitleId(id);
+            if (id) setSideTab("titles");
+          }}
+          onMoveTitle={(id, atMs) => void run([{ op: "move_title", title_id: id, at_ms: atMs }])}
         />
       </section>
 

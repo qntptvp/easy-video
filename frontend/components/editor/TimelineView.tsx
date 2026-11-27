@@ -46,6 +46,10 @@ type Props = {
   selectedCaptionId: string | null;
   onSelectCaption: (id: string | null) => void;
   onMoveCaption: (id: string, atMs: number) => void;
+  titles: { title: Schemas["Title"]; start: number; end: number }[];
+  selectedTitleId: string | null;
+  onSelectTitle: (id: string | null) => void;
+  onMoveTitle: (id: string, atMs: number) => void;
 };
 
 type ItemDrag = { itemId: string; startX: number; origMs: number; deltaMs: number };
@@ -82,6 +86,7 @@ export default function TimelineView(p: Props) {
   const [trim, setTrim] = useState<TrimDrag | null>(null);
   const [itemDrag, setItemDrag] = useState<ItemDrag | null>(null);
   const [capDrag, setCapDrag] = useState<ItemDrag | null>(null);
+  const [titleDrag, setTitleDrag] = useState<ItemDrag | null>(null);
 
   const pxPerMs = p.pxPerSec / 1000;
   const widthPx = Math.max(p.durationMs * pxPerMs + 200, 0);
@@ -346,6 +351,44 @@ export default function TimelineView(p: Props) {
                   }}
                 >
                   {c.caption.text}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {p.titles.length > 0 && (
+          <div className="tl-lane titles" onClick={(e) => e.target === e.currentTarget && p.onSelectTitle(null)}>
+            <span className="tl-lane-name">T Chữ</span>
+            {p.titles.map((t) => {
+              const dragging = titleDrag?.itemId === t.title.id;
+              const start = dragging ? Math.max(0, t.start + titleDrag.deltaMs) : t.start;
+              return (
+                <div
+                  key={t.title.id}
+                  className={`tl-item title${t.title.id === p.selectedTitleId ? " selected" : ""}`}
+                  style={{ left: start * pxPerMs, width: Math.max((t.end - t.start) * pxPerMs, 3) }}
+                  title={`${t.title.text}\ngắn vào clip — đi theo khi cắt · kéo để dời`}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    capture(e);
+                    p.onSelectTitle(t.title.id);
+                    setTitleDrag({ itemId: t.title.id, startX: e.clientX, origMs: t.start, deltaMs: 0 });
+                  }}
+                  onPointerMove={(e) => {
+                    if (titleDrag?.itemId === t.title.id) {
+                      setTitleDrag({ ...titleDrag, deltaMs: (e.clientX - titleDrag.startX) / pxPerMs });
+                    }
+                  }}
+                  onPointerUp={() => {
+                    if (!titleDrag) return;
+                    const at = Math.max(0, Math.round(titleDrag.origMs + titleDrag.deltaMs));
+                    setTitleDrag(null);
+                    if (Math.abs(at - titleDrag.origMs) >= 1) p.onMoveTitle(t.title.id, at);
+                    else p.onSeek(t.start);
+                  }}
+                >
+                  {t.title.text}
                 </div>
               );
             })}
