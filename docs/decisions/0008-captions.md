@@ -1,7 +1,7 @@
 # 0008 — Phụ đề (schema v3), cắt theo chữ, bỏ tiếng đệm
 
 - Ngày: 2026-11-26
-- Trạng thái: Đã làm theo `docs/captions-proposal.md`. Người dùng duyệt toàn bộ đề xuất trước khi làm ("phiên này tất cả làm theo đề xuất"). **Các điểm dưới đây chờ người dùng xác nhận lại.**
+- Trạng thái: Đã làm theo `docs/captions-proposal.md`. **Người dùng đã xác nhận 2026-11-27** ("đồng ý theo đề xuất"): phụ đề ở trường riêng `captions`, font Arial, kiểu mặc định trắng viền đen.
 
 ## Quyết định
 
@@ -14,7 +14,7 @@
 3. **Câu chỉ neo vào clip**, không có `start_ms` tuyệt đối: phụ đề luôn gắn với lời nói.
 4. **Khi cắt giữa câu:** câu ngắn lại và bỏ những từ bị cắt (dựa vào `words`). Câu đã sửa tay (không còn `words`) thì chỉ ngắn lại, giữ nguyên chữ.
 5. **Kiểu chữ ở cấp track**, chọn từ 3 mẫu có sẵn (trắng viền đen, nền hộp mờ, vàng viền đen), chỉnh thêm được cỡ chữ, vị trí, đậm.
-6. **Font: Arial** có sẵn trên Windows, không thêm file nào vào repo. Tên font cấu hình được trong `style.font`. *(Chưa chốt: có nên đóng gói Be Vietnam Pro để máy nào render cũng giống nhau không.)*
+6. **Font: Arial** có sẵn trên Windows, không thêm file nào vào repo. Tên font cấu hình được trong `style.font`. (Đã chốt: dùng Arial, không đóng gói font.)
 7. **Kiểu mặc định:** chữ trắng viền đen ở dưới, cỡ 48 cho khung 1080p.
 8. **Render:** sinh file ASS cho từng lượt render, dùng bộ lọc `ass` của FFmpeg (libass) sau khi đã ghép hình và b-roll. Render theo lô thì mỗi lô có file ASS riêng, thời gian tính từ đầu lô. `muted` = không in chữ.
 9. **SRT** xuất theo một phiên bản: `GET /api/projects/{id}/captions.srt?version=N`.
