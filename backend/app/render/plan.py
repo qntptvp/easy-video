@@ -289,8 +289,13 @@ def build_render_plan(
             place = ""
         else:  # overlay: scaled to `scale` of the frame width, alpha kept (PNG logos)
             ow = max(2, round(w * tf.scale / 2) * 2)
+            flip = (",hflip" if tf.flip_h else "") + (",vflip" if tf.flip_v else "")
+            rot = ""
+            if tf.rotation:  # rotate around the centre; the corners it uncovers stay transparent
+                ang = f"{tf.rotation:.3f}*PI/180"
+                rot = f",rotate=a={ang}:c=none:ow=rotw({ang}):oh=roth({ang})"
             alpha = f",colorchannelmixer=aa={tf.opacity:.3f}" if tf.opacity < 1 else ""
-            graph.append(f"[ovin{n_ov}]scale={ow}:-2,setsar=1,format=yuva420p{alpha},"
+            graph.append(f"[ovin{n_ov}]scale={ow}:-2,setsar=1,format=yuva420p{flip}{rot}{alpha},"
                          f"{timing}[ov{n_ov}]")  # fmt: skip
             place = f":x={w * tf.x:.1f}-w/2:y={h * tf.y:.1f}-h/2"
         out_v = vout if n_ov == len(active) - 1 else f"base{n_ov}"

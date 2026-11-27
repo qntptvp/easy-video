@@ -120,14 +120,21 @@ class Anchor(_Frozen):
     offset_ms: int = Field(ge=0)
 
 
+Rotation = Annotated[float, Field(ge=-180, le=180, description="Degrees, clockwise")]
+
+
 class Transform(_Frozen):
     """Where an overlay sits in the output frame (video tracks only). Fractions of the frame:
-    (x, y) is the centre of the overlay, `scale` its width; the height follows the picture."""
+    (x, y) is the centre of the overlay (anywhere, even partly outside), `scale` its width;
+    the height follows the picture. Rotation is clockwise, around the centre."""
 
-    x: float = Field(default=0.5, ge=0, le=1)
-    y: float = Field(default=0.5, ge=0, le=1)
-    scale: float = Field(default=0.3, ge=0.02, le=1)
+    x: float = Field(default=0.5, ge=-0.5, le=1.5)
+    y: float = Field(default=0.5, ge=-0.5, le=1.5)
+    scale: float = Field(default=0.3, ge=0.02, le=3)
     opacity: float = Field(default=1.0, ge=0.05, le=1)
+    rotation: Rotation = 0
+    flip_h: bool = False
+    flip_v: bool = False
 
 
 class TrackItem(_Frozen):
@@ -252,6 +259,29 @@ class Title(_Frozen):
     template: TitleTemplate = "title"
     text: str = Field(min_length=1, max_length=200)
     subtitle: str | None = Field(default=None, max_length=200, description="lower_third: 2nd line")
+    # free placement: (x, y) = centre of the text in frame fractions. None = the template's
+    # fixed layout (titles saved before free placement existed keep rendering as they did).
+    x: float | None = Field(default=None, ge=-0.5, le=1.5)
+    y: float | None = Field(default=None, ge=-0.5, le=1.5)
+    rotation: Rotation = 0
+    size: int | None = Field(default=None, ge=8, le=600, description="Font size at 1080p")
+    opacity: float = Field(default=1.0, ge=0.05, le=1)
+
+    @property
+    def placed(self) -> bool:
+        """Rendered at (x, y) with rotation/size, instead of the template's fixed layout."""
+        return (
+            self.x is not None
+            or self.y is not None
+            or self.rotation != 0
+            or (self.size is not None)
+            or self.opacity != 1
+        )
+
+
+# where a template's text sits when it is placed freely (and its default size at 1080p)
+TEMPLATE_PLACE: Final = {"title": (0.5, 0.5, 100), "lower_third": (0.25, 0.8, 54),
+                         "label": (0.12, 0.07, 38)}  # fmt: skip
 
 
 class PlacedClip(_Frozen):

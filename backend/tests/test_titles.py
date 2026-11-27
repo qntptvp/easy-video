@@ -97,16 +97,34 @@ def test_titles_follow_their_clip() -> None:
     assert spans(t) == [(2000, "Cá Kinmedai")]  # goes with its clip, like b-roll
 
 
-def test_ass_has_template_styles_and_lines() -> None:
-    ev = title_events(base())
-    assert ev == [
-        TitleEvent(2000, 5000, "title", "Cá Kinmedai", None),
-        TitleEvent(12_000, 15_000, "lower_third", "Kinmedai", "cá hồng mắt vàng"),
-    ]
+def test_ass_template_layout_for_titles_saved_before_free_placement() -> None:
+    ev = [TitleEvent(2000, 5000, "title", "Cá Kinmedai", None),
+          TitleEvent(12_000, 15_000, "lower_third", "Kinmedai", "cá hồng mắt vàng")]  # fmt: skip
     ass = to_ass([], CaptionStyle(), 1920, 1080, titles=ev)
     assert "Style: Title," in ass and "Style: Lower," in ass and "Style: Label," in ass
-    assert "Dialogue: 1,0:00:02.00,0:00:05.00,Title,,0,0,0,,{\\fad(250,250)}Cá Kinmedai" in ass
-    assert "Lower,,0,0,0,,Kinmedai\\N{\\fs38\\b0}cá hồng mắt vàng" in ass
+    assert r"Dialogue: 1,0:00:02.00,0:00:05.00,Title,,0,0,0,,{\fad(250,250)}Cá Kinmedai" in ass
+    assert r"Lower,,0,0,0,,Kinmedai\N{\fs38\b0}cá hồng mắt vàng" in ass
+    # a title stored without x/y (older timeline) keeps that layout
+    legacy = base().titles[0].model_copy(update={"x": None, "y": None, "size": None})
+    assert not legacy.placed
+
+
+def test_new_titles_are_free_elements() -> None:
+    tl = base()
+    t0 = tl.titles[0]
+    assert (t0.x, t0.y, t0.size, t0.rotation) == (0.5, 0.5, 100, 0)  # where the template puts it
+    t = apply_operation(tl, SetTitle(title_id=t0.id, x=0.8, y=0.1, rotation=30, size=60,
+                                     opacity=0.5), ctx())  # fmt: skip
+    ev = title_events(t)[0]
+    assert (ev.x, ev.y, ev.rotation, ev.size, ev.opacity) == (0.8, 0.1, 30, 60, 0.5)
+    ass = to_ass([], CaptionStyle(), 1920, 1080, titles=[ev])
+    # centred on (x, y); ASS rotates counter-clockwise, so clockwise 30 = frz -30; half see-through
+    tags = r"{\an5\pos(1536.0,108.0)\frz-30.00\fs60\alpha&H80&\fad(250,250)}"
+    assert tags + "Cá Kinmedai" in ass
+    with pytest.raises(ValidationError):
+        SetTitle(title_id=t0.id, rotation=181)
+    with pytest.raises(ValidationError):
+        SetTitle(title_id=t0.id, x=2)
 
 
 needs_ffmpeg = pytest.mark.skipif(not (FFMPEG and FFPROBE), reason="ffmpeg not on PATH")
@@ -132,3 +150,23 @@ async def test_lower_third_is_burnt_in(tmp_path: Path) -> None:
     assert not close(pixel(out, 1.0, 0.15, 0.80), RED)  # text / box at the bottom left
     assert close(pixel(out, 1.0, 0.8, 0.3), RED)  # rest of the frame
     assert close(pixel(out, 2.5, 0.15, 0.80), RED)  # gone after 2 s
+
+
+@needs_ffmpeg
+async def test_a_moved_title_is_drawn_where_it_was_put(tmp_path: Path) -> None:
+    src = make_color_video(tmp_path / "r.mp4", ["red", "red"], size="640x360")
+    p = await probe_file(FFPROBE or "ffprobe", src)
+    c = OpContext(assets={A: p.ref})
+    out_set = OutputSettings(width=640, height=360, fps=Rational(num=30, den=1))
+    tl = apply_operations(Timeline(output=out_set), [
+        InsertClip(asset_id=A),
+        AddTitle(at_ms=0, duration_ms=2000, template="label", text="WWWW", x=0.85, y=0.85,
+                 size=60, rotation=-20),
+    ], c)  # fmt: skip
+    out = tmp_path / "o.mp4"
+    sources = {A: RenderSource(src, p.video_stream, p.audio_stream)}
+    await render_timeline(
+        tl, sources, out, tmp_path / "w", ffmpeg_bin=FFMPEG or "ffmpeg", encoder_pref="x264"
+    )
+    assert not close(pixel(out, 1.0, 0.85, 0.85), RED)  # bottom right, where it was put
+    assert close(pixel(out, 1.0, 0.12, 0.07), RED)  # not at the template's corner

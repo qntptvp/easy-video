@@ -18,6 +18,7 @@ from app.schemas.timeline import (
     Fit,
     ItemId,
     Rational,
+    Rotation,
     TitleId,
     TitleTemplate,
     TrackId,
@@ -330,6 +331,10 @@ class AddTitle(_Op):
     template: TitleTemplate = "title"
     text: str = Field(min_length=1, max_length=200)
     subtitle: str | None = Field(default=None, max_length=200)
+    x: float | None = Field(default=None, ge=-0.5, le=1.5, description="Default: the template's")
+    y: float | None = Field(default=None, ge=-0.5, le=1.5)
+    rotation: Rotation = 0
+    size: int | None = Field(default=None, ge=8, le=600, description="Default: the template's")
 
 
 class SetTitle(_Op):
@@ -341,10 +346,17 @@ class SetTitle(_Op):
     subtitle: str | None = Field(default=None, max_length=200)
     template: TitleTemplate | None = None
     duration_ms: int | None = Field(default=None, gt=0, le=600_000)
+    x: float | None = Field(default=None, ge=-0.5, le=1.5)
+    y: float | None = Field(default=None, ge=-0.5, le=1.5)
+    rotation: Rotation | None = None
+    size: int | None = Field(default=None, ge=8, le=600)
+    opacity: float | None = Field(default=None, ge=0.05, le=1)
 
     @model_validator(mode="after")
     def _something(self) -> Self:
-        if all(v is None for v in (self.text, self.subtitle, self.template, self.duration_ms)):
+        fields = (self.text, self.subtitle, self.template, self.duration_ms, self.x, self.y,
+                  self.rotation, self.size, self.opacity)  # fmt: skip
+        if all(v is None for v in fields):
             raise ValueError("set_title needs at least one field")
         return self
 

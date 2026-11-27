@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.schemas.timeline import CaptionStyle, Timeline
+from app.schemas.timeline import TEMPLATE_PLACE, CaptionStyle, Timeline
 
 REFERENCE_HEIGHT = 1080  # CaptionStyle sizes are given for a 1080-pixel-high frame
 
@@ -22,6 +22,12 @@ class TitleEvent:
     template: str
     text: str
     subtitle: str | None = None
+    # free placement (None = the template's fixed layout)
+    x: float | None = None
+    y: float | None = None
+    rotation: float = 0
+    size: int | None = None
+    opacity: float = 1.0
 
 
 def title_events(tl: Timeline) -> list[TitleEvent]:
@@ -32,7 +38,16 @@ def title_events(tl: Timeline) -> list[TitleEvent]:
         s = tl.anchor_ms(t.anchor)
         e = min(s + t.duration_ms, total)
         if e > s:
-            out.append(TitleEvent(s, e, t.template, t.text, t.subtitle))
+            if t.placed:
+                dx, dy, dsize = TEMPLATE_PLACE[t.template]
+                out.append(TitleEvent(
+                    s, e, t.template, t.text, t.subtitle,
+                    x=dx if t.x is None else t.x, y=dy if t.y is None else t.y,
+                    rotation=t.rotation, size=dsize if t.size is None else t.size,
+                    opacity=t.opacity,
+                ))  # fmt: skip
+            else:
+                out.append(TitleEvent(s, e, t.template, t.text, t.subtitle))
     return out
 
 
@@ -112,13 +127,25 @@ def _title_styles(font: str, k: float) -> list[str]:
 TITLE_STYLE = {"title": "Title", "lower_third": "Lower", "label": "Label"}
 
 
-def _title_text(ev: TitleEvent, k: float) -> str:
+def _title_text(ev: TitleEvent, k: float, width: int, height: int) -> str:
     text = _ass_text(ev.text)
-    if ev.template == "title":
-        return "{\\fad(250,250)}" + text
+    fade = "\\fad(250,250)" if ev.template == "title" else ""
+    sub_size = 38
+    if ev.x is not None and ev.y is not None:
+        # free element: centred on (x, y), rotated clockwise (ASS \frz is counter-clockwise)
+        size = ev.size or 54
+        sub_size = max(8, round(size * 0.7))
+        alpha = round(255 * (1 - ev.opacity))
+        tags = (f"\\an5\\pos({ev.x * width:.1f},{ev.y * height:.1f})"
+                f"\\frz{-ev.rotation:.2f}\\fs{max(1, round(size * k))}")  # fmt: skip
+        if alpha:
+            tags += f"\\alpha&H{alpha:02X}&"
+        head = "{" + tags + fade + "}"
+    else:
+        head = "{" + fade + "}" if fade else ""
     if ev.template == "lower_third" and ev.subtitle:
-        return f"{text}\\N{{\\fs{max(1, round(38 * k))}\\b0}}{_ass_text(ev.subtitle)}"
-    return text
+        return f"{head}{text}\\N{{\\fs{max(1, round(sub_size * k))}\\b0}}{_ass_text(ev.subtitle)}"
+    return head + text
 
 
 def to_ass(
@@ -168,9 +195,8 @@ def to_ass(
         if e <= 0:
             continue
         when = f"{_ass_time(max(0, s))},{_ass_time(e)}"
-        lines.append(
-            f"Dialogue: 1,{when},{TITLE_STYLE[tev.template]},,0,0,0,,{_title_text(tev, k)}"
-        )
+        body = _title_text(tev, k, width, height)
+        lines.append(f"Dialogue: 1,{when},{TITLE_STYLE[tev.template]},,0,0,0,,{body}")
     return header + "\n".join(lines) + ("\n" if lines else "")
 
 

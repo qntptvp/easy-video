@@ -61,7 +61,16 @@ def test_add_and_move_an_overlay() -> None:
 
 
 def test_transform_bounds() -> None:
-    for bad in ({"x": 1.2}, {"y": -0.1}, {"scale": 0}, {"scale": 1.5}, {"opacity": 0}):
+    # may sit partly outside the frame, but not anywhere
+    bads = (
+        {"x": 1.6},
+        {"y": -0.6},
+        {"scale": 0},
+        {"scale": 3.5},
+        {"opacity": 0},
+        {"rotation": 200},
+    )
+    for bad in bads:
         with pytest.raises(ValidationError):
             Transform(**bad)  # type: ignore[arg-type]
 
@@ -124,3 +133,33 @@ async def test_transparent_png_keeps_the_picture(tmp_path: Path) -> None:
 async def test_no_transform_is_still_a_full_frame_cutaway(tmp_path: Path) -> None:
     out = await render_with(tmp_path, image(tmp_path / "g.png", "green"), None)
     assert close(pixel(out, 1.0, 0.1, 0.1), GREEN) and close(pixel(out, 1.0, 0.9, 0.9), GREEN)
+
+
+def bar(path: Path, size: str, filt: str) -> Path:
+    subprocess.run([FFMPEG or "ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                    f"color=c=green:s={size},format=rgba{filt}", "-frames:v", "1", str(path)],
+                   check=True)  # fmt: skip
+    return path
+
+
+@needs_ffmpeg
+async def test_rotation_turns_the_overlay(tmp_path: Path) -> None:
+    # a wide 160x40 bar at half the frame width (320x180): turned 90 degrees it stands upright
+    img = bar(tmp_path / "bar.png", "160x40", "")
+    flat = await render_with(tmp_path, img, Transform(x=0.5, y=0.5, scale=0.5))
+    assert close(pixel(flat, 1.0, 0.3, 0.5), GREEN) and close(pixel(flat, 1.0, 0.5, 0.15), RED)
+    up = await render_with(tmp_path, img, Transform(x=0.5, y=0.5, scale=0.5, rotation=90))
+    assert close(pixel(up, 1.0, 0.5, 0.15), GREEN)  # now reaches up
+    assert close(pixel(up, 1.0, 0.3, 0.5), RED)  # and no longer sideways
+    assert close(pixel(up, 1.0, 0.62, 0.15), RED)  # the uncovered corners stay transparent
+
+
+@needs_ffmpeg
+async def test_flip_mirrors_the_overlay(tmp_path: Path) -> None:
+    # left half green, right half white (the white half drawn with drawbox)
+    img = bar(tmp_path / "half.png", "160x90", ",drawbox=x=80:y=0:w=80:h=90:color=white:t=fill")
+    plain = await render_with(tmp_path, img, Transform(x=0.5, y=0.5, scale=0.5))
+    assert close(pixel(plain, 1.0, 0.35, 0.5), GREEN)
+    flipped = await render_with(tmp_path, img, Transform(x=0.5, y=0.5, scale=0.5, flip_h=True))
+    assert close(pixel(flipped, 1.0, 0.35, 0.5), (255, 255, 255))
+    assert close(pixel(flipped, 1.0, 0.65, 0.5), GREEN)
