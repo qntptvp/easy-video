@@ -353,5 +353,5 @@ Thêm vào v2, không đổi ý nghĩa của bất kỳ trường hay operation 
   - Render: lật, rồi xoay quanh tâm; phần góc trống sau khi xoay vẫn trong suốt.
   - `Title` có thêm `x`, `y`, `rotation`, `size` (cỡ chữ ở 1080p), `opacity`. Chữ mới thêm bắt đầu ở vị trí mẫu (`TEMPLATE_PLACE`), sau đó kéo đi đâu cũng được; mẫu chỉ còn quyết định kiểu dáng.
   - Chữ đã lưu từ trước mà không có `x`/`y` vẫn render theo bố cục cố định cũ của mẫu.
-  - ASS: `n5\pos(x,y)rz(-góc)slpha`.
+  - ASS: `\an5\pos(x,y)\frz(-góc)\fs\alpha`.
   - Phụ đề không phải element tự do: vẫn dùng chung một vị trí cho cả track, chỉnh trong tab Phụ đề.
