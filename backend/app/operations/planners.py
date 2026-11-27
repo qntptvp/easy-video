@@ -194,16 +194,25 @@ def plan_captions_from_transcript(
 
     total = tl.duration_ms
     ops: list[Operation] = [ClearCaptions()] if tl.captions.items else []
-    for k, g in enumerate(groups):
+    k = 0
+    while k < len(groups):
+        g = groups[k]
         start, end = g[0][0], g[-1][1]
         limit = groups[k + 1][0][0] if k + 1 < len(groups) else total
-        end = min(max(end, start + rule.min_ms), max(limit, end))
-        end = min(end, total)
+        if limit <= start:
+            # Whisper sometimes reports overlapping (or zero-length, duplicated) words, so the
+            # next caption can start no later than this one: merge the two instead
+            groups[k + 1] = sorted([*g, *groups[k + 1]])
+            k += 1
+            continue
+        # hold short captions up to min_ms, but never past the next caption (no overlaps)
+        end = min(max(end, start + rule.min_ms), limit, total)
+        k += 1
         if end <= start:
             continue
         cw = tuple(
             CaptionWord(offset_ms=s - start, duration_ms=max(1, min(e, end) - s), text=t)
-            for s, e, t, _ in g
+            for s, e, t, _ in sorted(g)
             if s < end
         )
         text = " ".join(x[2] for x in g)[:500]

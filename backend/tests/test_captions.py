@@ -1,5 +1,6 @@
 """Captions (schema v3): operations, cut behaviour, planner, SRT/ASS, render burn-in, API."""
 
+import itertools
 from collections.abc import AsyncIterator
 from pathlib import Path
 
@@ -318,6 +319,31 @@ def test_plan_captions_limits_and_cuts() -> None:
     adds = [o for o in plan_captions_from_transcript(tl, {TALK: _tr(WORDS)}, CaptionRule())
             if isinstance(o, AddCaption)]  # fmt: skip
     assert [o.text for o in adds] == ["Xin chào.", "Hôm", "ăn cá"]  # "nay" cut; jump ends "Hôm"
+
+
+def test_plan_captions_with_overlapping_words_never_overlaps() -> None:
+    """Real Whisper output (2026-11-27, 17-min video): duplicated zero-length words at the
+    start of the next word made two captions overlap by 1 ms and the whole batch failed."""
+    words = [
+        (832_420, 832_560, "cái"), (832_560, 832_820, "mắt."), (832_820, 833_600, "là"),
+        (833_600, 834_660, "đầu"), (834_660, 834_820, "đầu."), (834_820, 834_821, "cái"),
+        (834_820, 834_821, "đầu"), (834_820, 835_020, "này"), (835_020, 836_460, "em."),
+    ]  # fmt: skip
+    tl = apply_operations(empty_timeline(), [InsertClip(asset_id=TALK, in_ms=30_000,
+                          out_ms=40_000)], ctx())  # fmt: skip
+    tr = _tr([(s - 800_000, e - 800_000, t) for s, e, t in words])
+    for rule in (CaptionRule(), CaptionRule(max_chars=10), CaptionRule(min_ms=5000)):
+        ops = plan_captions_from_transcript(tl, {TALK: tr}, rule)
+        out = apply_operations(tl, ops, ctx())  # must not raise caption_overlap
+        spans = [(out.caption_start_ms(c), out.caption_start_ms(c) + c.duration_ms)
+                 for c in out.captions.items]  # fmt: skip
+        assert all(a[1] <= b[0] for a, b in itertools.pairwise(spans))
+        assert sum(len(c.words) for c in out.captions.items) == len(words)
+    # same start time: merged into one caption instead of two
+    tr2 = _tr([(31_000, 31_001, "a."), (31_000, 31_500, "b")])
+    adds = [o for o in plan_captions_from_transcript(tl, {TALK: tr2}, CaptionRule())
+            if isinstance(o, AddCaption)]  # fmt: skip
+    assert len(adds) == 1 and adds[0].text in ("a. b", "b a.")
 
 
 # ------------------------------------------------------------------ SRT / ASS
