@@ -1,6 +1,6 @@
 # Kế hoạch các giai đoạn tiếp theo
 
-> Trạng thái: **CHỜ DUYỆT** (viết 2026-11-26, sau khi xong giai đoạn 2c). Chưa có code cho phần nào dưới đây.
+> Trạng thái: **CHỜ DUYỆT** (viết 2026-11-26, sau khi xong giai đoạn 2c; cập nhật 2026-11-27 sau khi người dùng tạo được phụ đề trên cả 2 video thật). Chưa có code cho phần nào dưới đây.
 > Hiện trạng:
 > - Dựng tay đầy đủ: cắt, ghép, hoàn tác, nhạc nền, b-roll.
 > - Chép lời tiếng Việt trên GPU; cắt theo chữ; tự cắt khoảng lặng không cắt vào từ.
@@ -11,6 +11,7 @@
 
 | # | Việc | Cần bạn cung cấp / quyết | Cỡ |
 |---|---|---|---|
+| **0** | Chốt 2c: bạn xác nhận 3 điểm trong `decisions/0008` (trường riêng `captions`, font Arial, kiểu mặc định); thử tay giai đoạn 1 trên máy chính để bỏ chữ "chờ kiểm chứng" ở CLAUDE.md §9 | Xác nhận | Rất nhỏ |
 | **2d** | Việc nhỏ, nâng chất lượng ngay (mục 1) | Không | Nhỏ |
 | **3** | Agent: Claude dựng thô bằng đúng các operation (mục 2) | Cách đăng nhập Claude (Claude Code hay API key) | Lớn |
 | **G1** | AI tạo sinh chạy local: b-roll nháp (mục 3) | Duyệt cài torch và tải model (hàng chục GB), chọn model sau khi thử | Lớn, nhiều rủi ro |
@@ -28,6 +29,9 @@ Theo lộ trình đã duyệt, G1 làm sau giai đoạn 2b. Tôi đề xuất **
 3. **Phụ đề tô sáng từng từ (kiểu karaoke):** thêm một mẫu kiểu chữ, dùng thời điểm từng từ có sẵn trong `words` (ASS `\k`). Mẫu này không đổi schema, chỉ thêm giá trị cho `style`.
 4. **Video dọc cho Shorts (9:16):** `set_output` đã đổi được khung hình, nhưng hình ngang hiện bị viền đen. Cần một tham số "cắt khung / lấp đầy" ở cấp output, đơn giản nhất là crop giữa. Việc này **đổi schema (v4)**, cần duyệt riêng.
 5. **Còn nợ từ 2b:** kéo mép để trim item trên giao diện (backend đã có `trim_item`).
+6. **Làm sạch từ ngay khi chép lời:** bỏ các từ Whisper lặp lại và dài 0 ms. Đây là thứ đã làm vỡ lượt tạo phụ đề của video Kinmedai (lỗi tạo phụ đề đã sửa ở `bd3ab37`, nhưng dữ liệu bẩn vẫn còn trong transcript, ảnh hưởng cả tìm kiếm, cắt theo chữ, SRT). Có test, và chép lại bằng `analyze-missing` / nút ↻.
+
+Mỗi mục trên đều thử trên cả 2 video thật (Trứng cá muối, Kinmedai) trước khi coi là xong, vì lỗi Kinmedai không xuất hiện ở video ngắn.
 
 ## 2. Giai đoạn 3 — Agent
 
