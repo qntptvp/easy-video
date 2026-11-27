@@ -105,7 +105,7 @@ class TestTimelineSchema:
 
     def test_rejects_future_schema_version(self) -> None:
         with pytest.raises(ValidationError):
-            Timeline.model_validate({"schema_version": 4})
+            Timeline.model_validate({"schema_version": 5})
 
     def test_min_clip_ms_ntsc(self) -> None:
         assert Rational(num=30000, den=1001).min_clip_ms == 34

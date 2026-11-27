@@ -15,6 +15,7 @@ from app.schemas.timeline import (
     CaptionWord,
     ClipId,
     Ducking,
+    Fit,
     ItemId,
     Rational,
     TrackId,
@@ -94,12 +95,21 @@ class SetOutput(_Op):
     width: int | None = Field(default=None, ge=16, le=7680, multiple_of=2)
     height: int | None = Field(default=None, ge=16, le=4320, multiple_of=2)
     fps: Rational | None = None
+    fit: Fit | None = None
 
     @model_validator(mode="after")
     def _something(self) -> Self:
-        if self.width is None and self.height is None and self.fps is None:
-            raise ValueError("set_output needs width, height and/or fps")
+        if self.width is None and self.height is None and self.fps is None and self.fit is None:
+            raise ValueError("set_output needs width, height, fps and/or fit")
         return self
+
+
+class SetClipFrame(_Op):
+    """With fit=cover: which part of a too-wide picture stays (0 left, 0.5 centre, 1 right)."""
+
+    op: Literal["set_clip_frame"] = "set_clip_frame"
+    clip_id: ClipId
+    frame_x: float = Field(ge=0, le=1)
 
 
 class SetClipVolume(_Op):
@@ -301,6 +311,7 @@ Operation = Annotated[
     | TrimClip
     | SetOutput
     | SetClipVolume
+    | SetClipFrame
     | AddTrack
     | RemoveTrack
     | SetTrack

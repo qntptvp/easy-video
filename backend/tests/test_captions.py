@@ -94,7 +94,7 @@ def caps(tl: Timeline) -> list[tuple[int, int, str]]:
 
 def test_defaults_and_migration_from_v2() -> None:
     tl = empty_timeline()
-    assert tl.schema_version == 3 and tl.captions.items == () and not tl.captions.muted
+    assert tl.schema_version == 4 and tl.captions.items == () and not tl.captions.muted
     assert tl.captions.style == CaptionStyle()
     v2 = {
         "schema_version": 2,
@@ -104,7 +104,7 @@ def test_defaults_and_migration_from_v2() -> None:
         "tracks": [],
     }
     t = load_timeline(v2)
-    assert t.schema_version == 3 and t.captions.items == ()
+    assert t.schema_version == 4 and t.captions.items == ()
     assert Timeline.model_validate_json(t.model_dump_json()) == t
 
 

@@ -1,4 +1,4 @@
-"""Timeline schema v3 — see docs/timeline-schema.md.
+"""Timeline schema v4 — see docs/timeline-schema.md.
 
 All times are integer milliseconds. The main track is magnetic: a clip's
 position on the timeline is the sum of the durations of the clips before it.
@@ -9,7 +9,7 @@ from typing import Annotated, Final, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-SCHEMA_VERSION: Final = 3
+SCHEMA_VERSION: Final = 4
 
 AssetId = Annotated[str, Field(pattern=r"^ast_[A-Za-z0-9]{4,32}$")]
 ClipId = Annotated[str, Field(pattern=r"^clp_[A-Za-z0-9]{4,32}$")]
@@ -44,10 +44,18 @@ class Rational(_Frozen):
         return -(-1000 * self.den // self.num)
 
 
+Fit = Literal["contain", "cover", "blur"]
+
+
 class OutputSettings(_Frozen):
     width: int = Field(ge=16, le=7680, multiple_of=2)
     height: int = Field(ge=16, le=4320, multiple_of=2)
     fps: Rational
+    fit: Fit = Field(
+        default="contain",
+        description="Picture of another aspect ratio: contain = whole picture with black bars, "
+        "cover = fill the frame and crop, blur = whole picture over a blurred copy of itself",
+    )
 
 
 DEFAULT_OUTPUT = OutputSettings(width=1920, height=1080, fps=Rational(num=30, den=1))
@@ -76,6 +84,10 @@ class Clip(_Frozen):
     in_ms: int = Field(ge=0)
     out_ms: int = Field(gt=0)
     volume_db: VolumeDb = 0
+    frame_x: float = Field(
+        default=0.5, ge=0, le=1,
+        description="With fit=cover: which part of a too-wide picture stays (0 left .. 1 right)",
+    )  # fmt: skip
 
     @model_validator(mode="after")
     def _ordered(self) -> Self:
@@ -217,7 +229,7 @@ class PlacedClip(_Frozen):
 
 
 class Timeline(_Frozen):
-    schema_version: Literal[3] = 3
+    schema_version: Literal[4] = 4
     output: OutputSettings = DEFAULT_OUTPUT
     assets: dict[AssetId, AssetRef] = Field(default_factory=dict)
     main: MainTrack = MainTrack()

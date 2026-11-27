@@ -29,6 +29,7 @@ from app.schemas.operations import (
     RemoveTrack,
     SetCaption,
     SetCaptionTrack,
+    SetClipFrame,
     SetClipVolume,
     SetItemAudio,
     SetOutput,
@@ -464,10 +465,20 @@ def set_output(tl: Timeline, op: SetOutput, ctx: OpContext) -> Timeline:
         width=op.width if op.width is not None else cur.width,
         height=op.height if op.height is not None else cur.height,
         fps=op.fps if op.fps is not None else cur.fps,
+        fit=op.fit if op.fit is not None else cur.fit,
     )
     if new == cur:
         raise OperationError("no_op", "output settings unchanged")
     return _rebuild(tl, tl.main.clips, output=new)
+
+
+def set_clip_frame(tl: Timeline, op: SetClipFrame, ctx: OpContext) -> Timeline:
+    index = _find(tl, op.clip_id)
+    clips = list(tl.main.clips)
+    if clips[index].frame_x == op.frame_x:
+        raise OperationError("no_op", f"clip {op.clip_id} already has frame_x {op.frame_x}")
+    clips[index] = clips[index].model_copy(update={"frame_x": op.frame_x})
+    return _rebuild(tl, clips)
 
 
 # ---------------------------------------------------------------- audio tracks (v2)
@@ -852,6 +863,7 @@ _HANDLERS: dict[type, Callable[[Timeline, Operation, OpContext], Timeline]] = {
     TrimClip: trim_clip,  # type: ignore[dict-item]
     SetOutput: set_output,  # type: ignore[dict-item]
     SetClipVolume: set_clip_volume,  # type: ignore[dict-item]
+    SetClipFrame: set_clip_frame,  # type: ignore[dict-item]
     AddTrack: add_track,  # type: ignore[dict-item]
     RemoveTrack: remove_track,  # type: ignore[dict-item]
     SetTrack: set_track,  # type: ignore[dict-item]

@@ -139,6 +139,35 @@ def pass_offset_ms(tl: Timeline, clips: range | None) -> int:
     return _round_div(f0 * tl.output.fps.den * 1000, tl.output.fps.num)
 
 
+def fit_chain(src: str, out: str, w: int, h: int, fit: str, frame_x: float, tail: str) -> list[str]:
+    """Filter statements putting picture `src` into a w×h frame, then `tail`, as label `out`.
+
+    contain: whole picture, black bars. cover: fill and crop (frame_x picks the horizontal part).
+    blur: whole picture over a blurred, cropped copy of itself (blurred at 1/8 size: cheap).
+    """
+    if fit == "cover":
+        return [
+            f"{src}scale={w}:{h}:force_original_aspect_ratio=increase,"
+            f"crop={w}:{h}:x=(iw-ow)*{frame_x:.4f}:y=(ih-oh)/2,setsar=1,{tail}{out}"
+        ]
+    if fit == "blur":
+        p = out.strip("[]")
+        bw, bh = max(2, w // 16 * 2), max(2, h // 16 * 2)
+        return [
+            f"{src}split[{p}_a][{p}_b]",
+            f"[{p}_a]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},"
+            # radius scaled to the frame: a fixed one is rejected on small frames (chroma planes)
+            f"scale={bw}:{bh},boxblur=lr='min(w\\,h)/10':lp=2:cr='min(cw\\,ch)/10':cp=2,"
+            f"scale={w}:{h},setsar=1[{p}_bg]",
+            f"[{p}_b]scale={w}:{h}:force_original_aspect_ratio=decrease,setsar=1[{p}_fg]",
+            f"[{p}_bg][{p}_fg]overlay=(W-w)/2:(H-h)/2,setsar=1,{tail}{out}",
+        ]
+    return [
+        f"{src}scale={w}:{h}:force_original_aspect_ratio=decrease,"
+        f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,{tail}{out}"
+    ]
+
+
 def chunk_ranges(n_clips: int, max_per_chunk: int) -> list[range]:
     """Split clip indexes 0..n-1 into consecutive ranges of at most `max_per_chunk`."""
     if max_per_chunk < 1:
@@ -199,13 +228,12 @@ def build_render_plan(
         inputs += ["-ss", f"{clip.in_ms / 1000:.3f}", "-t", f"{dur_s:.3f}", "-i", str(src.path)]
 
         if src.video_stream is not None:
-            graph.append(
-                f"[{j}:{src.video_stream}]setpts=PTS-STARTPTS,"
-                f"scale={w}:{h}:force_original_aspect_ratio=decrease,"
-                f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,"
+            graph.append(f"[{j}:{src.video_stream}]setpts=PTS-STARTPTS[vin{j}]")
+            graph += fit_chain(
+                f"[vin{j}]", f"[v{j}]", w, h, tl.output.fit, clip.frame_x,
                 f"fps={rate},tpad=stop=-1:stop_mode=clone,trim=end_frame={n_frames},"
-                f"setpts=PTS-STARTPTS,format=yuv420p[v{j}]"
-            )
+                f"setpts=PTS-STARTPTS,format=yuv420p",
+            )  # fmt: skip
         else:
             graph.append(
                 f"color=c=black:s={w}x{h}:r={rate},trim=end_frame={n_frames},"
@@ -240,13 +268,12 @@ def build_render_plan(
         src_ms = o.in_ms + _round_div((a - o.start_frame) * den * 1000, num)
         inputs += ["-ss", f"{src_ms / 1000:.3f}", "-t", f"{n * den / num + 0.5:.3f}",
                    "-i", str(o.path)]  # fmt: skip
-        graph.append(
-            f"[{k}:{o.video_stream}]setpts=PTS-STARTPTS,"
-            f"scale={w}:{h}:force_original_aspect_ratio=decrease,"
-            f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,"
+        graph.append(f"[{k}:{o.video_stream}]setpts=PTS-STARTPTS[ovin{n_ov}]")
+        graph += fit_chain(
+            f"[ovin{n_ov}]", f"[ov{n_ov}]", w, h, tl.output.fit, 0.5,
             f"fps={rate},tpad=stop=-1:stop_mode=clone,trim=end_frame={n},"
-            f"setpts=PTS-STARTPTS+{a - f0}/({rate})/TB,format=yuv420p[ov{n_ov}]"
-        )
+            f"setpts=PTS-STARTPTS+{a - f0}/({rate})/TB,format=yuv420p",
+        )  # fmt: skip
         out_v = vout if n_ov == len(active) - 1 else f"base{n_ov}"
         graph.append(
             f"[{base}][ov{n_ov}]overlay=eof_action=pass:"

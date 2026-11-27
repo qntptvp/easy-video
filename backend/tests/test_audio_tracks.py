@@ -53,7 +53,7 @@ def err(code: str, tl: Timeline, op: object) -> None:
 
 def test_add_track_and_item() -> None:
     tl = base()
-    assert tl.schema_version == 3
+    assert tl.schema_version == 4
     (track,) = tl.tracks
     assert (track.id, track.name, track.kind) == ("trk_00002", "Nhạc", "audio")
     (item,) = track.items
@@ -162,7 +162,7 @@ def test_v1_timeline_migrates_to_v2() -> None:
         "main": {"clips": [{"id": "clp_old1", "asset_id": TALK, "in_ms": 0, "out_ms": 5000}]},
     }
     tl = load_timeline(v1)
-    assert tl.schema_version == 3 and tl.tracks == () and tl.captions.items == ()
+    assert tl.schema_version == 4 and tl.tracks == () and tl.captions.items == ()
     assert tl.main.clips[0].volume_db == 0
     assert v1["schema_version"] == 1  # the stored version is not modified
     assert Timeline.model_validate_json(tl.model_dump_json()) == tl

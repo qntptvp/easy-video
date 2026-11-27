@@ -29,7 +29,12 @@ def _v2_to_v3(data: Json) -> Json:
     return data
 
 
-MIGRATIONS: dict[int, Callable[[Json], Json]] = {1: _v1_to_v2, 2: _v2_to_v3}
+def _v3_to_v4(data: Json) -> Json:
+    """v4 adds output.fit (default "contain" = how v3 rendered) and clip.frame_x: defaults only."""
+    return data
+
+
+MIGRATIONS: dict[int, Callable[[Json], Json]] = {1: _v1_to_v2, 2: _v2_to_v3, 3: _v3_to_v4}
 
 
 class UnsupportedSchemaVersion(Exception):
