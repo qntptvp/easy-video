@@ -14,6 +14,7 @@
     "gen:api": "cd ../backend && uv run python -m app.cli export-openapi && cd ../frontend && openapi-typescript openapi.json -o lib/api-types.ts"
   },
   "dependencies": {
+    "lucide-react": "1.82.0",
     "next": "16.4.6",
     "openapi-fetch": "0.17.0",
     "react": "19.3.0",

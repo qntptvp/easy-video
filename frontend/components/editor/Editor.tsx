@@ -8,7 +8,7 @@ import AssetPanel from "./AssetPanel";
 import CaptionOverlay from "./CaptionOverlay";
 import CaptionsPanel from "./CaptionsPanel";
 import FillerCutBar from "./FillerCutBar";
-import Inspector from "./Inspector";
+import Inspector, { type Selection } from "./Inspector";
 import OverlayLayer from "./OverlayLayer";
 import PreviewFrame from "./PreviewFrame";
 import RenderPanel from "./RenderPanel";
@@ -16,7 +16,6 @@ import SilenceCutBar from "./SilenceCutBar";
 import Splitter from "./Splitter";
 import TimelineView, { HEAD_W, type ClipAnalysis } from "./TimelineView";
 import TitlesPanel, { TitleOverlay, type PlacedTitle } from "./TitlesPanel";
-import TrackBar from "./TrackBar";
 import TranscriptPanel, { type TranscriptSource } from "./TranscriptPanel";
 import VersionHistory from "./VersionHistory";
 
@@ -93,6 +92,7 @@ export default function Editor({ projectId }: { projectId: string }) {
     (id: string | null) => {
       clearSelection();
       setSelectedId(id);
+      if (id) setSideTab("clip");
     },
     [clearSelection],
   );
@@ -100,6 +100,7 @@ export default function Editor({ projectId }: { projectId: string }) {
     (id: string | null) => {
       clearSelection();
       setSelectedItemId(id);
+      if (id) setSideTab("clip");
     },
     [clearSelection],
   );
@@ -388,6 +389,20 @@ export default function Editor({ projectId }: { projectId: string }) {
     assetsRef.current = assetMap;
   }, [assetMap]);
   const startOf = useCallback((item: Parameters<typeof itemStart>[0]) => itemStart(item, placed), [placed]);
+
+  /** The one selected thing, resolved for the properties panel (cheap: no memo needed). */
+  const selection = ((): Selection => {
+    if (selected) return { kind: "clip", placed: selected };
+    if (selectedItemId)
+      for (const track of tracks)
+        for (const item of track.items ?? [])
+          if (item.id === selectedItemId) return { kind: "item", track, item, start: startOf(item) };
+    const cap = selectedCaptionId && placedCaptions.find((c) => c.caption.id === selectedCaptionId);
+    if (cap) return { kind: "caption", placed: cap };
+    const title = selectedTitleId && placedTitles.find((t) => t.title.id === selectedTitleId);
+    if (title) return { kind: "title", placed: title };
+    return null;
+  })();
   const brollRef = useRef<BrollPlayer | null>(null);
   useEffect(() => {
     if (!videoBroll.current) return;
@@ -758,7 +773,7 @@ export default function Editor({ projectId }: { projectId: string }) {
               selectedId={selectedTitleId}
               onSelect={(id) => {
                 selectTitle(id);
-                setSideTab("titles");
+                setSideTab("clip");
               }}
               run={run}
             />
@@ -789,7 +804,7 @@ export default function Editor({ projectId }: { projectId: string }) {
       >
         <div className="side-tabs">
           <button className={sideTab === "clip" ? "active" : ""} onClick={() => setSideTab("clip")}>
-            Clip &amp; render
+            Thuộc tính
           </button>
           <button className={sideTab === "transcript" ? "active" : ""} onClick={() => setSideTab("transcript")}>
             Lời thoại
@@ -850,12 +865,14 @@ export default function Editor({ projectId }: { projectId: string }) {
         {sideTab === "clip" && timeline && (
           <Inspector
             timeline={timeline}
-            selected={selected}
+            selection={selection}
             clipCount={placed.length}
             durationMs={duration}
             playheadMs={playhead}
             assets={assetMap}
             run={run}
+            onDelete={deleteSelectionOrMark}
+            onDeselect={clearSelection}
           />
         )}
         <div style={{ padding: "0 10px 10px", display: sideTab === "clip" ? undefined : "none" }}>
@@ -978,14 +995,6 @@ export default function Editor({ projectId }: { projectId: string }) {
             onClose={() => setFillerOpen(false)}
           />
         )}
-        <TrackBar
-          tracks={tracks}
-          selectedItemId={selectedItemId}
-          assetName={(id) => assetMap.get(id)?.original_name ?? id}
-          run={run}
-          onItemDeleted={() => setSelectedItemId(null)}
-          startOf={startOf}
-        />
         <TimelineView
           placed={placed}
           durationMs={duration}
@@ -1012,14 +1021,14 @@ export default function Editor({ projectId }: { projectId: string }) {
           selectedCaptionId={selectedCaptionId}
           onSelectCaption={(id) => {
             selectCaption(id);
-            if (id) setSideTab("captions");
+            if (id) setSideTab("clip");
           }}
           onMoveCaption={(id, atMs) => void run([{ op: "move_caption", caption_id: id, at_ms: atMs }])}
           titles={placedTitles}
           selectedTitleId={selectedTitleId}
           onSelectTitle={(id) => {
             selectTitle(id);
-            if (id) setSideTab("titles");
+            if (id) setSideTab("clip");
           }}
           onMoveTitle={(id, atMs) => void run([{ op: "move_title", title_id: id, at_ms: atMs }])}
           run={run}

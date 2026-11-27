@@ -1,193 +1,679 @@
 "use client";
 
-import { useState } from "react";
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  ArrowRight,
+  ArrowUpDown,
+  EighthNotes,
+  Film,
+  Image as ImageIcon,
+  Maximize,
+  PictureInPicture2,
+  RotateCcw,
+  Scissors,
+  Captions as CaptionsIcon,
+  Trash,
+  Type,
+  Video,
+  X,
+} from "lucide-react";
+import { useEffect, useRef, type ReactNode } from "react";
 
-import type { Asset, Operation, Timeline } from "@/lib/api";
-import { formatMs, type PlacedClip } from "@/lib/timeline-math";
-
+import type { Asset, Operation, Schemas, Timeline } from "@/lib/api";
 import { FIT_CHOICES, FPS_CHOICES, lengthWarning, platformOf, PLATFORMS, type Fit } from "@/lib/platforms";
+import { formatMs, type PlacedCaption, type PlacedClip } from "@/lib/timeline-math";
+
+import Field from "@/components/ui/Field";
+import IconButton from "@/components/ui/IconButton";
+import Section from "@/components/ui/Section";
+import TextField from "@/components/ui/TextField";
+
+import { TEMPLATE_POS, TEMPLATE_SIZE, TEMPLATES, type PlacedTitle } from "./TitlesPanel";
+
+type Track = Schemas["Track"];
+type Item = Schemas["TrackItem"];
+type Transform = NonNullable<Item["transform"]>;
+
+/** The one selected thing in the editor (see the editor-ui skill: one selection at a time). */
+export type Selection =
+  | { kind: "clip"; placed: PlacedClip }
+  | { kind: "item"; track: Track; item: Item; start: number }
+  | { kind: "caption"; placed: PlacedCaption<Schemas["Caption"]> }
+  | { kind: "title"; placed: PlacedTitle }
+  | null;
+
+type Run = (ops: Operation[]) => Promise<boolean>;
 
 type Props = {
   timeline: Timeline;
-  selected: PlacedClip | undefined;
+  selection: Selection;
   clipCount: number;
   durationMs: number;
   playheadMs: number;
   assets: Map<string, Asset>;
-  run: (ops: Operation[]) => Promise<boolean>;
+  run: Run;
+  onDelete: () => void;
+  onDeselect: () => void;
 };
 
-const toSec = (ms: number) => (ms / 1000).toFixed(3);
-const toMs = (s: string) => Math.round(parseFloat(s.replace(",", ".")) * 1000);
+export const OVERLAY_DEFAULT: Transform = {
+  x: 0.82,
+  y: 0.2,
+  scale: 0.28,
+  opacity: 1,
+  rotation: 0,
+  flip_h: false,
+  flip_v: false,
+};
 
-function TrimForm({ clip, run }: { clip: PlacedClip["clip"]; run: Props["run"] }) {
-  // keyed by clip id + range in the parent, so it resets whenever the clip changes
-  const [inS, setInS] = useState(toSec(clip.in_ms));
-  const [outS, setOutS] = useState(toSec(clip.out_ms));
+const sec = (ms: number) => Math.round(ms) / 1000;
+const ms = (s: number) => Math.round(s * 1000);
+const pct = (f: number) => Math.round(f * 1000) / 10;
+
+/** Properties of the selected thing; nothing selected = the output settings. */
+export default function Inspector(p: Props) {
+  const s = p.selection;
+  const ref = useRef<HTMLElement>(null);
+  const key = selectionKey(s);
+  // a new selection starts at the top of the (scrolling) right column, header in view
+  useEffect(() => {
+    const col = ref.current?.parentElement;
+    if (col) col.scrollTop = 0;
+  }, [key]);
   return (
-    <form
-      className="list"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void run([{ op: "trim_clip", clip_id: clip.id, in_ms: toMs(inS), out_ms: toMs(outS) }]);
-      }}
-    >
-      <label className="row">
-        Vào (giây nguồn)
-        <input className="mono" value={inS} onChange={(e) => setInS(e.target.value)} style={{ width: 110 }} />
-      </label>
-      <label className="row">
-        Ra (giây nguồn)
-        <input className="mono" value={outS} onChange={(e) => setOutS(e.target.value)} style={{ width: 110 }} />
-      </label>
-      <button type="submit">Áp dụng trim</button>
-    </form>
+    <aside ref={ref} className="panel side inspector">
+      {!s && <OutputProps {...p} />}
+      {s?.kind === "clip" && <ClipProps {...p} pc={s.placed} />}
+      {s?.kind === "item" && <ItemProps {...p} track={s.track} item={s.item} start={s.start} />}
+      {s?.kind === "caption" && <CaptionProps {...p} pc={s.placed} />}
+      {s?.kind === "title" && <TitleProps {...p} pt={s.placed} />}
+    </aside>
   );
 }
 
-function ClipFrame({ clip, run }: { clip: PlacedClip["clip"]; run: Props["run"] }) {
-  // local value while dragging; one operation when released
-  const [v, setV] = useState(clip.frame_x ?? 0.5);
-  const commit = () => {
-    if (v !== (clip.frame_x ?? 0.5)) void run([{ op: "set_clip_frame", clip_id: clip.id, frame_x: v }]);
-  };
+function selectionKey(s: Selection): string {
+  if (!s) return "";
+  if (s.kind === "clip") return s.placed.clip.id;
+  if (s.kind === "item") return s.item.id;
+  if (s.kind === "caption") return s.placed.caption.id;
+  return s.placed.title.id;
+}
+
+/** Kind colour, icon, name; delete and deselect. Same for every kind. */
+function Header({
+  kind,
+  icon,
+  label,
+  name,
+  onDelete,
+  onDeselect,
+}: {
+  kind: string;
+  icon: ReactNode;
+  label: string;
+  name?: string;
+  onDelete: () => void;
+  onDeselect: () => void;
+}) {
   return (
-    <label className="row" title="Khung đầu ra hẹp hơn hình: chọn phần nào của hình được giữ lại">
-      Vị trí khung
-      <input
-        type="range"
-        min={0}
-        max={1}
-        step={0.01}
-        value={v}
-        onChange={(e) => setV(Number(e.target.value))}
-        onPointerUp={commit}
-        onKeyUp={commit}
-        style={{ flex: 1 }}
-      />
-      <span className="mono muted" style={{ width: 34 }}>
-        {v < 0.34 ? "trái" : v > 0.66 ? "phải" : "giữa"}
+    <div className={`insp-head kind-${kind}`}>
+      <span className="insp-icon" aria-hidden="true">
+        {icon}
       </span>
-    </label>
+      <div className="insp-title">
+        <strong>{label}</strong>
+        {name && (
+          <span className="muted insp-name" title={name}>
+            {name}
+          </span>
+        )}
+      </div>
+      <IconButton icon={<Trash size={15} />} label={`Xoá ${label.toLowerCase()} (Delete)`} danger onClick={onDelete} />
+      <IconButton icon={<X size={15} />} label="Bỏ chọn (Esc)" onClick={onDeselect} />
+    </div>
   );
 }
 
-function ClipVolume({ clip, run }: { clip: PlacedClip["clip"]; run: Props["run"] }) {
-  const [text, setText] = useState(String(clip.volume_db ?? 0));
-  const commit = () => {
-    const v = parseFloat(text.replace(",", "."));
-    if (Number.isFinite(v) && v !== (clip.volume_db ?? 0))
-      void run([{ op: "set_clip_volume", clip_id: clip.id, volume_db: v }]);
-  };
+function Readout({ children }: { children: ReactNode }) {
+  return <div className="muted insp-readout">{children}</div>;
+}
+
+// ---------------------------------------------------------------- main-track clip
+
+function ClipProps({
+  pc,
+  assets,
+  run,
+  playheadMs,
+  clipCount,
+  timeline,
+  onDelete,
+  onDeselect,
+}: Props & { pc: PlacedClip }) {
+  const c = pc.clip;
+  const asset = assets.get(c.asset_id);
+  const srcLen = asset?.ref?.duration_ms ?? c.out_ms;
+  const inside = playheadMs > pc.start && playheadMs < pc.end;
+  const srcAt = c.in_ms + (playheadMs - pc.start);
+  const fit = (timeline.output.fit ?? "contain") as Fit;
   return (
-    <label className="row" title="dB: 0 = giữ nguyên, −6 ≈ nhỏ một nửa, tối đa +12">
-      Âm lượng clip
-      <input
-        className="mono"
-        style={{ width: 70 }}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+    <>
+      <Header
+        kind="main"
+        icon={<Video size={16} />}
+        label={`Clip ${pc.index + 1}`}
+        name={asset?.original_name}
+        onDelete={onDelete}
+        onDeselect={onDeselect}
       />
-      dB
-    </label>
+      <Section title="Thời gian">
+        <Readout>
+          Trên timeline {formatMs(pc.start)} → {formatMs(pc.end)}
+        </Readout>
+        <div className="insp-grid">
+          <Field
+            label="Vào"
+            unit="s"
+            value={sec(c.in_ms)}
+            min={0}
+            max={sec(c.out_ms) - 0.001}
+            step={0.1}
+            decimals={3}
+            hint="Điểm bắt đầu trong file gốc"
+            onCommit={(v) => void run([{ op: "trim_clip", clip_id: c.id, in_ms: ms(v) }])}
+          />
+          <Field
+            label="Ra"
+            unit="s"
+            value={sec(c.out_ms)}
+            min={sec(c.in_ms) + 0.001}
+            max={sec(srcLen)}
+            step={0.1}
+            decimals={3}
+            hint="Điểm kết thúc trong file gốc"
+            onCommit={(v) => void run([{ op: "trim_clip", clip_id: c.id, out_ms: ms(v) }])}
+          />
+        </div>
+        <div className="insp-actions">
+          <button
+            disabled={!inside}
+            title="Bỏ phần đầu clip, tới playhead"
+            onClick={() => void run([{ op: "trim_clip", clip_id: c.id, in_ms: Math.round(srcAt) }])}
+          >
+            <Scissors size={14} aria-hidden="true" /> Cắt đầu tới playhead
+          </button>
+          <button
+            disabled={!inside}
+            title="Bỏ phần cuối clip, từ playhead"
+            onClick={() => void run([{ op: "trim_clip", clip_id: c.id, out_ms: Math.round(srcAt) }])}
+          >
+            <Scissors size={14} aria-hidden="true" /> Cắt đuôi từ playhead
+          </button>
+        </div>
+        <div className="insp-actions">
+          <span className="field-label">Thứ tự</span>
+          <IconButton
+            icon={<ArrowLeft size={15} />}
+            label="Lên trước một clip"
+            disabled={pc.index === 0}
+            onClick={() => void run([{ op: "move_clip", clip_id: c.id, to_index: pc.index - 1 }])}
+          />
+          <IconButton
+            icon={<ArrowRight size={15} />}
+            label="Ra sau một clip"
+            disabled={pc.index >= clipCount - 1}
+            onClick={() => void run([{ op: "move_clip", clip_id: c.id, to_index: pc.index + 1 }])}
+          />
+        </div>
+      </Section>
+      <Section title="Âm thanh">
+        <Field
+          label="Âm lượng"
+          unit="dB"
+          value={c.volume_db ?? 0}
+          min={-60}
+          max={12}
+          step={0.5}
+          decimals={1}
+          hint="0 = giữ nguyên, −6 ≈ nhỏ một nửa"
+          onCommit={(v) => void run([{ op: "set_clip_volume", clip_id: c.id, volume_db: v }])}
+        />
+      </Section>
+      {fit === "cover" && (
+        <Section title="Khung">
+          <Field
+            label="Vị trí khung"
+            unit="%"
+            value={pct(c.frame_x ?? 0.5)}
+            min={0}
+            max={100}
+            step={1}
+            decimals={1}
+            hint="Khung đầu ra hẹp hơn hình: 0 = giữ phần bên trái, 50 = giữa, 100 = bên phải"
+            onCommit={(v) => void run([{ op: "set_clip_frame", clip_id: c.id, frame_x: v / 100 }])}
+          />
+        </Section>
+      )}
+    </>
   );
 }
 
-export default function Inspector({ timeline, selected, clipCount, durationMs, playheadMs, assets, run }: Props) {
+// ---------------------------------------------------------------- b-roll / overlay / music item
+
+function ItemProps({
+  track,
+  item,
+  start,
+  assets,
+  run,
+  onDelete,
+  onDeselect,
+}: Props & { track: Track; item: Item; start: number }) {
+  const asset = assets.get(item.asset_id);
+  const still = !!asset?.ref?.still;
+  const video = track.kind === "video";
+  const t = item.transform;
+  const kind = !video ? "music" : t ? "overlay" : "broll";
+  const label = !video ? "Âm thanh" : t ? "Lớp phủ" : "Cảnh chèn";
+  const icon = !video ? <EighthNotes size={16} /> : still ? <ImageIcon size={16} /> : <Film size={16} />;
+  const len = item.out_ms - item.in_ms;
+  const setT = (patch: Partial<Transform>) =>
+    void run([{ op: "set_item_transform", item_id: item.id, transform: { ...(t ?? OVERLAY_DEFAULT), ...patch } }]);
+
+  return (
+    <>
+      <Header
+        kind={kind}
+        icon={icon}
+        label={label}
+        name={asset?.original_name}
+        onDelete={onDelete}
+        onDeselect={onDeselect}
+      />
+      <Section title="Thời gian">
+        <div className="insp-grid">
+          <Field
+            label="Bắt đầu"
+            unit="s"
+            value={sec(start)}
+            min={0}
+            step={0.1}
+            decimals={3}
+            onCommit={(v) => void run([{ op: "move_item", item_id: item.id, at_ms: ms(v) }])}
+          />
+          <Field
+            label="Độ dài"
+            unit="s"
+            value={sec(len)}
+            min={0.04}
+            max={still ? undefined : sec((asset?.ref?.duration_ms ?? item.out_ms) - item.in_ms)}
+            step={0.1}
+            decimals={3}
+            onCommit={(v) => void run([{ op: "trim_item", item_id: item.id, out_ms: item.in_ms + ms(v) }])}
+          />
+        </div>
+        <Readout>
+          {still ? "Ảnh tĩnh" : `Nguồn ${formatMs(item.in_ms)} → ${formatMs(item.out_ms)}`} ·{" "}
+          {item.anchor ? "gắn vào clip, đi theo khi cắt" : "vị trí cố định"}
+        </Readout>
+      </Section>
+      {video && (
+        <Section title="Hình">
+          <div className="segmented" role="group" aria-label="Cách hiện">
+            <button
+              aria-pressed={!t}
+              onClick={() => t && void run([{ op: "set_item_transform", item_id: item.id, transform: null }])}
+            >
+              <Maximize size={14} aria-hidden="true" /> Toàn khung
+            </button>
+            <button aria-pressed={!!t} onClick={() => !t && setT({})}>
+              <PictureInPicture2 size={14} aria-hidden="true" /> Lớp phủ
+            </button>
+          </div>
+          {t && (
+            <>
+              <div className="insp-grid">
+                <Field
+                  label="X"
+                  unit="%"
+                  value={pct(t.x)}
+                  min={-50}
+                  max={150}
+                  decimals={1}
+                  hint="Tâm, tính từ mép trái khung"
+                  onCommit={(v) => setT({ x: v / 100 })}
+                />
+                <Field
+                  label="Y"
+                  unit="%"
+                  value={pct(t.y)}
+                  min={-50}
+                  max={150}
+                  decimals={1}
+                  hint="Tâm, tính từ mép trên khung"
+                  onCommit={(v) => setT({ y: v / 100 })}
+                />
+                <Field
+                  label="Cỡ"
+                  unit="%"
+                  value={pct(t.scale)}
+                  min={2}
+                  max={300}
+                  decimals={1}
+                  hint="Chiều rộng so với khung"
+                  onCommit={(v) => setT({ scale: v / 100 })}
+                />
+                <Field
+                  label="Góc"
+                  unit="°"
+                  value={t.rotation ?? 0}
+                  min={-180}
+                  max={180}
+                  decimals={1}
+                  hint="Theo chiều kim đồng hồ"
+                  onCommit={(v) => setT({ rotation: v })}
+                />
+                <Field
+                  label="Độ đậm"
+                  unit="%"
+                  value={Math.round((t.opacity ?? 1) * 100)}
+                  min={5}
+                  max={100}
+                  decimals={0}
+                  onCommit={(v) => setT({ opacity: v / 100 })}
+                />
+              </div>
+              <div className="insp-actions">
+                <IconButton
+                  icon={<ArrowLeftRight size={15} />}
+                  label="Lật ngang"
+                  active={!!t.flip_h}
+                  onClick={() => setT({ flip_h: !t.flip_h })}
+                />
+                <IconButton
+                  icon={<ArrowUpDown size={15} />}
+                  label="Lật dọc"
+                  active={!!t.flip_v}
+                  onClick={() => setT({ flip_v: !t.flip_v })}
+                />
+                <IconButton
+                  icon={<RotateCcw size={15} />}
+                  label="Bỏ xoay, lật và độ mờ"
+                  onClick={() => setT({ rotation: 0, flip_h: false, flip_v: false, opacity: 1 })}
+                />
+              </div>
+            </>
+          )}
+        </Section>
+      )}
+      {!still && (
+        <Section title="Âm thanh">
+          <Field
+            label="Âm lượng"
+            unit="dB"
+            value={item.volume_db ?? 0}
+            min={-60}
+            max={12}
+            step={0.5}
+            decimals={1}
+            onCommit={(v) => void run([{ op: "set_item_audio", item_id: item.id, volume_db: v }])}
+          />
+          <div className="insp-grid">
+            <Field
+              label="Fade vào"
+              unit="s"
+              value={sec(item.fade_in_ms ?? 0)}
+              min={0}
+              step={0.1}
+              decimals={2}
+              onCommit={(v) => void run([{ op: "set_item_audio", item_id: item.id, fade_in_ms: ms(v) }])}
+            />
+            <Field
+              label="Fade ra"
+              unit="s"
+              value={sec(item.fade_out_ms ?? 0)}
+              min={0}
+              step={0.1}
+              decimals={2}
+              onCommit={(v) => void run([{ op: "set_item_audio", item_id: item.id, fade_out_ms: ms(v) }])}
+            />
+          </div>
+          {video && track.muted && <Readout>Track này đang tắt tiếng (nút loa ở đầu làn).</Readout>}
+        </Section>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- caption
+
+function CaptionProps({
+  pc,
+  run,
+  playheadMs,
+  onDelete,
+  onDeselect,
+}: Props & { pc: PlacedCaption<Schemas["Caption"]> }) {
+  const c = pc.caption;
+  const inside = playheadMs > pc.start && playheadMs < pc.start + c.duration_ms;
+  return (
+    <>
+      <Header
+        kind="caption"
+        icon={<CaptionsIcon size={16} />}
+        label="Câu phụ đề"
+        onDelete={onDelete}
+        onDeselect={onDeselect}
+      />
+      <Section title="Nội dung">
+        <TextField
+          label="Chữ"
+          value={c.text}
+          multiline
+          maxLength={200}
+          onCommit={(text) => void run([{ op: "set_caption", caption_id: c.id, text }])}
+        />
+        <Readout>Kiểu chữ áp dụng cho mọi câu: chỉnh ở tab Phụ đề.</Readout>
+      </Section>
+      <Section title="Thời gian">
+        <div className="insp-grid">
+          <Field
+            label="Bắt đầu"
+            unit="s"
+            value={sec(pc.start)}
+            min={0}
+            step={0.1}
+            decimals={3}
+            onCommit={(v) => void run([{ op: "move_caption", caption_id: c.id, at_ms: ms(v) }])}
+          />
+          <Field
+            label="Độ dài"
+            unit="s"
+            value={sec(c.duration_ms)}
+            min={0.1}
+            max={60}
+            step={0.1}
+            decimals={3}
+            onCommit={(v) => void run([{ op: "set_caption", caption_id: c.id, duration_ms: ms(v) }])}
+          />
+        </div>
+        <div className="insp-actions">
+          <button
+            disabled={!inside}
+            title="Chia câu làm hai tại playhead"
+            onClick={() => void run([{ op: "split_caption", caption_id: c.id, at_ms: Math.round(playheadMs) }])}
+          >
+            <Scissors size={14} aria-hidden="true" /> Tách tại playhead
+          </button>
+          <button onClick={() => void run([{ op: "merge_captions", caption_id: c.id }])}>Gộp với câu sau</button>
+        </div>
+      </Section>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- text element
+
+function TitleProps({ pt, run, onDelete, onDeselect }: Props & { pt: PlacedTitle }) {
+  const t = pt.title;
+  const [dx, dy] = TEMPLATE_POS[t.template];
+  const x = t.x ?? dx;
+  const y = t.y ?? dy;
+  const set = (patch: Omit<Extract<Operation, { op: "set_title" }>, "op" | "title_id">) =>
+    void run([{ op: "set_title", title_id: t.id, ...patch } as Operation]);
+  return (
+    <>
+      <Header kind="text" icon={<Type size={16} />} label="Chữ" onDelete={onDelete} onDeselect={onDeselect} />
+      <Section title="Nội dung">
+        <label className="insp-row">
+          <span className="field-label">Mẫu</span>
+          <select
+            value={t.template}
+            onChange={(e) => set({ template: e.target.value as typeof t.template })}
+            title={TEMPLATES.find((x) => x.id === t.template)?.hint}
+          >
+            {TEMPLATES.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <TextField label="Chữ" value={t.text} multiline maxLength={200} onCommit={(text) => set({ text })} />
+        {t.template === "lower_third" && (
+          <TextField
+            label="Dòng mô tả"
+            value={t.subtitle ?? ""}
+            maxLength={200}
+            allowEmpty
+            onCommit={(subtitle) => set({ subtitle })}
+          />
+        )}
+      </Section>
+      <Section title="Thời gian">
+        <div className="insp-grid">
+          <Field
+            label="Bắt đầu"
+            unit="s"
+            value={sec(pt.start)}
+            min={0}
+            step={0.1}
+            decimals={3}
+            onCommit={(v) => void run([{ op: "move_title", title_id: t.id, at_ms: ms(v) }])}
+          />
+          <Field
+            label="Độ dài"
+            unit="s"
+            value={sec(t.duration_ms)}
+            min={0.1}
+            max={600}
+            step={0.1}
+            decimals={3}
+            onCommit={(v) => set({ duration_ms: ms(v) })}
+          />
+        </div>
+      </Section>
+      <Section title="Hình">
+        <div className="insp-grid">
+          <Field
+            label="X"
+            unit="%"
+            value={pct(x)}
+            min={-50}
+            max={150}
+            decimals={1}
+            hint="Tâm, tính từ mép trái khung"
+            onCommit={(v) => set({ x: v / 100, y })}
+          />
+          <Field
+            label="Y"
+            unit="%"
+            value={pct(y)}
+            min={-50}
+            max={150}
+            decimals={1}
+            hint="Tâm, tính từ mép trên khung"
+            onCommit={(v) => set({ x, y: v / 100 })}
+          />
+          <Field
+            label="Cỡ chữ"
+            unit="px"
+            value={t.size ?? TEMPLATE_SIZE[t.template]}
+            min={8}
+            max={600}
+            decimals={0}
+            hint="Tính theo khung cao 1080"
+            onCommit={(v) => set({ size: v })}
+          />
+          <Field
+            label="Góc"
+            unit="°"
+            value={t.rotation ?? 0}
+            min={-180}
+            max={180}
+            decimals={1}
+            onCommit={(v) => set({ rotation: v })}
+          />
+          <Field
+            label="Độ đậm"
+            unit="%"
+            value={Math.round((t.opacity ?? 1) * 100)}
+            min={5}
+            max={100}
+            decimals={0}
+            onCommit={(v) => set({ opacity: v / 100 })}
+          />
+        </div>
+        {t.x == null && <Readout>Đang ở chỗ mặc định của mẫu. Kéo trên khung hình để đặt chỗ khác.</Readout>}
+      </Section>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- nothing selected: output
+
+function OutputProps({ timeline, durationMs, run }: Props) {
   const out = timeline.output;
   const fit = (out.fit ?? "contain") as Fit;
   const platform = platformOf(out);
   const fpsIndex = FPS_CHOICES.findIndex((f) => f.fps.num === out.fps.num && f.fps.den === out.fps.den);
   const warning = lengthWarning(platform, durationMs);
-
-  const playheadInside = selected && playheadMs > selected.start && playheadMs < selected.end;
-  const sourceAtPlayhead = selected ? selected.clip.in_ms + (playheadMs - selected.start) : 0;
-
   return (
-    <aside className="panel side">
-      <h2>Clip đang chọn</h2>
-      {!selected && <div className="muted">Bấm vào một clip trên timeline.</div>}
-      {selected && (
-        <div className="list">
-          <div>
-            <div className="asset-name">{assets.get(selected.clip.asset_id)?.original_name}</div>
-            <div className="muted mono">
-              #{selected.index + 1} · timeline {formatMs(selected.start)} → {formatMs(selected.end)}
-            </div>
-          </div>
-          <TrimForm
-            key={`${selected.clip.id}:${selected.clip.in_ms}:${selected.clip.out_ms}`}
-            clip={selected.clip}
-            run={run}
-          />
-          <ClipVolume key={`${selected.clip.id}:${selected.clip.volume_db ?? 0}`} clip={selected.clip} run={run} />
-          {fit === "cover" && (
-            <ClipFrame key={`${selected.clip.id}:${selected.clip.frame_x ?? 0.5}`} clip={selected.clip} run={run} />
-          )}
-          <div className="row">
-            <button
-              disabled={!playheadInside}
-              title="Bỏ phần đầu clip, tới playhead"
-              onClick={() => void run([{ op: "trim_clip", clip_id: selected.clip.id, in_ms: sourceAtPlayhead }])}
-            >
-              Cắt đầu tới playhead
-            </button>
-            <button
-              disabled={!playheadInside}
-              title="Bỏ phần cuối clip, từ playhead"
-              onClick={() => void run([{ op: "trim_clip", clip_id: selected.clip.id, out_ms: sourceAtPlayhead }])}
-            >
-              Cắt đuôi từ playhead
-            </button>
-          </div>
-          <div className="row">
-            <button
-              disabled={selected.index === 0}
-              onClick={() => void run([{ op: "move_clip", clip_id: selected.clip.id, to_index: selected.index - 1 }])}
-            >
-              ◀ Lên trước
-            </button>
-            <button
-              disabled={selected.index >= clipCount - 1}
-              onClick={() => void run([{ op: "move_clip", clip_id: selected.clip.id, to_index: selected.index + 1 }])}
-            >
-              Ra sau ▶
-            </button>
-            <button className="danger" onClick={() => void run([{ op: "delete_clip", clip_id: selected.clip.id }])}>
-              Xoá clip
-            </button>
-          </div>
+    <>
+      <div className="insp-head">
+        <div className="insp-title">
+          <strong>Đầu ra</strong>
+          <span className="muted insp-name">
+            {out.width}×{out.height}
+          </span>
         </div>
-      )}
-
-      <h2 style={{ marginTop: 20 }}>Đầu ra</h2>
-      <div className="list">
-        <label className="row">
-          Nền tảng
+      </div>
+      <p className="muted insp-hint">Chọn một thứ trên timeline hoặc trên khung hình để chỉnh thuộc tính của nó.</p>
+      <Section title="Khung hình">
+        <label className="insp-row">
+          <span className="field-label">Nền tảng</span>
           <select
             value={platform?.id ?? ""}
             onChange={(e) => {
-              const p = PLATFORMS.find((x) => x.id === e.target.value);
-              if (p) void run([{ op: "set_output", width: p.width, height: p.height, fit: p.fit }]);
+              const pl = PLATFORMS.find((x) => x.id === e.target.value);
+              if (pl) void run([{ op: "set_output", width: pl.width, height: pl.height, fit: pl.fit }]);
             }}
-            style={{ flex: 1 }}
           >
             {!platform && (
               <option value="">
                 {out.width}×{out.height}
               </option>
             )}
-            {PLATFORMS.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
+            {PLATFORMS.map((pl) => (
+              <option key={pl.id} value={pl.id}>
+                {pl.label}
               </option>
             ))}
           </select>
         </label>
-        <label className="row">
-          Khung hình/giây
+        <label className="insp-row">
+          <span className="field-label">Khung hình/giây</span>
           <select
             value={fpsIndex}
             onChange={(e) => {
@@ -203,13 +689,9 @@ export default function Inspector({ timeline, selected, clipCount, durationMs, p
             ))}
           </select>
         </label>
-        <label className="row" title={FIT_CHOICES.find((f) => f.fit === fit)?.hint}>
-          Hình khác tỷ lệ
-          <select
-            value={fit}
-            onChange={(e) => void run([{ op: "set_output", fit: e.target.value as Fit }])}
-            style={{ flex: 1 }}
-          >
+        <label className="insp-row" title={FIT_CHOICES.find((f) => f.fit === fit)?.hint}>
+          <span className="field-label">Hình khác tỷ lệ</span>
+          <select value={fit} onChange={(e) => void run([{ op: "set_output", fit: e.target.value as Fit }])}>
             {FIT_CHOICES.map((f) => (
               <option key={f.fit} value={f.fit}>
                 {f.label}
@@ -217,9 +699,9 @@ export default function Inspector({ timeline, selected, clipCount, durationMs, p
             ))}
           </select>
         </label>
-        {fit === "cover" && <div className="muted">Chọn một clip để chỉnh vị trí khung của clip đó.</div>}
+        {fit === "cover" && <Readout>Chọn một clip để chỉnh vị trí khung của clip đó.</Readout>}
         {warning && <div className="error">{warning}</div>}
-      </div>
-    </aside>
+      </Section>
+    </>
   );
 }

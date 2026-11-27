@@ -1,7 +1,5 @@
 "use client";
 
-import { useState } from "react";
-
 import FreeElement from "./FreeElement";
 
 import type { Operation, Schemas } from "@/lib/api";
@@ -60,15 +58,13 @@ export default function TitlesPanel(p: Props) {
       <div className="transcript-lines">
         {p.titles.map((pt) => (
           <TitleRow
-            key={`${pt.title.id}:${pt.title.text}:${pt.title.subtitle ?? ""}:${pt.title.duration_ms}:${pt.title.template}`}
+            key={pt.title.id}
             pt={pt}
             selected={pt.title.id === p.selectedId}
-            busy={p.busy}
             onSelect={() => {
               p.onSelect(pt.title.id);
               p.onSeek(pt.start);
             }}
-            run={p.run}
           />
         ))}
         {!p.titles.length && <div className="muted">Chưa có chữ nào.</div>}
@@ -77,115 +73,29 @@ export default function TitlesPanel(p: Props) {
   );
 }
 
-function TitleRow({
-  pt,
-  selected,
-  busy,
-  onSelect,
-  run,
-}: {
-  pt: PlacedTitle;
-  selected: boolean;
-  busy: boolean;
-  onSelect: () => void;
-  run: Props["run"];
-}) {
+/** One text element in the list: click to select it (its properties open on the right). */
+function TitleRow({ pt, selected, onSelect }: { pt: PlacedTitle; selected: boolean; onSelect: () => void }) {
   const t = pt.title;
-  const [text, setText] = useState(t.text);
-  const [sub, setSub] = useState(t.subtitle ?? "");
-  const [dur, setDur] = useState(String(t.duration_ms / 1000));
-  const commit = () => {
-    const ms = Math.round(parseFloat(dur.replace(",", ".")) * 1000);
-    const patch: Record<string, unknown> = {};
-    if (text.trim() && text.trim() !== t.text) patch.text = text.trim();
-    if (t.template === "lower_third" && sub.trim() !== (t.subtitle ?? "")) patch.subtitle = sub.trim();
-    if (Number.isFinite(ms) && ms > 0 && ms !== t.duration_ms) patch.duration_ms = ms;
-    if (Object.keys(patch).length) void run([{ op: "set_title", title_id: t.id, ...patch } as Operation]);
-  };
-  const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => e.key === "Enter" && e.currentTarget.blur();
   return (
-    <div className={`title-row${selected ? " selected" : ""}`} onClick={onSelect}>
-      <div className="row" style={{ gap: 4 }}>
+    <button type="button" className={`title-row${selected ? " selected" : ""}`} onClick={onSelect}>
+      <span className="row" style={{ gap: 6 }}>
         <span className="transcript-time mono">{formatMs(pt.start).replace(/\.\d+$/, "")}</span>
-        <select
-          value={t.template}
-          disabled={busy}
-          onClick={(e) => e.stopPropagation()}
-          onChange={(e) =>
-            void run([{ op: "set_title", title_id: t.id, template: e.target.value as Title["template"] } as Operation])
-          }
-        >
-          {TEMPLATES.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.label}
-            </option>
-          ))}
-        </select>
-        <input
-          className="mono"
-          value={dur}
-          onChange={(e) => setDur(e.target.value)}
-          onBlur={commit}
-          onKeyDown={onKey}
-          onClick={(e) => e.stopPropagation()}
-          style={{ width: 44 }}
-          title="Thời lượng (giây)"
-        />
-        s
-        <NumBox
-          label="góc"
-          value={t.rotation ?? 0}
-          onCommit={(v) =>
-            void run([{ op: "set_title", title_id: t.id, rotation: Math.max(-180, Math.min(180, v)) } as Operation])
-          }
-        />
-        <NumBox
-          label="cỡ"
-          value={t.size ?? TEMPLATE_SIZE[t.template]}
-          onCommit={(v) =>
-            void run([
-              { op: "set_title", title_id: t.id, size: Math.max(8, Math.min(600, Math.round(v))) } as Operation,
-            ])
-          }
-        />
-        <span style={{ flex: 1 }} />
-        <button
-          className="danger"
-          disabled={busy}
-          title="Xoá"
-          onClick={(e) => {
-            e.stopPropagation();
-            void run([{ op: "delete_title", title_id: t.id }]);
-          }}
-        >
-          ×
-        </button>
-      </div>
-      <input
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
-        onKeyDown={onKey}
-        onClick={(e) => e.stopPropagation()}
-        style={{ width: "100%" }}
-      />
-      {t.template === "lower_third" && (
-        <input
-          value={sub}
-          placeholder="dòng mô tả"
-          onChange={(e) => setSub(e.target.value)}
-          onBlur={commit}
-          onKeyDown={onKey}
-          onClick={(e) => e.stopPropagation()}
-          style={{ width: "100%" }}
-        />
-      )}
-    </div>
+        <span className="muted">{TEMPLATES.find((x) => x.id === t.template)?.label}</span>
+      </span>
+      <span className="title-row-text">{t.text}</span>
+    </button>
   );
 }
 
 /** Default font size (at 1080p) of each template, same as the backend's TEMPLATE_PLACE. */
 export const TEMPLATE_SIZE: Record<Title["template"], number> = { title: 100, lower_third: 54, label: 38 };
+
+/** Default centre (frame fractions) of each template, same as the backend's TEMPLATE_PLACE. */
+export const TEMPLATE_POS: Record<Title["template"], [number, number]> = {
+  title: [0.5, 0.5],
+  lower_third: [0.25, 0.8],
+  label: [0.12, 0.07],
+};
 
 /**
  * Text elements over the preview, looking like the render's ASS templates. Each is a free
@@ -244,32 +154,5 @@ export function TitleOverlay({
         );
       })}
     </div>
-  );
-}
-
-function NumBox({ label, value, onCommit }: { label: string; value: number; onCommit: (v: number) => void }) {
-  const [text, setText] = useState(String(value));
-  const [seen, setSeen] = useState(value);
-  if (seen !== value) {
-    setSeen(value);
-    setText(String(value));
-  }
-  const commit = () => {
-    const v = parseFloat(text.replace(",", "."));
-    if (Number.isFinite(v) && v !== value) onCommit(v);
-    else setText(String(value));
-  };
-  return (
-    <label className="row" style={{ gap: 2 }} onClick={(e) => e.stopPropagation()}>
-      {label}
-      <input
-        className="mono"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-        style={{ width: 40 }}
-      />
-    </label>
   );
 }

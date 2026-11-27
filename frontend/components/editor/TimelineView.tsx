@@ -22,6 +22,8 @@ import {
   type TrimSide,
 } from "@/lib/timeline-math";
 
+import { Eye, EyeOff } from "lucide-react";
+
 import IconButton from "@/components/ui/IconButton";
 
 import { LaneHead, TrackHeader } from "./TrackHeader";
@@ -384,7 +386,7 @@ export default function TimelineView(p: Props) {
           <div className="tl-row">
             <LaneHead kind="caption" name="Phụ đề">
               <IconButton
-                icon={p.captionsMuted ? "🚫" : "👁"}
+                icon={p.captionsMuted ? <EyeOff size={14} /> : <Eye size={14} />}
                 label={
                   p.captionsMuted
                     ? "Phụ đề đang không in vào video — bấm để in"

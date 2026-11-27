@@ -896,11 +896,22 @@ select {
 .title-row {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: 3px;
-  padding: 5px;
-  border-radius: 4px;
-  cursor: pointer;
+  width: 100%;
+  min-height: 0;
+  padding: 6px;
+  text-align: left;
+  background: none;
+  border: none;
   border-bottom: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.title-row-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .title-row.selected {
@@ -1030,6 +1041,10 @@ select {
 
 .field-label {
   color: var(--muted);
+}
+
+/* only number fields scrub when their label is dragged */
+.field > .field-label {
   cursor: ew-resize;
   user-select: none;
   touch-action: none;
@@ -1059,6 +1074,7 @@ select {
 
 .ui-section-toggle {
   flex: 1;
+  justify-content: flex-start;
   text-align: left;
   border: none;
   background: none;
@@ -1093,7 +1109,8 @@ select {
 }
 
 .menu-item {
-  display: block;
+  display: flex;
+  justify-content: flex-start;
   width: 100%;
   text-align: left;
   border: none;
@@ -1191,4 +1208,142 @@ select {
 }
 .kind-text {
   --kind-color: var(--kind-text);
+}
+
+/* buttons holding an icon and a label */
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+button svg {
+  flex: none;
+}
+
+/* ---------- properties panel (inspector) ---------- */
+
+/* the whole right column scrolls as one: no nested scroll box */
+.inspector {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  overflow: visible;
+  min-height: auto;
+  border-right: none;
+}
+
+.insp-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) 0 var(--sp-2) var(--sp-2);
+  border-left: 3px solid var(--kind-color, var(--border));
+  border-bottom: 1px solid var(--border);
+}
+
+.insp-icon {
+  display: inline-flex;
+  color: var(--kind-color, var(--muted));
+}
+
+.insp-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--fs-lg);
+}
+
+.insp-name {
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.insp-hint {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-sm);
+}
+
+.insp-readout {
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.insp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: var(--sp-2) var(--sp-3);
+}
+
+.insp-grid .field > .field-label {
+  width: 48px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.insp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.insp-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.insp-row select {
+  flex: 1;
+  min-width: 0;
+}
+
+.kind-overlay {
+  --kind-color: var(--kind-overlay);
+}
+
+.segmented {
+  display: flex;
+}
+
+.segmented button {
+  flex: 1;
+  border-radius: 0;
+}
+
+.segmented button:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.segmented button:last-child {
+  border-radius: 0 var(--radius) var(--radius) 0;
+  margin-left: -1px;
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.textfield {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.textfield-input {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px 8px;
+  resize: vertical;
 }

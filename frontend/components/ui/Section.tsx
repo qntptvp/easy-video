@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 /** A titled group of properties that can be collapsed (inspector sections). */
@@ -20,7 +21,8 @@ export default function Section({
     <section className="ui-section">
       <div className="ui-section-head">
         <button type="button" className="ui-section-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-          <span aria-hidden="true">{open ? "▾" : "▸"}</span> {title}
+          {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+          {title}
         </button>
         {actions}
       </div>

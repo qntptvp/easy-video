@@ -49,7 +49,11 @@ new floating bar.
 - One colour per element kind, used the same in timeline lanes, preview selection outline and the
   right panel header: main clip, b-roll, overlay, text, captions, music. Never colour alone: pair
   it with a label or icon.
-- Use the shared components in `components/ui/` (`IconButton`, `Field`, `Section`, `Menu`/`MenuItem`)
+- Icons: `lucide-react` only (no emoji or arrow characters as icons); `size={14..16}`, `aria-hidden` next
+  to a text label. Check the name exists in the installed version before using it.
+- Properties of a selected thing go in `components/editor/Inspector.tsx` (sections in the fixed order:
+  header, Thời gian, Hình, Nội dung, Âm thanh, Khung). Never add a bar above the timeline.
+- Use the shared components in `components/ui/` (`IconButton`, `Field`, `TextField`, `Section`, `Menu`/`MenuItem`)
   and the CSS variables in `app/globals.css` (`--sp-*`, `--fs*`, `--h-control`, `--kind-*`).
   Do not restyle per component. Lane headers: `LaneHead` / `TrackHeader` in `components/editor/`.
 - Numbers that change while playing (timecode, durations) use `font-variant-numeric: tabular-nums`.

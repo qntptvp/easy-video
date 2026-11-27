@@ -1,5 +1,7 @@
 "use client";
 
+import { Ellipsis, Volume2, VolumeX } from "lucide-react";
+
 import type { Operation, Schemas } from "@/lib/api";
 
 import Field from "@/components/ui/Field";
@@ -40,12 +42,12 @@ export function TrackHeader({
   return (
     <LaneHead kind={audio ? "music" : "broll"} name={name}>
       <IconButton
-        icon={track.muted ? "🔇" : "🔊"}
+        icon={track.muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
         label={track.muted ? `Bật tiếng ${name}` : `Tắt tiếng ${name}`}
         active={!!track.muted}
         onClick={() => set({ muted: !track.muted })}
       />
-      <Menu label={`Thiết lập ${name}`} trigger="⋯" align="start">
+      <Menu label={`Thiết lập ${name}`} trigger={<Ellipsis size={14} aria-hidden="true" />} align="start">
         {(close) => (
           <div className="menu-form">
             <strong>{name}</strong>

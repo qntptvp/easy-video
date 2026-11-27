@@ -51,7 +51,12 @@ export default function Field({
     setText(String(n));
     if (n !== value) onCommit(n);
   };
+  const cancelled = useRef(false);
   const commitText = () => {
+    if (cancelled.current) {
+      cancelled.current = false;
+      return;
+    }
     const v = parseNum(text);
     if (v === null) setText(String(value));
     else commit(v);
@@ -97,6 +102,7 @@ export default function Field({
           e.stopPropagation(); // typing here must not trigger editor shortcuts
           if (e.key === "Enter") (e.target as HTMLInputElement).blur();
           else if (e.key === "Escape") {
+            cancelled.current = true; // the blur below must not save the edited text
             setText(String(value));
             (e.target as HTMLInputElement).blur();
           } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {

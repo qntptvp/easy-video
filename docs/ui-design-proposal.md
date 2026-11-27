@@ -1,6 +1,6 @@
 # Đề xuất thiết kế giao diện trang dựng (sắp xếp lại trước khi thêm tính năng)
 
-> Trạng thái: **ĐÃ DUYỆT** (2026-11-27). U1 xong (2026-11-27). Đã làm trước 2 việc người dùng yêu cầu (commit `ae840b4`):
+> Trạng thái: **ĐÃ DUYỆT** (2026-11-27). U1, U2 xong (2026-11-27). Đã làm trước 2 việc người dùng yêu cầu (commit `ae840b4`):
 > - bấm vào preview không còn phát/dừng;
 > - Delete xoá bất cứ thứ gì đang chọn.
 >
@@ -92,7 +92,7 @@ Thứ tự các nhóm luôn giống nhau. Nhóm nào không áp dụng cho loạ
 | Bước | Nội dung | Cỡ |
 |---|---|---|
 | U1 ✅ | Bộ thành phần dùng chung (`IconButton`, `Field`, `Section`, `Menu`) và quy ước hình thức (CSS token); đầu track bên trái làn, bỏ các thanh track nằm trên timeline | Vừa |
-| U2 | **Khung thuộc tính** theo ngữ cảnh (gom thuộc tính của clip, item, lớp phủ, chữ, phụ đề về một chỗ) | Vừa |
+| U2 ✅ | **Khung thuộc tính** theo ngữ cảnh (gom thuộc tính của clip, item, lớp phủ, chữ, phụ đề về một chỗ) | Vừa |
 | U3 | Khung trái thành các tab (Thư viện, Chữ, Lời thoại, Phụ đề); thẻ file gọn lại; kéo thả từ thư viện vào timeline và preview | Vừa |
 | U4 | Thanh trên: nút **Xuất video** (render, tải, lịch sử); menu **Tự động ▾**; nút **?** phím tắt; menu chuột phải | Vừa |
 | U5 | Kiểm tra trên màn 1366×768 và 1920×1080; sửa chỗ tràn | Nhỏ |
@@ -115,6 +115,24 @@ Không đổi backend hay schema; chỉ sắp xếp lại frontend. Các test hi
   - Lớp phủ có màu riêng, khác cảnh chèn.
 - Tắt biểu tượng dev của Next.js (`devIndicators: false`), vì nó che phần đầu track.
 - Còn lại cho U2: thanh thuộc tính của item đang chọn vẫn nằm trên timeline và đẩy các làn xuống khi chọn. U2 chuyển nó sang khung phải.
+
+### Kết quả U2
+
+- Tab "Clip & render" đổi thành **"Thuộc tính"**. Chọn bất cứ thứ gì trên timeline hoặc khung hình thì tab này tự mở.
+- `Inspector`: mọi loại dùng chung một khuôn.
+  - Phần đầu có màu và biểu tượng theo loại, tên file, nút xoá (giống phím Delete) và nút bỏ chọn (giống phím Esc).
+  - Các nhóm thu gọn được: Thời gian, Hình, Nội dung, Âm thanh, Khung.
+- Thuộc tính theo từng loại:
+  - **Clip:** vào/ra nguồn; cắt đầu/đuôi theo playhead; đổi thứ tự; âm lượng; vị trí khung (khi lấp kiểu cắt hai bên).
+  - **Cảnh chèn / lớp phủ / âm thanh:** bắt đầu, độ dài; toàn khung hay lớp phủ; X, Y, cỡ, góc, độ đậm; lật ngang/dọc; nút bỏ xoay, lật và độ mờ; âm lượng, fade.
+  - **Câu phụ đề:** chữ, bắt đầu, độ dài; tách tại playhead; gộp với câu sau. Kiểu chữ chung cho mọi câu vẫn ở tab Phụ đề.
+  - **Chữ:** mẫu, chữ, dòng mô tả; bắt đầu, độ dài; X, Y, cỡ chữ, góc, độ đậm.
+  - **Không chọn gì:** thiết lập đầu ra.
+- Bỏ thanh thuộc tính nằm trên timeline (`TrackBar.tsx`). Chọn một thứ không còn đẩy các làn xuống.
+- Danh sách ở tab Chữ chỉ còn để chọn; việc sửa làm ở khung thuộc tính.
+- Thêm `TextField` (ô chữ, lưu một lần khi Enter hoặc rời ô; Shift+Enter xuống dòng).
+- Sửa lỗi: trước đây bấm Esc trong ô số vẫn lưu giá trị vừa gõ; giờ Esc huỷ.
+- Biểu tượng: dùng `lucide-react` 1.82.0 (ISC, không kéo theo thư viện khác) thay emoji ở đầu track, khung thuộc tính và nhóm thu gọn. Các nút ở thư viện và thanh công cụ timeline sẽ đổi ở U3 và U4.
 
 ## 4. Giữ cho gọn về sau (đã làm 2026-11-27)
 
