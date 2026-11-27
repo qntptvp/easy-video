@@ -1716,6 +1716,67 @@
         }
       }
     },
+    "/api/glossary": {
+      "get": {
+        "tags": [
+          "glossary"
+        ],
+        "summary": "Get Glossary",
+        "operationId": "get_glossary",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "glossary"
+        ],
+        "summary": "Put Glossary",
+        "description": "Save the glossary. Refused (422, nothing written) when a line is invalid.\nApplies to transcriptions run from now on (re-transcribe to update old ones).",
+        "operationId": "put_glossary",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GlossaryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -2710,6 +2771,80 @@
         "type": "object",
         "title": "FillerRule",
         "description": "Which transcript words the automatic filler cut removes.\n\n\"à\"/\"a\"/\"ạ\" are NOT in the default list: in Vietnamese they are often real particles\n(\"vậy à?\", \"dạ\"), not hesitation sounds."
+      },
+      "GlossaryIn": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 20000,
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "GlossaryIn"
+      },
+      "GlossaryOut": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "saved": {
+            "type": "boolean",
+            "title": "Saved",
+            "description": "False: not saved yet, `text` is a suggestion"
+          },
+          "terms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Terms"
+          },
+          "fixes": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Fixes"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Errors"
+          },
+          "hotwords_chars": {
+            "type": "integer",
+            "title": "Hotwords Chars",
+            "description": "Very long glossaries are cut by Whisper (~220 tokens)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "saved",
+          "terms",
+          "fixes",
+          "errors",
+          "hotwords_chars"
+        ],
+        "title": "GlossaryOut"
       },
       "HTTPValidationError": {
         "properties": {
@@ -4350,6 +4485,36 @@
             "type": "integer",
             "title": "Beam Size",
             "default": 5
+          },
+          "hotwords": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hotwords",
+            "description": "From the channel glossary"
+          },
+          "fixes": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Fixes",
+            "description": "Glossary fix rules applied after transcription"
           }
         },
         "additionalProperties": false,

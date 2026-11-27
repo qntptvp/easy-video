@@ -1,6 +1,6 @@
 # Kế hoạch các giai đoạn tiếp theo
 
-> Trạng thái: **ĐÃ DUYỆT thứ tự 0 → 2d → 3 → G1 → 4** (2026-11-27). 2d: làm mục 6 (làm sạch từ) và mục 1 (từ điển) trước. Trước đó: (viết 2026-11-26, sau khi xong giai đoạn 2c; cập nhật 2026-11-27 sau khi người dùng tạo được phụ đề trên cả 2 video thật). Chưa có code cho phần nào dưới đây.
+> Trạng thái: **ĐÃ DUYỆT thứ tự 0 → 2d → 3 → G1 → 4** (2026-11-27). 2d: mục 6 (làm sạch từ) và mục 1 (từ điển) **xong 2026-11-27** (`decisions/0009-glossary.md`). Trước đó: (viết 2026-11-26, sau khi xong giai đoạn 2c; cập nhật 2026-11-27 sau khi người dùng tạo được phụ đề trên cả 2 video thật). Chưa có code cho phần nào dưới đây.
 > Hiện trạng:
 > - Dựng tay đầy đủ: cắt, ghép, hoàn tác, nhạc nền, b-roll.
 > - Chép lời tiếng Việt trên GPU; cắt theo chữ; tự cắt khoảng lặng không cắt vào từ.

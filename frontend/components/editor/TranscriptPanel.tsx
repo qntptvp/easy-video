@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import GlossaryEditor from "./GlossaryEditor";
+
 import type { Job } from "@/lib/api";
 import { foldText, formatMs, lineAt, type TranscriptLine } from "@/lib/timeline-math";
 
@@ -25,6 +27,7 @@ type Props = {
   /** Cut the timeline range [startMs, endMs) (an ordinary cut_range). Resolves true on success. */
   onCut: (startMs: number, endMs: number) => Promise<boolean>;
   busy: boolean;
+  onError: (msg: string, kind?: "error" | "info") => void;
 };
 
 const LANGS: [string, string][] = [
@@ -90,9 +93,19 @@ export default function TranscriptPanel(p: Props) {
   return (
     <div className="transcript">
       <div className="transcript-sources">
+        <GlossaryEditor onSaved={() => undefined} onError={p.onError} />
         {p.sources.map((s) => (
           <SourceStatus key={s.assetId} s={s} onTranscribe={p.onTranscribe} />
         ))}
+        {p.sources.length > 1 && (
+          <button
+            disabled={p.sources.some((s) => s.job?.status === "queued" || s.job?.status === "running")}
+            onClick={() => p.sources.forEach((s) => p.onTranscribe(s.assetId, undefined))}
+            title="Chép lại mọi video trên timeline (vd. sau khi sửa từ điển)"
+          >
+            ↻ Chép lại tất cả
+          </button>
+        )}
         {!p.sources.length && <div className="muted">Timeline chưa có clip nào có tiếng.</div>}
       </div>
       <input

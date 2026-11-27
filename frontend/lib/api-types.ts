@@ -586,6 +586,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/glossary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Glossary */
+        get: operations["get_glossary"];
+        /**
+         * Put Glossary
+         * @description Save the glossary. Refused (422, nothing written) when a line is invalid.
+         *     Applies to transcriptions run from now on (re-transcribe to update old ones).
+         */
+        put: operations["put_glossary"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -1130,6 +1152,35 @@ export interface components {
              * @default 40
              */
             padding_ms: number;
+        };
+        /** GlossaryIn */
+        GlossaryIn: {
+            /** Text */
+            text: string;
+        };
+        /** GlossaryOut */
+        GlossaryOut: {
+            /** Text */
+            text: string;
+            /**
+             * Saved
+             * @description False: not saved yet, `text` is a suggestion
+             */
+            saved: boolean;
+            /** Terms */
+            terms: string[];
+            /** Fixes */
+            fixes: [
+                string,
+                string
+            ][];
+            /** Errors */
+            errors: string[];
+            /**
+             * Hotwords Chars
+             * @description Very long glossaries are cut by Whisper (~220 tokens)
+             */
+            hotwords_chars: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1816,6 +1867,19 @@ export interface components {
              * @default 5
              */
             beam_size: number;
+            /**
+             * Hotwords
+             * @description From the channel glossary
+             */
+            hotwords?: string | null;
+            /**
+             * Fixes
+             * @description Glossary fix rules applied after transcription
+             */
+            fixes?: [
+                string,
+                string
+            ][];
         };
         /** TranscriptSegment */
         TranscriptSegment: {
@@ -3087,6 +3151,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_glossary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryOut"];
+                };
+            };
+        };
+    };
+    put_glossary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlossaryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryOut"];
                 };
             };
         };

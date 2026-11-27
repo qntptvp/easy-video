@@ -578,6 +578,7 @@ export default function Editor({ projectId }: { projectId: string }) {
             playing={playing}
             onSeek={seek}
             onTranscribe={transcribe}
+            onError={notify}
             busy={busy}
             onCut={(startMs, endMs) =>
               run([{ op: "cut_range", start_ms: Math.round(startMs), end_ms: Math.round(endMs) }]).then((ok) => {
