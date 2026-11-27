@@ -93,16 +93,30 @@ async def ingest_asset(ctx: JobContext) -> dict[str, Any]:
 
     out_dir = s.derived_dir / asset_id
     out_dir.mkdir(parents=True, exist_ok=True)
-    proxy = out_dir / "proxy.mp4"
-    part = out_dir / "proxy.part.mp4"
-    await run_ffmpeg(
-        s.ffmpeg_bin,
-        build_proxy_args(src, part, probe, s.proxy_height),
-        total_ms=probe.ref.duration_ms,
-        on_progress=ctx.progress_fn(0.05, 0.98, "creating preview proxy"),
-        should_cancel=ctx.is_cancelled,
-    )
-    os.replace(part, proxy)
+    if probe.ref.still:
+        # preview of a still: a PNG (keeps transparency for logos), plus the library poster
+        proxy = out_dir / "proxy.png"
+        part = out_dir / "proxy.part.png"
+        h = min(probe.ref.height or s.proxy_height, s.proxy_height * 2)
+        await run_ffmpeg(s.ffmpeg_bin, ["-i", str(src), "-frames:v", "1", "-vf", f"scale=-2:{h}",
+                                        "-f", "image2", "-c:v", "png", str(part)])  # fmt: skip
+        os.replace(part, proxy)
+        poster_part = out_dir / "poster.part.jpg"
+        await run_ffmpeg(s.ffmpeg_bin, ["-i", str(src), "-frames:v", "1", "-vf",
+                                        "scale=-2:360,format=yuvj420p", "-f", "image2",
+                                        str(poster_part)])  # fmt: skip
+        os.replace(poster_part, out_dir / "poster.jpg")
+    else:
+        proxy = out_dir / "proxy.mp4"
+        part = out_dir / "proxy.part.mp4"
+        await run_ffmpeg(
+            s.ffmpeg_bin,
+            build_proxy_args(src, part, probe, s.proxy_height),
+            total_ms=probe.ref.duration_ms,
+            on_progress=ctx.progress_fn(0.05, 0.98, "creating preview proxy"),
+            should_cancel=ctx.is_cancelled,
+        )
+        os.replace(part, proxy)
 
     async with ctx.sessionmaker() as session:
         asset = await session.get(Asset, asset_id)
@@ -112,8 +126,10 @@ async def ingest_asset(ctx: JobContext) -> dict[str, Any]:
         asset.proxy_path = rel_to_data(s, proxy)
         asset.status = "ready"
         asset.error = None
-        # phase 2: local analysis (speech/silence, scene changes) runs as its own cpu job
-        session.add(new_job("analyze_asset", {"asset_id": asset_id}, asset_id=asset_id))
+        # phase 2: local analysis (speech/silence, scene changes) runs as its own cpu job;
+        # a still image has nothing to analyse
+        if not probe.ref.still:
+            session.add(new_job("analyze_asset", {"asset_id": asset_id}, asset_id=asset_id))
         await session.commit()
     return {"asset_id": asset_id, "duration_ms": probe.ref.duration_ms}
 

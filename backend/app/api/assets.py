@@ -164,14 +164,14 @@ def _file(rel: str | None, what: str) -> FileResponse:
     path = from_data(get_settings(), rel)
     if not path.is_file():
         raise HTTPException(404, f"{what} file missing")
-    media = "video/mp4" if path.suffix == ".mp4" else "image/jpeg"
+    media = {".mp4": "video/mp4", ".png": "image/png"}.get(path.suffix, "image/jpeg")
     return FileResponse(path, media_type=media)
 
 
 @router.get(
     "/{asset_id}/proxy",
     response_class=FileResponse,
-    responses={200: {"content": {"video/mp4": {}}}},
+    responses={200: {"content": {"video/mp4": {}, "image/png": {}}}},
 )
 async def get_proxy(asset_id: str, session: Session) -> FileResponse:
     """Preview proxy (supports HTTP Range, so the browser can seek)."""

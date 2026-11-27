@@ -7,7 +7,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from app.media.ffmpeg import ffprobe_json
-from app.schemas.timeline import AssetRef, Rational
+from app.schemas.timeline import STILL_DURATION_MS, AssetRef, Rational
 
 
 class ProbeError(Exception):
@@ -48,6 +48,19 @@ def _rotation(stream: dict[str, Any]) -> int:
         return 0
 
 
+IMAGE_CODECS = frozenset({"png", "mjpeg", "webp", "bmp", "tiff", "jpegxl"})
+
+
+def _is_still(fmt: dict[str, Any], video: dict[str, Any] | None, audio: object) -> bool:
+    """A single-picture file (ffprobe reports an image codec and no usable duration)."""
+    if video is None or audio is not None:
+        return False
+    name = str(fmt.get("format_name") or "")
+    return video.get("codec_name") in IMAGE_CODECS and (
+        name == "image2" or name.endswith("_pipe") or _seconds(fmt.get("duration")) is None
+    )
+
+
 def _seconds(value: Any) -> float | None:
     try:
         v = float(value)
@@ -73,7 +86,8 @@ def parse_probe(data: dict[str, Any]) -> ProbeResult:
     if video is None and audio is None:
         raise ProbeError("file has no video or audio stream")
 
-    duration = _seconds(fmt.get("duration"))
+    still = _is_still(fmt, video, audio)
+    duration = STILL_DURATION_MS / 1000 if still else _seconds(fmt.get("duration"))
     if duration is None:
         candidates = [_seconds(s.get("duration")) for s in (video, audio) if s]
         duration = max((d for d in candidates if d), default=None)
@@ -97,7 +111,8 @@ def parse_probe(data: dict[str, Any]) -> ProbeResult:
         has_audio=audio is not None,
         width=width or None,
         height=height or None,
-        fps=fps,
+        fps=None if still else fps,
+        still=still,
     )
     return ProbeResult(
         ref=ref,

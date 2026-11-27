@@ -41,6 +41,7 @@ from app.schemas.operations import (
 )
 from app.schemas.timeline import (
     MAX_TRACKS,
+    STILL_DEFAULT_MS,
     Anchor,
     AssetRef,
     Caption,
@@ -289,6 +290,12 @@ def insert_clip(tl: Timeline, op: InsertClip, ctx: OpContext) -> Timeline:
         raise OperationError(
             "asset_not_found",
             f"asset {op.asset_id} not found or not ready",
+            details={"asset_id": op.asset_id},
+        )
+    if asset.still:
+        raise OperationError(
+            "still_on_main",
+            f"asset {op.asset_id} is a still image: put it on a video track (cutaway or overlay)",
             details={"asset_id": op.asset_id},
         )
     in_ms = op.in_ms if op.in_ms is not None else 0
@@ -601,7 +608,8 @@ def add_item(tl: Timeline, op: AddItem, ctx: OpContext) -> Timeline:
             details={"asset_id": op.asset_id},
         )
     in_ms = op.in_ms if op.in_ms is not None else 0
-    out_ms = op.out_ms if op.out_ms is not None else asset.duration_ms
+    full = STILL_DEFAULT_MS if asset.still else asset.duration_ms
+    out_ms = op.out_ms if op.out_ms is not None else in_ms + full
     _check_item_source(track, op.asset_id, asset, in_ms, out_ms, tl.output.fps.min_clip_ms)
     placement = op.placement or ("anchored" if track.kind == "video" else "absolute")
     item = TrackItem.model_validate(

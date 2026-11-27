@@ -110,6 +110,7 @@ class Overlay:
     in_ms: int
     start_frame: int
     end_frame: int
+    still: bool = False
 
 
 def collect_overlays(tl: Timeline, sources: dict[str, RenderSource]) -> list[Overlay]:
@@ -127,7 +128,8 @@ def collect_overlays(tl: Timeline, sources: dict[str, RenderSource]) -> list[Ove
             ef = min(total, _round_div((start + item.duration_ms) * num, 1000 * den))
             if src is None or src.video_stream is None or ef <= sf:
                 continue
-            out.append(Overlay(src.path, src.video_stream, item.in_ms, sf, ef))
+            still = tl.assets[item.asset_id].still
+            out.append(Overlay(src.path, src.video_stream, item.in_ms, sf, ef, still))
     return out
 
 
@@ -266,8 +268,12 @@ def build_render_plan(
         k = len(idx) + n_ov
         n = b - a
         src_ms = o.in_ms + _round_div((a - o.start_frame) * den * 1000, num)
-        inputs += ["-ss", f"{src_ms / 1000:.3f}", "-t", f"{n * den / num + 0.5:.3f}",
-                   "-i", str(o.path)]  # fmt: skip
+        if o.still:  # one picture, repeated for the whole item
+            inputs += ["-loop", "1", "-framerate", rate, "-t", f"{n * den / num + 0.5:.3f}",
+                       "-i", str(o.path)]  # fmt: skip
+        else:
+            inputs += ["-ss", f"{src_ms / 1000:.3f}", "-t", f"{n * den / num + 0.5:.3f}",
+                       "-i", str(o.path)]  # fmt: skip
         graph.append(f"[{k}:{o.video_stream}]setpts=PTS-STARTPTS[ovin{n_ov}]")
         graph += fit_chain(
             f"[ovin{n_ov}]", f"[ov{n_ov}]", w, h, tl.output.fit, 0.5,

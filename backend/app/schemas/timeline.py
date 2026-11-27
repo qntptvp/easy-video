@@ -18,6 +18,10 @@ ItemId = Annotated[str, Field(pattern=r"^itm_[A-Za-z0-9]{4,32}$")]
 CaptionId = Annotated[str, Field(pattern=r"^cap_[A-Za-z0-9]{4,32}$")]
 HexColor = Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]
 MAX_CAPTION_CHARS: Final = 500
+# A still image has no duration of its own: it gets this nominal length, so an item can show it
+# for any time up to that (in/out ranges and trims work as for video).
+STILL_DURATION_MS: Final = 3_600_000
+STILL_DEFAULT_MS: Final = 5000  # length of a still placed without an explicit out point
 VolumeDb = Annotated[float, Field(ge=-60, le=12)]  # 0 = unchanged
 MAX_TRACKS: Final = 8
 
@@ -70,11 +74,14 @@ class AssetRef(_Frozen):
     width: int | None = Field(default=None, gt=0)
     height: int | None = Field(default=None, gt=0)
     fps: Rational | None = None
+    still: bool = Field(default=False, description="A still image (PNG/JPG/WebP), see STILL_*")
 
     @model_validator(mode="after")
     def _has_something(self) -> Self:
         if not (self.has_video or self.has_audio):
             raise ValueError("asset must have a video or an audio stream")
+        if self.still and (self.has_audio or not self.has_video):
+            raise ValueError("a still image has a picture and no sound")
         return self
 
 
