@@ -82,6 +82,41 @@ export default function Editor({ projectId }: { projectId: string }) {
   const [sideTab, setSideTab] = useState<"clip" | "transcript" | "captions" | "titles">("clip");
   const [selectedTitleId, setSelectedTitleId] = useState<string | null>(null);
   const [selectedCaptionId, setSelectedCaptionId] = useState<string | null>(null);
+  // a single selection across the editor (clip, track item, caption or text): Delete acts on it
+  const clearSelection = useCallback(() => {
+    setSelectedId(null);
+    setSelectedItemId(null);
+    setSelectedCaptionId(null);
+    setSelectedTitleId(null);
+  }, []);
+  const selectClip = useCallback(
+    (id: string | null) => {
+      clearSelection();
+      setSelectedId(id);
+    },
+    [clearSelection],
+  );
+  const selectItem = useCallback(
+    (id: string | null) => {
+      clearSelection();
+      setSelectedItemId(id);
+    },
+    [clearSelection],
+  );
+  const selectCaption = useCallback(
+    (id: string | null) => {
+      clearSelection();
+      setSelectedCaptionId(id);
+    },
+    [clearSelection],
+  );
+  const selectTitle = useCallback(
+    (id: string | null) => {
+      clearSelection();
+      setSelectedTitleId(id);
+    },
+    [clearSelection],
+  );
 
   // ------------------------------------------------------------ panel sizes (per browser)
   const [layout, setLayout] = useState<Layout>(DEFAULT_LAYOUT);
@@ -516,10 +551,20 @@ export default function Editor({ projectId }: { projectId: string }) {
     if (playhead > 0 && playhead < duration) void run([{ op: "split_clip", at_ms: Math.round(playhead) }]);
   }, [playhead, duration, run]);
 
+  /** Delete whatever is selected (clip, track item, caption, text), or cut the marked range. */
   const deleteSelectionOrMark = useCallback(() => {
-    if (hasMark) void cutMarked();
-    else if (selectedId) void run([{ op: "delete_clip", clip_id: selectedId }]).then((ok) => ok && setSelectedId(null));
-  }, [hasMark, cutMarked, selectedId, run]);
+    if (hasMark) return void cutMarked();
+    const ops: Operation[] = selectedId
+      ? [{ op: "delete_clip", clip_id: selectedId }]
+      : selectedItemId
+        ? [{ op: "delete_item", item_id: selectedItemId }]
+        : selectedCaptionId
+          ? [{ op: "delete_caption", caption_id: selectedCaptionId }]
+          : selectedTitleId
+            ? [{ op: "delete_title", title_id: selectedTitleId }]
+            : [];
+    if (ops.length) void run(ops).then((ok) => ok && clearSelection());
+  }, [hasMark, cutMarked, selectedId, selectedItemId, selectedCaptionId, selectedTitleId, run, clearSelection]);
 
   // keyboard shortcuts
   useEffect(() => {
@@ -550,7 +595,7 @@ export default function Editor({ projectId }: { projectId: string }) {
       } else if (key === "escape") {
         setMarkIn(null);
         setMarkOut(null);
-        setSelectedId(null);
+        clearSelection();
       } else if (key === "delete" || key === "backspace") {
         deleteSelectionOrMark();
       } else if (key === "arrowleft") {
@@ -571,7 +616,7 @@ export default function Editor({ projectId }: { projectId: string }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undoRedo, split, cutMarked, deleteSelectionOrMark, seek, playhead, frame, duration, zoomBy]);
+  }, [undoRedo, split, cutMarked, deleteSelectionOrMark, seek, playhead, frame, duration, zoomBy, clearSelection]);
 
   // ------------------------------------------------------------ render
 
@@ -677,7 +722,7 @@ export default function Editor({ projectId }: { projectId: string }) {
       />
 
       <section className="preview">
-        <div className="stage" onClick={() => playerRef.current?.toggle()}>
+        <div className="stage" onClick={clearSelection} title="Space hoặc nút ▶ để phát/dừng">
           <PreviewFrame
             outputWidth={timeline?.output.width ?? 1920}
             outputHeight={timeline?.output.height ?? 1080}
@@ -703,7 +748,7 @@ export default function Editor({ projectId }: { projectId: string }) {
                 srcFor={proxyUrl}
                 outputAspect={timeline.output.width / timeline.output.height}
                 selectedItemId={selectedItemId}
-                onSelect={setSelectedItemId}
+                onSelect={selectItem}
                 onTransform={(itemId, t) => void run([{ op: "set_item_transform", item_id: itemId, transform: t }])}
               />
             )}
@@ -712,7 +757,7 @@ export default function Editor({ projectId }: { projectId: string }) {
               playheadMs={playhead}
               selectedId={selectedTitleId}
               onSelect={(id) => {
-                setSelectedTitleId(id);
+                selectTitle(id);
                 setSideTab("titles");
               }}
               run={run}
@@ -781,7 +826,7 @@ export default function Editor({ projectId }: { projectId: string }) {
             playheadMs={playhead}
             busy={busy}
             selectedId={selectedTitleId}
-            onSelect={setSelectedTitleId}
+            onSelect={selectTitle}
             onSeek={seek}
             run={run}
           />
@@ -795,7 +840,7 @@ export default function Editor({ projectId }: { projectId: string }) {
             playing={playing}
             busy={busy}
             selectedId={selectedCaptionId}
-            onSelect={setSelectedCaptionId}
+            onSelect={selectCaption}
             onSeek={seek}
             run={run}
             onState={setState}
@@ -862,10 +907,10 @@ export default function Editor({ projectId }: { projectId: string }) {
           <button
             className="danger"
             onClick={deleteSelectionOrMark}
-            disabled={busy || (!selectedId && !hasMark)}
-            title="Delete"
+            disabled={busy || (!hasMark && !selectedId && !selectedItemId && !selectedCaptionId && !selectedTitleId)}
+            title="Xoá thứ đang chọn (clip, b-roll, nhạc, lớp phủ, chữ, phụ đề) hoặc vùng đánh dấu — phím Delete"
           >
-            Xoá clip
+            Xoá
           </button>
           <button
             onClick={() => hasMark && void createShort(Math.min(markIn!, markOut!), Math.max(markIn!, markOut!))}
@@ -951,7 +996,7 @@ export default function Editor({ projectId }: { projectId: string }) {
           pxPerSec={pxPerSec}
           assets={assetMap}
           onSeek={seek}
-          onSelect={setSelectedId}
+          onSelect={selectClip}
           onMove={(clipId, toIndex) => void run([{ op: "move_clip", clip_id: clipId, to_index: toIndex }])}
           onTrim={(clipId, r) => void run([{ op: "trim_clip", clip_id: clipId, in_ms: r.in_ms, out_ms: r.out_ms }])}
           minClipMs={Math.ceil(frame)}
@@ -959,21 +1004,21 @@ export default function Editor({ projectId }: { projectId: string }) {
           previewCuts={previewCuts}
           tracks={tracks}
           selectedItemId={selectedItemId}
-          onSelectItem={setSelectedItemId}
+          onSelectItem={selectItem}
           startOf={startOf}
           onMoveItem={(itemId, atMs) => void run([{ op: "move_item", item_id: itemId, at_ms: atMs }])}
           captions={placedCaptions}
           captionsMuted={!!timeline?.captions?.muted}
           selectedCaptionId={selectedCaptionId}
           onSelectCaption={(id) => {
-            setSelectedCaptionId(id);
+            selectCaption(id);
             if (id) setSideTab("captions");
           }}
           onMoveCaption={(id, atMs) => void run([{ op: "move_caption", caption_id: id, at_ms: atMs }])}
           titles={placedTitles}
           selectedTitleId={selectedTitleId}
           onSelectTitle={(id) => {
-            setSelectedTitleId(id);
+            selectTitle(id);
             if (id) setSideTab("titles");
           }}
           onMoveTitle={(id, atMs) => void run([{ op: "move_title", title_id: id, at_ms: atMs }])}
