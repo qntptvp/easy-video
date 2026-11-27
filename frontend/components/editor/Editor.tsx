@@ -1,5 +1,17 @@
 "use client";
 
+import {
+  ArrowLeft,
+  Captions,
+  Download,
+  FileText,
+  FolderOpen,
+  Keyboard,
+  PanelRight,
+  Redo2,
+  Type,
+  Undo2,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -31,7 +43,16 @@ import {
   type TimelineState,
 } from "@/lib/api";
 import { AudioTracksPlayer } from "@/lib/audio-tracks-player";
-import { clampLayout, DEFAULT_LAYOUT, gridTemplates, parseLayout, STORAGE_KEY, type Layout } from "@/lib/layout";
+import {
+  clampLayout,
+  DEFAULT_LAYOUT,
+  gridTemplates,
+  parseLayout,
+  railClick,
+  STORAGE_KEY,
+  type Layout,
+  type LeftTab,
+} from "@/lib/layout";
 import { BrollPlayer } from "@/lib/broll-player";
 import { PreviewPlayer } from "@/lib/preview-player";
 import {
@@ -53,6 +74,31 @@ import {
   zoomToSlider,
 } from "@/lib/timeline-math";
 import { isTerminal, useJobEvents } from "@/lib/use-job-events";
+
+import IconButton from "@/components/ui/IconButton";
+import Menu from "@/components/ui/Menu";
+
+/** Listed behind the keyboard button in the top bar (editor-ui: not written across the bar). */
+const SHORTCUTS: [string, string][] = [
+  ["Space", "Phát / dừng"],
+  ["S", "Tách clip tại playhead"],
+  ["I / O", "Đánh dấu vào / ra"],
+  ["X", "Cắt vùng đánh dấu"],
+  ["Delete", "Xoá thứ đang chọn (hoặc vùng đánh dấu)"],
+  ["Esc", "Bỏ chọn, bỏ đánh dấu"],
+  ["← / →", "Lùi / tới 1 khung hình (Shift: 1 giây)"],
+  ["- / =", "Thu nhỏ / phóng to timeline"],
+  ["Ctrl+Z", "Hoàn tác"],
+  ["Ctrl+Shift+Z", "Làm lại"],
+];
+
+/** The left icon rail: each icon opens its panel in the left column (editor-ui: things to add). */
+const RAIL: { tab: LeftTab; label: string; icon: React.ReactNode }[] = [
+  { tab: "library", label: "Thư viện", icon: <FolderOpen size={18} aria-hidden="true" /> },
+  { tab: "transcript", label: "Lời thoại", icon: <FileText size={18} aria-hidden="true" /> },
+  { tab: "captions", label: "Phụ đề", icon: <Captions size={18} aria-hidden="true" /> },
+  { tab: "titles", label: "Chữ", icon: <Type size={18} aria-hidden="true" /> },
+];
 
 type Toast = { kind: "error" | "info"; text: string } | null;
 const OVERLAY_TRACK = "Lớp phủ";
@@ -78,7 +124,6 @@ export default function Editor({ projectId }: { projectId: string }) {
   const [previewCuts, setPreviewCuts] = useState<{ start_ms: number; end_ms: number }[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [transcripts, setTranscripts] = useState<Map<string, AssetTranscript | null>>(new Map());
-  const [sideTab, setSideTab] = useState<"clip" | "transcript" | "captions" | "titles">("clip");
   const [selectedTitleId, setSelectedTitleId] = useState<string | null>(null);
   const [selectedCaptionId, setSelectedCaptionId] = useState<string | null>(null);
   // a single selection across the editor (clip, track item, caption or text): Delete acts on it
@@ -92,7 +137,6 @@ export default function Editor({ projectId }: { projectId: string }) {
     (id: string | null) => {
       clearSelection();
       setSelectedId(id);
-      if (id) setSideTab("clip");
     },
     [clearSelection],
   );
@@ -100,7 +144,6 @@ export default function Editor({ projectId }: { projectId: string }) {
     (id: string | null) => {
       clearSelection();
       setSelectedItemId(id);
-      if (id) setSideTab("clip");
     },
     [clearSelection],
   );
@@ -357,6 +400,7 @@ export default function Editor({ projectId }: { projectId: string }) {
         .sort((a, b) => b.created_at.localeCompare(a.created_at)),
     [jobs, projectId],
   );
+  const rendering = renderJobs.filter((j) => j.status === "queued" || j.status === "running").length;
 
   // ------------------------------------------------------------ preview
 
@@ -647,36 +691,78 @@ export default function Editor({ projectId }: { projectId: string }) {
   return (
     <div className="editor" style={{ gridTemplateColumns: grid.columns, gridTemplateRows: grid.rows }}>
       <header className="editor-head">
-        <Link href="/">←</Link>
+        <Link href="/" aria-label="Về danh sách project" title="Về danh sách project" className="head-back">
+          <ArrowLeft size={18} aria-hidden="true" />
+        </Link>
         <h1>{project?.name ?? "…"}</h1>
         <span className="muted mono">v{state?.version ?? "…"}</span>
         <button disabled={!state?.can_undo || busy} onClick={() => undoRedo("undo")} title="Ctrl+Z">
-          ↶ Hoàn tác
+          <Undo2 size={15} aria-hidden="true" /> Hoàn tác
         </button>
         <button disabled={!state?.can_redo || busy} onClick={() => undoRedo("redo")} title="Ctrl+Shift+Z / Ctrl+Y">
-          ↷ Làm lại
+          <Redo2 size={15} aria-hidden="true" /> Làm lại
         </button>
         <span style={{ flex: 1 }} />
-        <button
-          className={layout.libOpen ? "" : "off"}
-          onClick={() => updateLayout({ libOpen: !layout.libOpen })}
-          title={layout.libOpen ? "Thu gọn thư viện" : "Mở thư viện"}
+        <Menu label="Phím tắt" trigger={<Keyboard size={16} aria-hidden="true" />} align="end" popClassName="keys-pop">
+          <table className="keys">
+            <tbody>
+              {SHORTCUTS.map(([k, what]) => (
+                <tr key={k}>
+                  <td>
+                    <span className="kbd">{k}</span>
+                  </td>
+                  <td>{what}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Menu>
+        <Menu
+          label="Xuất video: render MP4, tải về, lịch sử phiên bản"
+          trigger={
+            <>
+              <Download size={15} aria-hidden="true" /> Xuất video
+              {rendering > 0 && <span className="badge">đang render…</span>}
+            </>
+          }
+          align="end"
+          className="primary"
+          popClassName="export-pop"
         >
-          ◧ Thư viện
-        </button>
-        <button
-          className={layout.sideOpen ? "" : "off"}
+          {state && (
+            <RenderPanel
+              projectId={projectId}
+              version={state.version}
+              canRender={placed.length > 0}
+              jobs={renderJobs}
+              onError={notify}
+              onChanged={() => void loadJobs()}
+            />
+          )}
+          {state && (
+            <VersionHistory
+              projectId={projectId}
+              headVersion={state.version}
+              onRender={(version) =>
+                void api
+                  .POST("/api/projects/{project_id}/renders", {
+                    params: { path: { project_id: projectId } },
+                    body: { version },
+                  })
+                  .then(({ error }) => {
+                    if (error) notify(errorMessage(error));
+                    void loadJobs();
+                  })
+              }
+            />
+          )}
+        </Menu>
+        <IconButton
+          icon={<PanelRight size={16} />}
+          label={layout.sideOpen ? "Thu gọn khung thuộc tính" : "Mở khung thuộc tính"}
+          active={layout.sideOpen}
           onClick={() => updateLayout({ sideOpen: !layout.sideOpen })}
-          title={layout.sideOpen ? "Thu gọn khung bên phải" : "Mở khung bên phải"}
-        >
-          Khung phải ◨
-        </button>
-        <span className="muted">
-          <span className="kbd">Space</span> phát · <span className="kbd">S</span> tách · <span className="kbd">I</span>
-          /<span className="kbd">O</span> đánh dấu · <span className="kbd">X</span> cắt vùng ·{" "}
-          <span className="kbd">Del</span> xoá · <span className="kbd">←/→</span> 1 frame ·{" "}
-          <span className="kbd">-/=</span> zoom
-        </span>
+        />
       </header>
 
       {layout.libOpen && (
@@ -711,8 +797,24 @@ export default function Editor({ projectId }: { projectId: string }) {
         onReset={() => updateLayout({ tlH: DEFAULT_LAYOUT.tlH })}
       />
 
+      <nav className="rail" aria-label="Khung trái">
+        {RAIL.map((r) => (
+          <button
+            key={r.tab}
+            type="button"
+            className="rail-btn"
+            aria-label={r.label}
+            title={r.label}
+            aria-pressed={layout.libOpen && layout.leftTab === r.tab}
+            onClick={() => updateLayout(railClick(layout, r.tab))}
+          >
+            {r.icon}
+          </button>
+        ))}
+      </nav>
+
       <AssetPanel
-        hidden={!layout.libOpen}
+        hidden={!layout.libOpen || layout.leftTab !== "library"}
         assets={assets}
         ingestJobs={ingestJobs}
         analyzeJobs={analyzeJobs}
@@ -773,7 +875,6 @@ export default function Editor({ projectId }: { projectId: string }) {
               selectedId={selectedTitleId}
               onSelect={(id) => {
                 selectTitle(id);
-                setSideTab("clip");
               }}
               run={run}
             />
@@ -798,71 +899,60 @@ export default function Editor({ projectId }: { projectId: string }) {
         </div>
       </section>
 
-      <div
-        className="panel side"
-        style={{ padding: 0, display: layout.sideOpen ? "flex" : "none", flexDirection: "column" }}
-      >
-        <div className="side-tabs">
-          <button className={sideTab === "clip" ? "active" : ""} onClick={() => setSideTab("clip")}>
-            Thuộc tính
-          </button>
-          <button className={sideTab === "transcript" ? "active" : ""} onClick={() => setSideTab("transcript")}>
-            Lời thoại
-          </button>
-          <button className={sideTab === "captions" ? "active" : ""} onClick={() => setSideTab("captions")}>
-            Phụ đề
-          </button>
-          <button className={sideTab === "titles" ? "active" : ""} onClick={() => setSideTab("titles")}>
-            Chữ
-          </button>
-        </div>
-        {sideTab === "transcript" && (
-          <TranscriptPanel
-            lines={transcriptLines}
-            sources={transcriptSources}
-            playheadMs={playhead}
-            playing={playing}
-            onSeek={seek}
-            onTranscribe={transcribe}
-            onError={notify}
-            onShort={(a, b) => void createShort(a, b)}
-            busy={busy}
-            onCut={(startMs, endMs) =>
-              run([{ op: "cut_range", start_ms: Math.round(startMs), end_ms: Math.round(endMs) }]).then((ok) => {
-                if (ok) seek(startMs);
-                return ok;
-              })
-            }
-          />
-        )}
-        {sideTab === "titles" && (
-          <TitlesPanel
-            titles={placedTitles}
-            playheadMs={playhead}
-            busy={busy}
-            selectedId={selectedTitleId}
-            onSelect={selectTitle}
-            onSeek={seek}
-            run={run}
-          />
-        )}
-        {sideTab === "captions" && state && (
-          <CaptionsPanel
-            projectId={projectId}
-            state={state}
-            captions={placedCaptions}
-            playheadMs={playhead}
-            playing={playing}
-            busy={busy}
-            selectedId={selectedCaptionId}
-            onSelect={selectCaption}
-            onSeek={seek}
-            run={run}
-            onState={setState}
-            onError={notify}
-          />
-        )}
-        {sideTab === "clip" && timeline && (
+      {layout.libOpen && layout.leftTab !== "library" && (
+        <aside className="panel lib left-panel" aria-label={RAIL.find((r) => r.tab === layout.leftTab)?.label}>
+          <h2 className="left-panel-title">{RAIL.find((r) => r.tab === layout.leftTab)?.label}</h2>
+          {layout.leftTab === "transcript" && (
+            <TranscriptPanel
+              lines={transcriptLines}
+              sources={transcriptSources}
+              playheadMs={playhead}
+              playing={playing}
+              onSeek={seek}
+              onTranscribe={transcribe}
+              onError={notify}
+              onShort={(a, b) => void createShort(a, b)}
+              busy={busy}
+              onCut={(startMs, endMs) =>
+                run([{ op: "cut_range", start_ms: Math.round(startMs), end_ms: Math.round(endMs) }]).then((ok) => {
+                  if (ok) seek(startMs);
+                  return ok;
+                })
+              }
+            />
+          )}
+          {layout.leftTab === "titles" && (
+            <TitlesPanel
+              titles={placedTitles}
+              playheadMs={playhead}
+              busy={busy}
+              selectedId={selectedTitleId}
+              onSelect={selectTitle}
+              onSeek={seek}
+              run={run}
+            />
+          )}
+          {layout.leftTab === "captions" && state && (
+            <CaptionsPanel
+              projectId={projectId}
+              state={state}
+              captions={placedCaptions}
+              playheadMs={playhead}
+              playing={playing}
+              busy={busy}
+              selectedId={selectedCaptionId}
+              onSelect={selectCaption}
+              onSeek={seek}
+              run={run}
+              onState={setState}
+              onError={notify}
+            />
+          )}
+        </aside>
+      )}
+
+      <div className="panel side" style={{ padding: 0, display: layout.sideOpen ? "flex" : "none", flexDirection: "column" }}>
+        {timeline && (
           <Inspector
             timeline={timeline}
             selection={selection}
@@ -875,35 +965,6 @@ export default function Editor({ projectId }: { projectId: string }) {
             onDeselect={clearSelection}
           />
         )}
-        <div style={{ padding: "0 10px 10px", display: sideTab === "clip" ? undefined : "none" }}>
-          {state && (
-            <RenderPanel
-              projectId={projectId}
-              version={state.version}
-              canRender={placed.length > 0}
-              jobs={renderJobs}
-              onError={notify}
-              onChanged={() => void loadJobs()}
-            />
-          )}
-          {state && (
-            <VersionHistory
-              projectId={projectId}
-              headVersion={state.version}
-              onRender={(version) =>
-                void api
-                  .POST("/api/projects/{project_id}/renders", {
-                    params: { path: { project_id: projectId } },
-                    body: { version },
-                  })
-                  .then(({ error }) => {
-                    if (error) notify(errorMessage(error));
-                    void loadJobs();
-                  })
-              }
-            />
-          )}
-        </div>
       </div>
 
       <section className="timeline">
@@ -1021,14 +1082,12 @@ export default function Editor({ projectId }: { projectId: string }) {
           selectedCaptionId={selectedCaptionId}
           onSelectCaption={(id) => {
             selectCaption(id);
-            if (id) setSideTab("clip");
           }}
           onMoveCaption={(id, atMs) => void run([{ op: "move_caption", caption_id: id, at_ms: atMs }])}
           titles={placedTitles}
           selectedTitleId={selectedTitleId}
           onSelectTitle={(id) => {
             selectTitle(id);
-            if (id) setSideTab("clip");
           }}
           onMoveTitle={(id, atMs) => void run([{ op: "move_title", title_id: id, at_ms: atMs }])}
           run={run}

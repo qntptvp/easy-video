@@ -15,11 +15,11 @@ Before writing Next.js code, read the matching guide in `frontend/node_modules/n
 
 | Area | Role | Put here |
 |---|---|---|
-| Left panel (tabs) | Things to **add** | Library (files), Text templates, Transcript, Captions |
+| Left icon rail + panel | Things to **add** | One rail icon per panel (`RAIL` in `Editor.tsx`): Library, Transcript, Captions, Text. A new left panel = a new rail icon, not a tab |
 | Preview | **See and place** | Output frame, free elements (move, resize, rotate), small play bar |
-| Right panel | **Properties of the one selected thing** | Changes with the selection; nothing selected = output settings |
+| Right panel | **Properties of the one selected thing**, nothing else | `Inspector.tsx`; nothing selected = output settings. No tabs here |
 | Timeline | **Time**: cut, order, length | One compact toolbar, track headers left of each lane |
-| Top bar | **Whole project** | Undo/redo, Export (render, downloads, versions), `?` shortcuts |
+| Top bar | **Whole project** | Undo/redo; right side: shortcuts (keyboard icon, `SHORTCUTS`), `Xuất video` (render, downloads, versions), properties toggle |
 
 If a new control does not fit one role, it is a sign the feature needs rethinking. Do not add a
 new floating bar.

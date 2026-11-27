@@ -1,6 +1,6 @@
 # Đề xuất thiết kế giao diện trang dựng (sắp xếp lại trước khi thêm tính năng)
 
-> Trạng thái: **ĐÃ DUYỆT** (2026-11-27). U1, U2 xong (2026-11-27). Đã làm trước 2 việc người dùng yêu cầu (commit `ae840b4`):
+> Trạng thái: **ĐÃ DUYỆT** (2026-11-27). U1, U2 xong; U3, U4 một phần (2026-11-27). Đã làm trước 2 việc người dùng yêu cầu (commit `ae840b4`):
 > - bấm vào preview không còn phát/dừng;
 > - Delete xoá bất cứ thứ gì đang chọn.
 >
@@ -133,6 +133,21 @@ Không đổi backend hay schema; chỉ sắp xếp lại frontend. Các test hi
 - Thêm `TextField` (ô chữ, lưu một lần khi Enter hoặc rời ô; Shift+Enter xuống dòng).
 - Sửa lỗi: trước đây bấm Esc trong ô số vẫn lưu giá trị vừa gõ; giờ Esc huỷ.
 - Biểu tượng: dùng `lucide-react` 1.82.0 (ISC, không kéo theo thư viện khác) thay emoji ở đầu track, khung thuộc tính và nhóm thu gọn. Các nút ở thư viện và thanh công cụ timeline sẽ đổi ở U3 và U4.
+
+### Dải biểu tượng bên trái và thanh trên (người dùng yêu cầu, 2026-11-27)
+
+- **Cạnh trái** có một dải biểu tượng dọc gồm 4 mục: Thư viện, Lời thoại, Phụ đề, Chữ.
+  - Bấm một biểu tượng thì panel của mục đó mở ở khung trái.
+  - Bấm lại biểu tượng đang mở thì thu khung trái.
+  - Mục đang mở được lưu trong localStorage (`layout.leftTab`).
+- **Khung phải chỉ còn thuộc tính**, không còn tab nào.
+- **Thanh trên:**
+  - Nút **Xuất video** (màu chính) mở Render và Lịch sử phiên bản. Khi đang render, nút hiện "đang render…".
+  - Nút **bàn phím** mở bảng phím tắt, thay cho dòng phím tắt dài trước đây.
+  - Nút thu/mở khung thuộc tính.
+  - Biểu tượng quay về, hoàn tác, làm lại dùng lucide.
+- Còn lại của U3: thu gọn thẻ file trong thư viện; kéo thả từ thư viện vào timeline hoặc khung hình.
+- Còn lại của U4: menu "Tự động ▾"; menu chuột phải.
 
 ## 4. Giữ cho gọn về sau (đã làm 2026-11-27)
 

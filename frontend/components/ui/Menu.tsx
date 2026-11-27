@@ -14,6 +14,7 @@ export default function Menu({
   align = "start",
   disabled = false,
   className,
+  popClassName,
 }: {
   /** accessible name and tooltip of the trigger */
   label: string;
@@ -23,6 +24,8 @@ export default function Menu({
   align?: "start" | "end";
   disabled?: boolean;
   className?: string;
+  /** extra class for the popover (e.g. a wider panel) */
+  popClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
@@ -99,7 +102,7 @@ export default function Menu({
       {open && (
         <div
           ref={pop}
-          className="menu-pop"
+          className={`menu-pop${popClassName ? ` ${popClassName}` : ""}`}
           style={pos ? { left: pos.left, top: pos.top } : { visibility: "hidden", left: 0, top: 0 }}
           onClick={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}

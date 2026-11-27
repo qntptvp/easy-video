@@ -1,5 +1,5 @@
 /**
- * Editor panel sizes (library | preview | side panel, and timeline height).
+ * Editor panel sizes (icon rail | left panel | preview | properties panel, and timeline height).
  * Pure helpers; the sizes are a per-browser preference kept in localStorage, not project data.
  */
 
@@ -9,9 +9,30 @@ export type Layout = {
   tlH: number; // px, timeline height
   libOpen: boolean;
   sideOpen: boolean;
+  /** which panel the left icon rail shows */
+  leftTab: LeftTab;
 };
 
-export const DEFAULT_LAYOUT: Layout = { libW: 280, sideW: 300, tlH: 260, libOpen: true, sideOpen: true };
+export const LEFT_TABS = ["library", "transcript", "captions", "titles"] as const;
+export type LeftTab = (typeof LEFT_TABS)[number];
+
+export const DEFAULT_LAYOUT: Layout = {
+  libW: 280,
+  sideW: 300,
+  tlH: 260,
+  libOpen: true,
+  sideOpen: true,
+  leftTab: "library",
+};
+
+/** Width of the icon rail at the far left (always shown). */
+export const RAIL_PX = 44;
+
+/** Rail click: open that panel, or close the left panel when it is the one already open. */
+export function railClick(l: Layout, tab: LeftTab): Pick<Layout, "leftTab" | "libOpen"> {
+  if (l.libOpen && l.leftTab === tab) return { leftTab: tab, libOpen: false };
+  return { leftTab: tab, libOpen: true };
+}
 
 export const SPLITTER_PX = 6;
 export const MIN = { libW: 180, sideW: 240, tlH: 140, previewW: 320, previewH: 160 };
@@ -30,7 +51,7 @@ export function clampLayout(l: Layout, w: number, h: number): Layout {
   const lib = l.libOpen ? l.libW : 0;
   const side = l.sideOpen ? l.sideW : 0;
   const splitters = (l.libOpen ? SPLITTER_PX : 0) + (l.sideOpen ? SPLITTER_PX : 0);
-  const room = w - MIN.previewW - splitters; // width the two side columns may share
+  const room = w - RAIL_PX - MIN.previewW - splitters; // width the two side columns may share
   let sideW = l.sideOpen ? clamp(side, MIN.sideW, room - (l.libOpen ? MIN.libW : 0)) : l.sideW;
   let libW = l.libOpen ? clamp(lib, MIN.libW, room - (l.sideOpen ? sideW : 0)) : l.libW;
   if (l.sideOpen && l.libOpen && libW + sideW > room) {
@@ -54,18 +75,19 @@ export function parseLayout(json: string | null): Layout {
       tlH: num(v.tlH, DEFAULT_LAYOUT.tlH),
       libOpen: bool(v.libOpen, true),
       sideOpen: bool(v.sideOpen, true),
+      leftTab: LEFT_TABS.includes(v.leftTab as LeftTab) ? (v.leftTab as LeftTab) : DEFAULT_LAYOUT.leftTab,
     };
   } catch {
     return DEFAULT_LAYOUT;
   }
 }
 
-/** CSS grid templates for the editor (columns: lib, splitter, preview, splitter, side). */
+/** CSS grid templates for the editor (columns: rail, left panel, splitter, preview, splitter, side). */
 export function gridTemplates(l: Layout): { columns: string; rows: string } {
   const lib = l.libOpen ? `${l.libW}px ${SPLITTER_PX}px` : "0px 0px";
   const side = l.sideOpen ? `${SPLITTER_PX}px ${l.sideW}px` : "0px 0px";
   return {
-    columns: `${lib} minmax(0, 1fr) ${side}`,
+    columns: `${RAIL_PX}px ${lib} minmax(0, 1fr) ${side}`,
     rows: `auto minmax(0, 1fr) ${SPLITTER_PX}px ${l.tlH}px`,
   };
 }
