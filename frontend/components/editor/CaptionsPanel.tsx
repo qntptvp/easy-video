@@ -254,7 +254,7 @@ export default function CaptionsPanel(p: Props) {
         })}
         {!p.captions.length && (
           <div className="muted">
-            Chưa có phụ đề. Bấm &quot;Tạo từ lời thoại…&quot; (cần chép lời trước, ở tab Lời thoại).
+            Chưa có phụ đề. Bấm &quot;Tạo từ lời thoại…&quot; (cần chép lời trước, ở panel Sửa theo lời).
           </div>
         )}
       </div>

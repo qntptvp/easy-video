@@ -107,7 +107,7 @@ const SHORTCUTS: [string, string][] = [
 /** The left icon rail: each icon opens its panel in the left column (editor-ui: things to add). */
 const RAIL: { tab: LeftTab; label: string; icon: React.ReactNode }[] = [
   { tab: "library", label: "Thư viện", icon: <FolderOpen size={18} aria-hidden="true" /> },
-  { tab: "transcript", label: "Lời thoại", icon: <FileText size={18} aria-hidden="true" /> },
+  { tab: "transcript", label: "Sửa theo lời", icon: <FileText size={18} aria-hidden="true" /> },
   { tab: "captions", label: "Phụ đề", icon: <Captions size={18} aria-hidden="true" /> },
   { tab: "titles", label: "Chữ", icon: <Type size={18} aria-hidden="true" /> },
 ];

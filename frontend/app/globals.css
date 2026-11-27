@@ -1684,3 +1684,10 @@ button svg {
   font-size: var(--fs-sm);
   margin-bottom: var(--sp-2);
 }
+
+.panel-hint {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-sm);
+  border-bottom: 1px solid var(--border);
+}

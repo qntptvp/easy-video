@@ -94,6 +94,9 @@ export default function TranscriptPanel(p: Props) {
 
   return (
     <div className="transcript">
+      <p className="muted panel-hint">
+        Bấm một chữ để nhảy tới đó. Giữ Shift và bấm chữ thứ hai để chọn cả đoạn, rồi cắt bỏ hoặc tạo Short.
+      </p>
       <div className="transcript-sources">
         <GlossaryEditor onSaved={() => undefined} onError={p.onError} />
         {p.sources.map((s) => (

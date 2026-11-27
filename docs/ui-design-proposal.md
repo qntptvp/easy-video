@@ -49,7 +49,7 @@ Giao diện lớn dần theo từng giai đoạn, mỗi tính năng tự gắn n
 
 | Khu vực | Vai trò | Gồm |
 |---|---|---|
-| **Khung trái** | Thứ để **thêm** vào video | Tab Thư viện (file), Chữ (mẫu chữ), Lời thoại (đọc, tìm, chọn chữ để cắt), Phụ đề (tạo từ lời thoại, danh sách câu) |
+| **Khung trái** | Thứ để **thêm** vào video | Tab Thư viện (file), Chữ (mẫu chữ), Sửa theo lời (đọc, tìm, chọn chữ để cắt), Phụ đề (tạo từ lời thoại, danh sách câu) |
 | **Preview** | **Xem** và **đặt chỗ** trực tiếp | Khung đầu ra, element tự do, thanh phát nhỏ |
 | **Khung phải** | **Thuộc tính** của đúng một thứ đang chọn | Nội dung đổi theo thứ được chọn; không chọn gì thì là thiết lập đầu ra (nền tảng, fps, cách lấp khung) |
 | **Timeline** | **Thời gian**: cắt, sắp xếp, độ dài | Một thanh công cụ gọn, đầu track bên trái mỗi làn |
@@ -136,7 +136,7 @@ Không đổi backend hay schema; chỉ sắp xếp lại frontend. Các test hi
 
 ### Dải biểu tượng bên trái và thanh trên (người dùng yêu cầu, 2026-11-27)
 
-- **Cạnh trái** có một dải biểu tượng dọc gồm 4 mục: Thư viện, Lời thoại, Phụ đề, Chữ.
+- **Cạnh trái** có một dải biểu tượng dọc gồm 4 mục: Thư viện, Sửa theo lời, Phụ đề, Chữ.
   - Bấm một biểu tượng thì panel của mục đó mở ở khung trái.
   - Bấm lại biểu tượng đang mở thì thu khung trái.
   - Mục đang mở được lưu trong localStorage (`layout.leftTab`).

@@ -201,7 +201,7 @@ function AssetCard({ a, p, children }: { a: Asset; p: Props; children: (close: (
           <span>{length}</span>
           {a.ref && !a.ref.has_audio && !still && <span>· không tiếng</span>}
           {a.has_transcript && (
-            <span title="Đã chép lời (xem ở panel Lời thoại)" className="asset-flag">
+            <span title="Đã chép lời (xem ở panel Sửa theo lời)" className="asset-flag">
               <FileText size={12} aria-hidden="true" /> lời
             </span>
           )}
