@@ -30,15 +30,26 @@ function Save-EasyVideoServices($Root, $list) {
 }
 
 # Stop what start.ps1 started (whole process trees). Returns how many were still running.
+# Found by the PIDs it saved, and also by command line (a cmd.exe that writes into our logs
+# folder), so services are found even when services.json is gone.
 function Stop-EasyVideoServices($Root) {
     $file = Get-EasyVideoRunFile $Root
-    if (-not (Test-Path $file)) { return 0 }
+    $logs = Get-EasyVideoLogDir $Root
+    $pids = @()
+    if (Test-Path $file) {
+        # assign first: in PowerShell 5.1 a JSON array piped out of ConvertFrom-Json is ONE object
+        $saved = Get-Content $file -Raw | ConvertFrom-Json
+        foreach ($s in $saved) { $pids += [int]$s.pid }
+    }
+    foreach ($p in Get-CimInstance Win32_Process -Filter "Name='cmd.exe'") {
+        if ($p.CommandLine -and $p.CommandLine.Contains($logs)) { $pids += [int]$p.ProcessId }
+    }
     $n = 0
-    foreach ($s in @(Get-Content $file -Raw | ConvertFrom-Json)) {
-        $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$($s.pid)" -ErrorAction SilentlyContinue
+    foreach ($id in ($pids | Select-Object -Unique)) {
+        $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue
         # only our own cmd.exe wrapper (a reused PID could belong to something else)
-        if ($proc -and $proc.Name -eq "cmd.exe" -and $proc.CommandLine -match "\.log") {
-            taskkill /PID $s.pid /T /F 2>&1 | Out-Null
+        if ($proc -and $proc.Name -eq "cmd.exe" -and $proc.CommandLine -and $proc.CommandLine.Contains($logs)) {
+            taskkill /PID $id /T /F 2>&1 | Out-Null
             $n++
         }
     }
