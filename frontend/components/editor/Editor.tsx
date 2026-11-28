@@ -1018,7 +1018,7 @@ export default function Editor({ projectId }: { projectId: string }) {
         </button>
         <span style={{ flex: 1 }} />
         {healthy === false && (
-          <Link href="/" className="sys-warn" title="Xem trạng thái và log ở trang danh sách project (Hệ thống)">
+          <Link href="/system" className="sys-warn" title="Xem trạng thái và log ở trang Hệ thống">
             <span className="dot dot-bad" aria-hidden="true" />
             Có dịch vụ không chạy
           </Link>

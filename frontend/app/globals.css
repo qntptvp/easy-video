@@ -1737,27 +1737,80 @@ button svg {
   background: color-mix(in srgb, var(--danger) 35%, transparent);
 }
 
-/* ---------- home: projects + "Hệ thống" (services on this machine) ---------- */
+/* ---------- outer pages: tabs Project / Hệ thống / Trợ lý ---------- */
 .page.home {
-  max-width: 1280px;
+  max-width: 1100px;
 }
 
-.home-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 520px);
+.home-head {
+  display: flex;
+  align-items: baseline;
   gap: var(--sp-4);
-  align-items: start;
+  margin-bottom: var(--sp-4);
 }
 
-@media (max-width: 1000px) {
-  .home-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.home-head h1 {
+  margin: 0;
 }
 
-.system-panel h2 {
+.home-tabs {
+  display: flex;
+  gap: var(--sp-1);
+}
+
+.home-tabs a {
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--radius);
+  color: var(--muted);
+  text-decoration: none;
+  font-size: var(--fs-lg);
+}
+
+.home-tabs a:hover {
+  color: var(--text);
+}
+
+.home-tabs a[aria-current="page"] {
+  color: var(--text);
+  background: var(--panel-2);
+}
+
+.home h2 {
   font-size: var(--fs-lg);
   margin: 0;
+}
+
+.agent-cmd {
+  flex: 1;
+  padding: var(--sp-1) var(--sp-2);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.agent-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: var(--sp-2);
+  font-size: var(--fs);
+}
+
+.agent-table th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: normal;
+  padding: 2px var(--sp-2) 2px 0;
+}
+
+.agent-table td {
+  padding: 4px var(--sp-2) 4px 0;
+  border-top: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.agent-table td:first-child,
+.agent-table td:last-child {
+  white-space: nowrap;
 }
 
 .sys-warn {

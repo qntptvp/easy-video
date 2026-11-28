@@ -42,8 +42,8 @@ function Row({ ok, name, children }: { ok: boolean | null; name: string; childre
   );
 }
 
-/** "Hệ thống" on the home page: the services on this machine (API, workers, Postgres, GPU, TTS)
- * and their logs. The editor only shows a warning link here when something is down. */
+/** "Hệ thống": the services on this machine (API, workers, Postgres, GPU, TTS)
+ * and their logs (page /system). The editor only shows a warning link here when something is down. */
 export default function SystemPanel() {
   const [sys, setSys] = useState<System | null>(null);
   const [down, setDown] = useState<string | null>(null);
