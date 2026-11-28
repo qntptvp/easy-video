@@ -8,6 +8,7 @@ import {
   Download,
   FileText,
   FolderOpen,
+  Bot,
   Keyboard,
   PanelRight,
   Maximize,
@@ -31,6 +32,7 @@ import CaptionOverlay from "./CaptionOverlay";
 import CaptionsPanel from "./CaptionsPanel";
 import FillerCutBar from "./FillerCutBar";
 import NarrateBar, { type Narration, type TTSStatus, type Voice } from "./NarrateBar";
+import AgentChat from "@/components/AgentChat";
 import { systemHealthy } from "@/components/SystemPanel";
 import Inspector, { type Selection } from "./Inspector";
 import OverlayLayer from "./OverlayLayer";
@@ -117,6 +119,7 @@ const RAIL: { tab: LeftTab; label: string; icon: React.ReactNode }[] = [
   { tab: "transcript", label: "Sửa theo lời", icon: <FileText size={18} aria-hidden="true" /> },
   { tab: "captions", label: "Phụ đề", icon: <Captions size={18} aria-hidden="true" /> },
   { tab: "titles", label: "Chữ", icon: <Type size={18} aria-hidden="true" /> },
+  { tab: "agent", label: "Trợ lý", icon: <Bot size={18} aria-hidden="true" /> },
 ];
 
 type ToastAction = { label: string; run: () => void };
@@ -1296,6 +1299,7 @@ export default function Editor({ projectId }: { projectId: string }) {
               }
             />
           )}
+          {layout.leftTab === "agent" && <AgentChat projectId={projectId} compact />}
           {layout.leftTab === "titles" && (
             <TitlesPanel
               titles={placedTitles}

@@ -358,3 +358,31 @@ class LogOut(BaseModel):
     name: str
     path: str
     lines: list[str]
+
+
+# ---------------------------------------------------------------- agent chat
+
+
+class AgentChatIn(BaseModel):
+    message: str = Field(min_length=1, max_length=8000)
+    session_id: str | None = Field(
+        default=None, max_length=64, pattern=r"^[0-9a-fA-F-]+$",
+        description="The conversation to continue (from a previous answer); none = new",
+    )  # fmt: skip
+    project_id: uuid.UUID | None = Field(default=None, description="The project open in the editor")
+
+
+class AgentChatEvent(BaseModel):
+    """One event of the answer stream."""
+
+    type: Literal["session", "text", "tool", "tool_result", "done", "error"]
+    session_id: str | None = None
+    text: str | None = None
+    id: str | None = None
+    name: str | None = Field(default=None, description="tool: which app tool")
+    detail: str | None = Field(default=None, description="tool: its summary; tool_result: output")
+    ok: bool | None = None
+    is_error: bool | None = None
+    result: str | None = None
+    turns: int | None = None
+    message: str | None = Field(default=None, description="error: what went wrong")

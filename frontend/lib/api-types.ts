@@ -812,6 +812,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Agent Chat
+         * @description Send a message; the answer streams as `data: <AgentChatEvent JSON>` lines. Pass the
+         *     `session_id` of the first answer back to continue the same conversation. With
+         *     `project_id`, the assistant is told which project is open in the editor.
+         */
+        post: operations["agent_chat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tts/status": {
         parameters: {
             query?: never;
@@ -1152,6 +1174,61 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * AgentChatEvent
+         * @description One event of the answer stream.
+         */
+        AgentChatEvent: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "session" | "text" | "tool" | "tool_result" | "done" | "error";
+            /** Session Id */
+            session_id?: string | null;
+            /** Text */
+            text?: string | null;
+            /** Id */
+            id?: string | null;
+            /**
+             * Name
+             * @description tool: which app tool
+             */
+            name?: string | null;
+            /**
+             * Detail
+             * @description tool: its summary; tool_result: output
+             */
+            detail?: string | null;
+            /** Ok */
+            ok?: boolean | null;
+            /** Is Error */
+            is_error?: boolean | null;
+            /** Result */
+            result?: string | null;
+            /** Turns */
+            turns?: number | null;
+            /**
+             * Message
+             * @description error: what went wrong
+             */
+            message?: string | null;
+        };
+        /** AgentChatIn */
+        AgentChatIn: {
+            /** Message */
+            message: string;
+            /**
+             * Session Id
+             * @description The conversation to continue (from a previous answer); none = new
+             */
+            session_id?: string | null;
+            /**
+             * Project Id
+             * @description The project open in the editor
+             */
+            project_id?: string | null;
         };
         /** AnalysisMissingOut */
         AnalysisMissingOut: {
@@ -4625,6 +4702,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentActionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_chat: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-easyvideo"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentChatIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                    "application/json": components["schemas"]["AgentChatEvent"];
                 };
             };
             /** @description Validation Error */

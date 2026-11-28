@@ -5,6 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api, errorMessage, type Project, type Schemas } from "@/lib/api";
 
+import AgentChat from "./AgentChat";
+
 type Action = Schemas["AgentActionOut"];
 
 const COMMAND = "powershell -ExecutionPolicy Bypass -File scripts\\agent.ps1";
@@ -59,13 +61,30 @@ export default function AgentPanel() {
 
   return (
     <div className="list">
-      <section className="card agent-how" aria-labelledby="agent-how">
-        <h2 id="agent-how">Mở trợ lý</h2>
-        <p className="muted">
-          Trợ lý là Claude Code của bạn, chỉ dùng được các thao tác của app (không chạy lệnh, không đọc file). Mở một
-          cửa sổ PowerShell ở thư mục dự án và chạy:
-        </p>
+      <section className="card" aria-labelledby="agent-chat">
         <div className="row">
+          <h2 id="agent-chat" style={{ marginRight: "auto" }}>
+            Trò chuyện với trợ lý
+          </h2>
+          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Project đang làm">
+            <option value="">Chưa chọn project</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <p className="muted">
+          Trợ lý là Claude Code của bạn (dùng hạn mức gói Claude), chỉ dùng được các thao tác của app: không chạy lệnh,
+          không đọc file. Chọn project để trợ lý biết đang làm việc với video nào; trong editor có sẵn tab Trợ lý.
+        </p>
+        <AgentChat key={projectId || "all"} projectId={projectId || undefined} />
+      </section>
+
+      <details className="card agent-how">
+        <summary>Hoặc mở trợ lý trong cửa sổ terminal riêng</summary>
+        <div className="row" style={{ marginTop: "var(--sp-2)" }}>
           <code className="agent-cmd">{COMMAND}</code>
           <button
             onClick={() =>
@@ -78,24 +97,13 @@ export default function AgentPanel() {
             {copied ? "Đã chép" : "Chép lệnh"}
           </button>
         </div>
-        <p className="muted">
-          Mọi thay đổi của trợ lý là một phiên bản thường: hiện trong editor kèm nút Hoàn tác, và được ghi lại dưới đây.
-        </p>
-      </section>
+      </details>
 
       <section className="card" aria-labelledby="agent-log">
         <div className="row">
           <h2 id="agent-log" style={{ marginRight: "auto" }}>
             Trợ lý đã làm gì
           </h2>
-          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Lọc theo project">
-            <option value="">Mọi project</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
           <label className="row">
             <input type="checkbox" checked={showReads} onChange={(e) => setShowReads(e.target.checked)} />
             cả lượt chỉ đọc

@@ -39,6 +39,10 @@ Claude Code vốn có quyền chạy lệnh và đọc/ghi file. `scripts\agent.
 - `GET /api/projects/{id}/timeline/transcript`: lời thoại theo thời gian timeline, bỏ các từ đã bị cắt (`timeline_transcript` trong `operations/planners.py`).
 - `GET /api/projects/{id}/timeline/events` (SSE): báo khi phiên bản hiện tại đổi. Editor tự tải lại, và với phiên bản mới của agent thì hiện "Trợ lý: <summary>" kèm nút Hoàn tác.
 
+## Khung chat trong app
+
+Từ 2026-11-28 có thể chat với trợ lý ngay trong app (tab Trợ lý, cả trong editor), cùng các lớp khoá ở trên: `docs/decisions/0013-agent-chat.md`. `scripts\agent.ps1` vẫn dùng được.
+
 ## Hệ quả
 
 - Hết hạn mức Claude Code thì chỉ mất trợ lý. Editor vẫn dùng tay đầy đủ (nguyên tắc 5, 6).

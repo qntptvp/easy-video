@@ -1,0 +1,117 @@
+"""The assistant chat: stream-json → chat events, the claude binary, and the SSE endpoint."""
+
+import json
+from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+from app.agent import chat
+from app.main import app
+
+ORIGIN = "http://localhost:3000"
+H = {"X-EasyVideo": "chat", "Origin": ORIGIN}
+
+
+def test_simplify_stream_json_events() -> None:
+    init = {"type": "system", "subtype": "init", "session_id": "abc-1",
+            "mcp_servers": [{"name": "easyvideo", "status": "connected"}]}  # fmt: skip
+    assert chat.simplify(init) == [{"type": "session", "session_id": "abc-1"}]
+    failed = {**init, "mcp_servers": [{"name": "easyvideo", "status": "failed"}]}
+    assert chat.simplify(failed)[1]["type"] == "error"
+    tool = {"type": "assistant", "message": {"content": [
+        {"type": "text", "text": "Mình cắt nhé."},
+        {"type": "tool_use", "id": "t1", "name": "mcp__easyvideo__apply_ops",
+         "input": {"project_id": "p", "ops": [1, 2], "summary": "Cắt 2 đoạn"}},
+        {"type": "tool_use", "id": "t2", "name": "mcp__easyvideo__get_timeline",
+         "input": {"project_id": "p"}},
+    ]}}  # fmt: skip
+    assert chat.simplify(tool) == [
+        {"type": "text", "text": "Mình cắt nhé."},
+        {"type": "tool", "id": "t1", "name": "apply_ops", "detail": "Cắt 2 đoạn"},
+        {"type": "tool", "id": "t2", "name": "get_timeline", "detail": '{"project_id": "p"}'},
+    ]
+    res = {"type": "user", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": "t1", "is_error": True,
+         "content": [{"type": "text", "text": "x" * 500}]}]}}  # fmt: skip
+    (r,) = chat.simplify(res)
+    assert r["ok"] is False and len(r["detail"]) == 200 and r["detail"].endswith("…")
+    done = {"type": "result", "session_id": "abc-1", "is_error": False, "result": "Xong",
+            "num_turns": 3}  # fmt: skip
+    assert chat.simplify(done) == [{"type": "done", "session_id": "abc-1", "is_error": False,
+                                    "result": "Xong", "turns": 3}]  # fmt: skip
+    assert chat.simplify({"type": "rate_limit_event"}) == []
+
+
+def test_cmd_shim_resolves_to_the_exe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    shim = tmp_path / "claude.cmd"
+    shim.write_text("@echo off", "utf-8")
+    monkeypatch.setenv("CLAUDE_BIN", str(shim))
+    with pytest.raises(chat.ChatUnavailable):
+        chat.claude_binary()
+    exe = tmp_path / "node_modules" / "@anthropic-ai" / "claude-code" / "bin" / "claude.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"")
+    assert chat.claude_binary() == str(exe)
+    cmd = chat.command(tmp_path, "abc-1")
+    assert cmd[0] == str(exe) and "--tools=" in cmd and cmd[-2:] == ["--resume", "abc-1"]
+    assert "-p" in cmd  # the message goes on stdin, never on the command line
+
+
+class FakeRun:
+    last: "FakeRun | None" = None
+
+    def __init__(self, message: str, resume: str | None, api_url: str) -> None:
+        self.message, self.resume, self.stopped = message, resume, False
+        FakeRun.last = self
+
+    def events(self) -> Iterator[dict[str, Any]]:
+        yield {"type": "session", "session_id": "abc-1"}
+        yield {"type": "text", "text": "Chào bạn"}
+        yield {"type": "done", "session_id": "abc-1", "is_error": False, "result": "Chào bạn",
+               "turns": 1}  # fmt: skip
+
+    def stop(self) -> None:
+        self.stopped = True
+
+
+@pytest.fixture
+async def client(db: None) -> AsyncIterator[httpx.AsyncClient]:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        yield c
+
+
+@pytest.mark.db
+async def test_chat_endpoint_streams_and_guards(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(chat, "Run", FakeRun)
+    body = {"message": "chào"}
+    url = "/api/agent/chat"
+    no_header = await client.post(url, json=body, headers={"Origin": ORIGIN})
+    assert no_header.status_code == 403
+    bad = {**H, "Origin": "https://evil.example"}
+    assert (await client.post(url, json=body, headers=bad)).status_code == 403
+
+    pid = (await client.post("/api/projects", json={"name": "Kinmedai"})).json()["id"]
+    msg = {"message": "a & b", "session_id": "abc-1", "project_id": pid}
+    r = await client.post(url, headers=H, json=msg)
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+    events = [json.loads(ln[6:]) for ln in r.text.splitlines() if ln.startswith("data: ")]
+    assert [e["type"] for e in events] == ["session", "text", "done"]
+    run = FakeRun.last
+    assert run is not None and run.stopped and run.resume == "abc-1"
+    assert run.message.startswith('[Editor đang mở project "Kinmedai"')
+    assert run.message.endswith("a & b")
+
+    bad_session = {"message": "x", "session_id": "../etc"}
+    assert (await client.post(url, headers=H, json=bad_session)).status_code == 422
+
+    def unavailable(*a: Any) -> None:
+        raise chat.ChatUnavailable("không tìm thấy Claude Code")
+
+    monkeypatch.setattr(chat, "Run", unavailable)
+    r = await client.post(url, headers=H, json=body)
+    assert r.status_code == 503 and "Claude Code" in r.json()["detail"]

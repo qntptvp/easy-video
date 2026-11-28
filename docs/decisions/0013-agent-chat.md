@@ -1,0 +1,53 @@
+# 0013. Khung chat trợ lý trong app (phương án B)
+
+Ngày: 2026-11-28. Trạng thái: đã duyệt (người dùng chọn B), đã làm.
+Bổ sung cho `docs/decisions/0011-agent-via-claude-code.md`: vẫn là Claude Code của người dùng (P2), vẫn cùng các lớp khoá.
+
+## Quyết định
+
+- **Ba cách đã cân nhắc:**
+  - A. Lồng terminal thật vào trang (xterm.js + ConPTY): loại, vì giao diện dòng lệnh của Claude Code trên ConPTY dễ lỗi hiển thị, khó gõ tiếng Việt, và cần thêm 2 thư viện.
+  - B. Khung chat: **chọn**.
+  - C. Chỉ giữ terminal riêng: vẫn còn, là mục "Hoặc mở trợ lý trong cửa sổ terminal riêng" ở tab Trợ lý.
+- **Cách chạy:** mỗi tin nhắn chạy `claude -p --output-format stream-json --verbose` một lần (`app/agent/chat.py`). Tin sau truyền `--resume <session_id>` để nối tiếp cuộc trò chuyện.
+- **Khoá quyền giống hệt `scripts\agent.ps1`:**
+  - `--tools=`, `--strict-mcp-config`, chỉ có MCP server `easyvideo`, `--allowedTools mcp__easyvideo`;
+  - file vai trò nạp bằng `--append-system-prompt-file`;
+  - thư mục làm việc ngoài repo (`%LOCALAPPDATA%\easy-video-agent`, file MCP riêng là `mcp-chat.json`);
+  - `ENABLE_CLAUDEAI_MCP_SERVERS=false`.
+- **Tin nhắn đi qua stdin, không đặt trên dòng lệnh.**
+  - Lệnh `claude` thường là file `claude.cmd`; `cmd.exe` sẽ hiểu `& | >` trong tin nhắn thành lệnh.
+  - File `.cmd` được dò ra `claude.exe` thật nằm cạnh nó; chỉnh được bằng biến `CLAUDE_BIN`.
+- **API:** `POST /api/agent/chat` (`app/api/agent_chat.py`) trả về SSE, mỗi dòng là một `AgentChatEvent`: `session`, `text`, `tool`, `tool_result`, `done`, `error`.
+  - Chạy ngay trong request, không qua hàng đợi job: đây là chat, người dùng đang chờ câu trả lời.
+  - Trình duyệt đóng hoặc bấm Dừng thì tắt Claude Code cùng các tiến trình con của nó.
+- **Chặn trang web khác kích hoạt:**
+  - Origin phải nằm trong `CORS_ORIGINS`.
+  - Phải có header `X-EasyVideo: chat`. Header riêng buộc trình duyệt hỏi trước (CORS preflight), nên form của trang lạ không gửi được.
+  - `session_id` chỉ nhận chữ số hex và dấu `-`.
+- **Giao diện** (`components/AgentChat.tsx`, `lib/agent-chat.ts`):
+  - Có ở tab **Trợ lý** của trang ngoài (chọn project làm ngữ cảnh) và tab **Trợ lý** bên trái trong editor (gắn với project đang mở).
+  - Mỗi lần gọi tool hiện một dòng "⚙ tên · tóm tắt ✓/✗".
+  - Lịch sử chat lưu trong trình duyệt, theo từng project.
+  - Thay đổi của trợ lý vẫn hiện ở editor qua SSE kèm nút Hoàn tác (0011).
+
+## Điều khoản (tra 2026-11-28)
+
+- Trang https://code.claude.com/docs/en/legal-and-compliance:
+  - không cấm người dùng đăng nhập bằng gói đăng ký của chính mình vào bản Claude Code **nguyên bản**;
+  - cấm nhà phát triển đưa đăng nhập claude.ai vào sản phẩm của họ, hoặc chuyển yêu cầu **của người khác** qua gói Pro/Max.
+- App này chỉ chạy `claude` có sẵn trên máy, cho đúng người dùng đó, và không đọc hay lưu thông tin đăng nhập.
+- Tài liệu không nói riêng về trường hợp "trang web trên máy tự gọi `claude -p`". Đây là cách đọc hợp lý, không phải bảo đảm chính thức.
+- **Nếu có lúc chia sẻ app cho người khác thì phải chuyển sang API key** (phương án P1).
+
+## Đã thử (2026-11-28, API thử trên DB test)
+
+- Hỏi "Có những project nào?": trợ lý gọi `list_projects` và trả lời sau khoảng 3 giây.
+- Tin nhắn thứ hai dùng `--resume`: trợ lý nhớ câu hỏi trước.
+- Gửi chuỗi `a & b | c > d "e"` qua stdin: chép lại nguyên văn.
+- Trong editor ở 1366×768: tab Trợ lý hiện đúng, trợ lý biết project đang mở.
+
+## Hệ quả
+
+- Mỗi tin nhắn chậm thêm khoảng 1,5 giây để khởi động. Không có các lệnh `/` của Claude Code.
+- Hết hạn mức hoặc mất mạng thì khung chat báo lỗi, còn editor vẫn dùng tay đầy đủ.

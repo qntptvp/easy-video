@@ -97,7 +97,7 @@ backend/
     render/        # timeline -> FFmpeg
     services/      # timeline_service: điểm vào DUY NHẤT để sửa timeline (REST và agent cùng gọi)
     media/         # chạy ffmpeg/ffprobe (tiến độ, huỷ)
-    agent/         # mcp_server.py: tool của app cho Claude Code (giai đoạn 3, decision 0011)
+    agent/         # mcp_server.py: tool của app cho Claude Code (decision 0011); chat.py: khung chat chạy claude -p (decision 0013)
   tests/
   alembic/
 frontend/

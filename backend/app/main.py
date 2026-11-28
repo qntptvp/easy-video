@@ -4,7 +4,17 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.routing import APIRoute
 
-from app.api import agent, assets, glossary, jobs, projects, system, title_presets, voices
+from app.api import (
+    agent,
+    agent_chat,
+    assets,
+    glossary,
+    jobs,
+    projects,
+    system,
+    title_presets,
+    voices,
+)
 from app.config import get_settings
 
 
@@ -32,6 +42,7 @@ def create_app() -> FastAPI:
     app.include_router(glossary.router)
     app.include_router(title_presets.router)
     app.include_router(agent.router)
+    app.include_router(agent_chat.router)
     app.include_router(voices.router)
     app.include_router(system.router)
 
