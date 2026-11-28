@@ -2506,6 +2506,45 @@
         }
       }
     },
+    "/api/voices/{voice_id}/sample": {
+      "get": {
+        "tags": [
+          "voices"
+        ],
+        "summary": "Voice Sample",
+        "description": "The voice's sample (WAV), to listen to it.",
+        "operationId": "voice_sample",
+        "parameters": [
+          {
+            "name": "voice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Voice Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "audio/wav": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/voices/{voice_id}": {
       "delete": {
         "tags": [

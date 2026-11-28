@@ -294,7 +294,10 @@ async def test_voices_and_errors(
                               json={"voice_id": "voi_nope"})).status_code == 404  # fmt: skip
     assert (await client.post(f"/api/projects/{pid}/narrate",
                               json={"caption_ids": ["cap_nope"]})).status_code == 422  # fmt: skip
+    r = await client.get(f"/api/voices/{v['id']}/sample")
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/wav"
     assert (await client.delete(f"/api/voices/{v['id']}")).status_code == 204
+    assert (await client.get(f"/api/voices/{v['id']}/sample")).status_code == 404
     assert not (get_settings().voices_dir / f"{v['id']}.wav").exists()
     monkeypatch.setattr(Settings, "tts_installed", property(lambda self: False))
     r = await client.post(f"/api/projects/{pid}/narrate", json={})

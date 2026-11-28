@@ -5,6 +5,7 @@ import subprocess
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -108,6 +109,22 @@ async def create_voice(body: VoiceCreate, session: Session) -> Voice:
     await session.commit()
     await session.refresh(voice)
     return voice
+
+
+@router.get(
+    "/api/voices/{voice_id}/sample",
+    response_class=FileResponse,
+    responses={200: {"content": {"audio/wav": {}}}},
+)
+async def voice_sample(voice_id: str, session: Session) -> FileResponse:
+    """The voice's sample (WAV), to listen to it."""
+    v = await session.get(Voice, voice_id)
+    if v is None:
+        raise HTTPException(404, "voice not found")
+    path = from_data(get_settings(), v.sample_path)
+    if not path.is_file():
+        raise HTTPException(404, "sample file missing")
+    return FileResponse(path, media_type="audio/wav")
 
 
 @router.delete("/api/voices/{voice_id}", status_code=204)

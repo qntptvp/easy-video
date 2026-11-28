@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
-import { api, errorMessage, type Job, type Schemas } from "@/lib/api";
+import { api, errorMessage, voiceSampleUrl, type Job, type Schemas } from "@/lib/api";
 import { formatMs } from "@/lib/timeline-math";
 
 export type Voice = Schemas["VoiceOut"];
@@ -32,6 +32,9 @@ export default function NarrateBar(p: Props) {
   const [scope, setScope] = useState<"stale" | "all">("stale");
   const [voiceName, setVoiceName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null); // a voice id: 2nd click deletes
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const voice = p.voices.find((v) => v.id === p.voiceId);
 
   const counts = { none: 0, ok: 0, stale: 0, too_long: 0 };
   for (const ln of p.narration?.lines ?? []) counts[ln.status] += 1;
@@ -66,6 +69,16 @@ export default function NarrateBar(p: Props) {
     }
   }
 
+  async function deleteVoice(id: string) {
+    if (confirmDelete !== id) return setConfirmDelete(id);
+    setConfirmDelete(null);
+    const { error, response } = await api.DELETE("/api/voices/{voice_id}", { params: { path: { voice_id: id } } });
+    if (!response.ok) return p.onError(errorMessage(error));
+    p.onVoice(null);
+    p.onVoicesChanged();
+    p.onError("Đã xoá giọng. Các câu đã đọc bằng giọng đó vẫn giữ nguyên.", "info");
+  }
+
   if (p.tts && !p.tts.installed) {
     return (
       <div className="tl-tools" style={{ background: "var(--panel-2)" }}>
@@ -91,6 +104,31 @@ export default function NarrateBar(p: Props) {
           ))}
         </select>
       </label>
+      {voice && (
+        <>
+          <button
+            onClick={() => {
+              const a = audioRef.current;
+              if (!a) return;
+              a.src = voiceSampleUrl(voice.id);
+              void a.play();
+            }}
+            title={`Nghe mẫu giọng (${(voice.duration_ms / 1000).toFixed(1)} giây): “${voice.sample_text}”`}
+            aria-label="Nghe mẫu giọng"
+          >
+            ▶ mẫu
+          </button>
+          <button
+            className="danger"
+            onClick={() => void deleteVoice(voice.id)}
+            onBlur={() => setConfirmDelete(null)}
+            title="Xoá giọng này (không hoàn tác được; các câu đã đọc vẫn giữ)"
+          >
+            {confirmDelete === voice.id ? "Xoá thật?" : "Xoá giọng"}
+          </button>
+          <audio ref={audioRef} hidden />
+        </>
+      )}
       <label className="row">
         <select value={scope} onChange={(e) => setScope(e.target.value as "stale" | "all")} aria-label="Câu nào">
           <option value="stale">câu chưa đọc hoặc đã sửa</option>
