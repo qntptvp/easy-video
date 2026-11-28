@@ -14,12 +14,13 @@ const SUGGESTIONS = [
 
 const EMPTY: ChatState = { sessionId: null, items: [] };
 
-type Model = "sonnet" | "opus" | "haiku";
+type Model = "sonnet" | "opus" | "haiku" | "fable";
 type Effort = "low" | "medium" | "high";
 const MODELS: { v: Model; label: string; hint: string }[] = [
   { v: "sonnet", label: "Sonnet", hint: "vừa đủ cho việc dựng video, tốn ít hạn mức hơn Opus" },
   { v: "opus", label: "Opus", hint: "mạnh nhất, tốn hạn mức nhất" },
   { v: "haiku", label: "Haiku", hint: "nhanh và nhẹ nhất, cho việc đơn giản" },
+  { v: "fable", label: "Fable", hint: "dòng mới nhất; gói Max có hạn mức tuần riêng cho Fable" },
 ];
 const EFFORTS: { v: Effort; label: string }[] = [
   { v: "low", label: "thấp" },

@@ -1235,7 +1235,7 @@ export interface components {
              * @default sonnet
              * @enum {string}
              */
-            model: "sonnet" | "opus" | "haiku";
+            model: "sonnet" | "opus" | "haiku" | "fable";
             /**
              * Effort
              * @default medium

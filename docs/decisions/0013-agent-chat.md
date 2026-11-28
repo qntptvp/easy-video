@@ -27,7 +27,7 @@ Bổ sung cho `docs/decisions/0011-agent-via-claude-code.md`: vẫn là Claude C
   - `session_id` chỉ nhận chữ số hex và dấu `-`.
 - **Giao diện** (`components/AgentChat.tsx`, `lib/agent-chat.ts`):
   - Có ở tab **Trợ lý** của trang ngoài (chọn project làm ngữ cảnh), và trong editor qua nút **Trợ lý** trên header: khung chat thay chỗ khung thuộc tính bên phải, gắn với project đang mở (đóng bằng ×; vẫn chạy tiếp khi đóng).
-  - Chọn **model** (Sonnet mặc định / Opus / Haiku) và **mức suy nghĩ** (thấp / vừa mặc định / cao), nhớ theo trình duyệt. Ô model bị khoá giữa một cuộc trò chuyện, vì đổi model làm mất bộ nhớ đệm (tốn hạn mức); bấm "Trò chuyện mới" để đổi. API chỉ nhận đúng các giá trị này (`--model`, `--effort`).
+  - Chọn **model** (Sonnet mặc định / Opus / Haiku / Fable; kiểm tra 2026-11-28: lần lượt là claude-sonnet-5-5, claude-opus-5-5, claude-haiku-5-5, claude-fable-5-2) và **mức suy nghĩ** (thấp / vừa mặc định / cao), nhớ theo trình duyệt. Ô model bị khoá giữa một cuộc trò chuyện, vì đổi model làm mất bộ nhớ đệm (tốn hạn mức); bấm "Trò chuyện mới" để đổi. API chỉ nhận đúng các giá trị này (`--model`, `--effort`).
   - Mỗi lần gọi tool hiện một dòng "⚙ tên · tóm tắt ✓/✗".
   - Lịch sử chat lưu trong trình duyệt, theo từng project.
   - Thay đổi của trợ lý vẫn hiện ở editor qua SSE kèm nút Hoàn tác (0011).

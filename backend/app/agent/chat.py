@@ -67,7 +67,7 @@ def prepare_workspace(api_url: str) -> Path:
     return ws
 
 
-MODELS = ("sonnet", "opus", "haiku")
+MODELS = ("sonnet", "opus", "haiku", "fable")
 EFFORTS = ("low", "medium", "high")
 
 

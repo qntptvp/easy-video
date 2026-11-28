@@ -3447,7 +3447,8 @@
             "enum": [
               "sonnet",
               "opus",
-              "haiku"
+              "haiku",
+              "fable"
             ],
             "title": "Model",
             "description": "Claude Code model alias (smaller = less of the plan's usage)",
