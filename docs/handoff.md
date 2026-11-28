@@ -37,6 +37,7 @@ Cần có (cài một lần, mở terminal mới sau khi cài):
 | FFmpeg ≥ 7 | `winget install Gyan.FFmpeg` | phải nằm trong PATH; bản "full" có `h264_nvenc` |
 | Docker Desktop | `winget install Docker.DockerDesktop` | chỉ để chạy Postgres 17 |
 | Driver NVIDIA mới | | để NVENC chạy; không có thì render tự lùi về x264. **FFmpeg 9.x cần driver ≥ 610** (NVENC API 13.1); driver cũ hơn thì `h264_nvenc` vẫn hiện trong `ffmpeg -encoders` nhưng mở encoder bị lỗi. Kiểm tra: `ffmpeg -f lavfi -i testsrc2 -t 1 -c:v h264_nvenc -f null -`. Máy chính (RTX 1000 Ada Laptop): đã cài driver RTX Enterprise 610.88 từ trang NVIDIA, NVENC và transcribe GPU chạy đúng |
+| Claude Code (trợ lý, tuỳ chọn) | theo hướng dẫn cài của Anthropic | Đăng nhập một lần bằng tài khoản Claude của bạn: trang **Hệ thống** → **Đăng nhập Claude Code** (mở cửa sổ `claude auth login`, đăng nhập trên trình duyệt), hoặc tự chạy `claude auth login`. App không đọc hay lưu thông tin đăng nhập. Không có thì chỉ thiếu trợ lý |
 | Giọng đọc (TTS, tuỳ chọn) | `cd tts; uv sync` | PyTorch + OmniVoice trong môi trường riêng (~4,8GB); model ~3,1GB tự tải vào `data\models\tts` lần đọc đầu. Không cài thì chỉ thiếu nút "Đọc phụ đề" |
 | CUDA cho transcribe | (tự động) | `uv sync` cài cuBLAS (`nvidia-cublas-cu12`), không cần CUDA Toolkit. Model Whisper tự tải vào `data\models` lần đầu (~1,6 GB) |
 

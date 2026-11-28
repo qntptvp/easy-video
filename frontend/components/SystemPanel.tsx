@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { api, errorMessage, type Schemas } from "@/lib/api";
+import { API_URL, api, errorMessage, type Schemas } from "@/lib/api";
 
 type System = Schemas["SystemOut"];
 type LogName = "api" | "worker-cpu" | "worker-gpu" | "frontend";
@@ -51,6 +51,23 @@ export default function SystemPanel() {
   const [lines, setLines] = useState<string[] | null>(null);
   const [logError, setLogError] = useState<string | null>(null);
   const pre = useRef<HTMLPreElement>(null);
+  const [loggingIn, setLoggingIn] = useState(false);
+  const [loginNote, setLoginNote] = useState<string | null>(null);
+
+  // the app only opens Claude Code's own login window; it never sees the login itself
+  const login = async () => {
+    setLoggingIn(true);
+    try {
+      const r = await fetch(`${API_URL}/api/agent/login`, { method: "POST", headers: { "X-EasyVideo": "login" } });
+      setLoginNote(
+        r.ok
+          ? "Đã mở cửa sổ đăng nhập: làm theo trên trình duyệt, xong thì trang này tự cập nhật."
+          : `Không mở được: ${r.status}`,
+      );
+    } finally {
+      setLoggingIn(false);
+    }
+  };
 
   const load = useCallback(
     () =>
@@ -127,6 +144,26 @@ export default function SystemPanel() {
                 ? `${sys.gpu.name} · ${(sys.gpu.memory_used_mb / 1024).toFixed(1)}/${(sys.gpu.memory_total_mb / 1024).toFixed(1)} GB · ${sys.gpu.utilization}%`
                 : "không thấy GPU NVIDIA (render và chép lời chạy bằng CPU, chậm hơn)"}
             </Row>
+            <Row ok={sys ? sys.claude.installed && sys.claude.logged_in : null} name="Claude Code">
+              {!sys ? (
+                "…"
+              ) : !sys.claude.installed ? (
+                (sys.claude.error ?? "chưa cài") + " — trợ lý không chạy được"
+              ) : sys.claude.logged_in ? (
+                `đã đăng nhập${sys.claude.plan ? ` (gói ${sys.claude.plan})` : ""}${
+                  sys.claude.expires_at
+                    ? `, phiên tới ${new Date(sys.claude.expires_at).toLocaleDateString("vi-VN")}`
+                    : ""
+                }`
+              ) : (
+                <span className="row">
+                  chưa đăng nhập
+                  <button disabled={loggingIn} onClick={() => void login()}>
+                    Đăng nhập Claude Code
+                  </button>
+                </span>
+              )}
+            </Row>
             <Row ok={sys ? sys.tts_installed : null} name="Giọng đọc">
               {sys?.tts_installed ? "đã cài" : "chưa cài (cd tts; uv sync)"}
             </Row>
@@ -136,6 +173,7 @@ export default function SystemPanel() {
           </tbody>
         </table>
       )}
+      {loginNote && <p className="muted">{loginNote}</p>}
       <div className="row" style={{ marginTop: "var(--sp-2)" }}>
         <label className="row">
           Log

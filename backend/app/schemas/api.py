@@ -341,6 +341,16 @@ class GPUStatus(BaseModel):
     utilization: int
 
 
+class ClaudeStatus(BaseModel):
+    """Claude Code on this machine (for the assistant). Never the token or the email."""
+
+    installed: bool
+    logged_in: bool
+    plan: str | None = Field(description="e.g. max_5x")
+    expires_at: str | None = Field(description="When the login runs out (ISO time)")
+    error: str | None
+
+
 class SystemOut(BaseModel):
     """What runs on this machine, for the "Hệ thống" panel."""
 
@@ -350,6 +360,7 @@ class SystemOut(BaseModel):
     queued: dict[str, int] = Field(description="Jobs waiting per queue")
     gpu: GPUStatus | None
     tts_installed: bool
+    claude: ClaudeStatus
     disk_free_gb: float = Field(description="Free space on the drive of DATA_DIR")
     logs: list[str] = Field(description="Names of the log files that exist")
 

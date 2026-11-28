@@ -42,12 +42,18 @@ async def client(db: None) -> AsyncIterator[httpx.AsyncClient]:
 
 
 @pytest.mark.db
-async def test_status_and_logs(client: httpx.AsyncClient) -> None:
+async def test_status_and_logs(client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.agent import chat
+
+    out = {"installed": True, "logged_in": False, "plan": None, "expires_at": None, "error": None}
+    monkeypatch.setattr(chat, "auth_status", lambda *a, **k: out)
     s = get_settings()
     st = (await client.get("/api/system")).json()
     assert st["db_ok"] is True and st["queued"] == {"cpu": 0, "gpu": 0}
     assert [w["queue"] for w in st["workers"]] == ["cpu", "gpu"]
     assert st["disk_free_gb"] > 0
+    assert st["claude"] == {"installed": True, "logged_in": False, "plan": None,
+                            "expires_at": None, "error": None}  # fmt: skip
     assert (await client.get("/api/system/logs/api")).status_code == 404
     assert (await client.get("/api/system/logs/secrets")).status_code == 422  # only known names
     system.logs_dir(s).mkdir(parents=True, exist_ok=True)

@@ -32,8 +32,21 @@ def _check_origin(request: Request, x_easyvideo: str | None) -> None:
     origin = request.headers.get("origin")
     if origin is not None and origin not in get_settings().cors_origin_list:
         raise HTTPException(403, "origin not allowed")
-    if x_easyvideo != "chat":
+    if x_easyvideo not in ("chat", "login"):
         raise HTTPException(403, "missing X-EasyVideo header")
+
+
+@router.post("/login", status_code=202)
+async def claude_login(
+    request: Request, x_easyvideo: Annotated[str | None, Header()] = None
+) -> dict[str, str]:
+    """Open a window running `claude auth login` (sign in in the browser it opens)."""
+    _check_origin(request, x_easyvideo)
+    try:
+        await asyncio.to_thread(chat.open_login_window)
+    except (chat.ChatUnavailable, OSError) as e:
+        raise HTTPException(503, str(e)) from e
+    return {"status": "opened"}
 
 
 @router.post(
@@ -51,6 +64,13 @@ async def agent_chat(
     `session_id` of the first answer back to continue the same conversation. With
     `project_id`, the assistant is told which project is open in the editor."""
     _check_origin(request, x_easyvideo)
+    auth = await asyncio.to_thread(chat.auth_status)
+    if not auth["installed"]:
+        raise HTTPException(503, auth["error"] or "không tìm thấy Claude Code")
+    if not auth["logged_in"]:
+        raise HTTPException(
+            503, "Claude Code chưa đăng nhập: vào trang Hệ thống, bấm 'Đăng nhập Claude Code'."
+        )
     message = body.message.strip()
     if body.project_id is not None:
         p = await session.get(Project, body.project_id)

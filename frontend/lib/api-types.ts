@@ -812,6 +812,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claude Login
+         * @description Open a window running `claude auth login` (sign in in the browser it opens).
+         */
+        post: operations["claude_login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/chat": {
         parameters: {
             query?: never;
@@ -1557,6 +1577,28 @@ export interface components {
             replaced: number;
             /** @description New timeline (not dry_run) */
             state?: components["schemas"]["TimelineStateOut"] | null;
+        };
+        /**
+         * ClaudeStatus
+         * @description Claude Code on this machine (for the assistant). Never the token or the email.
+         */
+        ClaudeStatus: {
+            /** Installed */
+            installed: boolean;
+            /** Logged In */
+            logged_in: boolean;
+            /**
+             * Plan
+             * @description e.g. max_5x
+             */
+            plan: string | null;
+            /**
+             * Expires At
+             * @description When the login runs out (ISO time)
+             */
+            expires_at: string | null;
+            /** Error */
+            error: string | null;
         };
         /**
          * ClearCaptions
@@ -2431,6 +2473,7 @@ export interface components {
             gpu: components["schemas"]["GPUStatus"] | null;
             /** Tts Installed */
             tts_installed: boolean;
+            claude: components["schemas"]["ClaudeStatus"];
             /**
              * Disk Free Gb
              * @description Free space on the drive of DATA_DIR
@@ -4715,6 +4758,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentActionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    claude_login: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-easyvideo"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
             /** @description Validation Error */

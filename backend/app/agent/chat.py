@@ -17,6 +17,7 @@ import os
 import shutil
 import subprocess
 import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -49,6 +50,47 @@ def claude_binary() -> str:
             raise ChatUnavailable(f"không chạy được {p.name} an toàn (không thấy claude.exe)")
         return str(exe)
     return str(p)
+
+
+_auth_cache: tuple[float, dict[str, Any]] = (0.0, {})
+
+
+def auth_status(max_age_s: float = 30) -> dict[str, Any]:
+    """Is Claude Code installed and logged in? From `claude auth status --json`, keeping only
+    what the app needs: never the token, nor the email (CLAUDE.md §12, privacy)."""
+    global _auth_cache
+    if time.monotonic() - _auth_cache[0] < max_age_s:
+        return _auth_cache[1]
+    out: dict[str, Any] = {"installed": False, "logged_in": False, "plan": None,
+                           "expires_at": None, "error": None}  # fmt: skip
+    try:
+        exe = claude_binary()
+        no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        r = subprocess.run([exe, "auth", "status", "--json"], capture_output=True, timeout=20,
+                           check=False, creationflags=no_window)  # fmt: skip
+        out["installed"] = True
+        v = json.loads(r.stdout.decode("utf-8", errors="replace") or "{}")
+        out["logged_in"] = bool(v.get("loggedIn"))
+        out["plan"] = v.get("planTier") or v.get("subscriptionType")
+        out["expires_at"] = v.get("loginExpiresAt")
+        if v.get("authMethod") not in (None, "claude.ai"):
+            out["plan"] = f"{out['plan'] or ''} ({v.get('authMethod')})".strip()
+    except ChatUnavailable as e:
+        out["error"] = str(e)
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        out["error"] = f"không đọc được trạng thái đăng nhập: {e}"
+    _auth_cache = (time.monotonic(), out)
+    return out
+
+
+def open_login_window() -> None:
+    """A console window running `claude auth login`: the user signs in in the browser there.
+    The app only starts it; the login stays between the user and Claude Code."""
+    global _auth_cache
+    exe = claude_binary()
+    flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+    subprocess.Popen([exe, "auth", "login"], creationflags=flags, cwd=str(Path.home()))
+    _auth_cache = (0.0, {})  # read it again next time
 
 
 def prepare_workspace(api_url: str) -> Path:

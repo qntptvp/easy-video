@@ -2420,6 +2420,60 @@
         }
       }
     },
+    "/api/agent/login": {
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "Claude Login",
+        "description": "Open a window running `claude auth login` (sign in in the browser it opens).",
+        "operationId": "claude_login",
+        "parameters": [
+          {
+            "name": "x-easyvideo",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Easyvideo"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Claude Login"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agent/chat": {
       "post": {
         "tags": [
@@ -4058,6 +4112,63 @@
           "replaced"
         ],
         "title": "CaptionsFromTranscriptOut"
+      },
+      "ClaudeStatus": {
+        "properties": {
+          "installed": {
+            "type": "boolean",
+            "title": "Installed"
+          },
+          "logged_in": {
+            "type": "boolean",
+            "title": "Logged In"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan",
+            "description": "e.g. max_5x"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At",
+            "description": "When the login runs out (ISO time)"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "installed",
+          "logged_in",
+          "plan",
+          "expires_at",
+          "error"
+        ],
+        "title": "ClaudeStatus",
+        "description": "Claude Code on this machine (for the assistant). Never the token or the email."
       },
       "ClearCaptions": {
         "properties": {
@@ -6198,6 +6309,9 @@
             "type": "boolean",
             "title": "Tts Installed"
           },
+          "claude": {
+            "$ref": "#/components/schemas/ClaudeStatus"
+          },
           "disk_free_gb": {
             "type": "number",
             "title": "Disk Free Gb",
@@ -6220,6 +6334,7 @@
           "queued",
           "gpu",
           "tts_installed",
+          "claude",
           "disk_free_gb",
           "logs"
         ],

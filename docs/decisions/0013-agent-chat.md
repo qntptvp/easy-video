@@ -48,6 +48,12 @@ Bổ sung cho `docs/decisions/0011-agent-via-claude-code.md`: vẫn là Claude C
 - Gửi chuỗi `a & b | c > d "e"` qua stdin: chép lại nguyên văn.
 - Trong editor ở 1366×768: tab Trợ lý hiện đúng, trợ lý biết project đang mở.
 
+## Đăng nhập trên máy khác
+
+- Trang Hệ thống đọc `claude auth status --json` và chỉ giữ: đã cài chưa, đã đăng nhập chưa, gói, hạn phiên. Không giữ token hay email.
+- Chưa đăng nhập thì có nút **Đăng nhập Claude Code** (`POST /api/agent/login`, cùng cách kiểm tra Origin và header như chat). Nút mở cửa sổ chạy `claude auth login`, rồi người dùng đăng nhập trên trình duyệt. App chỉ mở cửa sổ đó, không đi qua bước đăng nhập.
+- Chat từ chối khi chưa đăng nhập, kèm câu chỉ sang trang Hệ thống.
+
 ## Hạn mức (tra 2026-11-28)
 
 - Chat dùng hạn mức của **Claude Code** trong gói Max. Theo trang hỗ trợ của Anthropic, phần này dùng chung với claude.ai: mỗi 5 giờ có một mức, và mỗi tuần có một mức. Với Cowork, tài liệu cho gói cá nhân không nói rõ.

@@ -88,11 +88,35 @@ async def client(db: None) -> AsyncIterator[httpx.AsyncClient]:
         yield c
 
 
+LOGGED_IN = {"installed": True, "logged_in": True, "plan": "max_5x", "expires_at": None,
+             "error": None}  # fmt: skip
+
+
+def test_auth_status_keeps_no_secrets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    exe = tmp_path / "claude.exe"
+    exe.write_bytes(b"")
+    monkeypatch.setenv("CLAUDE_BIN", str(exe))
+    raw = {"loggedIn": True, "authMethod": "claude.ai", "email": "x@y.z", "planTier": "max_5x",
+           "loginExpiresAt": "2026-12-23T16:37:10Z", "orgId": "o"}  # fmt: skip
+
+    class R:
+        stdout = json.dumps(raw).encode()
+
+    monkeypatch.setattr(chat.subprocess, "run", lambda *a, **k: R())
+    st = chat.auth_status(max_age_s=0)
+    assert st == {"installed": True, "logged_in": True, "plan": "max_5x",
+                  "expires_at": "2026-12-23T16:37:10Z", "error": None}  # fmt: skip
+    monkeypatch.delenv("CLAUDE_BIN")
+    monkeypatch.setattr(chat.shutil, "which", lambda *_: None)
+    assert chat.auth_status(max_age_s=0)["installed"] is False
+
+
 @pytest.mark.db
 async def test_chat_endpoint_streams_and_guards(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(chat, "Run", FakeRun)
+    monkeypatch.setattr(chat, "auth_status", lambda *a, **k: LOGGED_IN)
     body = {"message": "chào"}
     url = "/api/agent/chat"
     no_header = await client.post(url, json=body, headers={"Origin": ORIGIN})
@@ -124,3 +148,12 @@ async def test_chat_endpoint_streams_and_guards(
     monkeypatch.setattr(chat, "Run", unavailable)
     r = await client.post(url, headers=H, json=body)
     assert r.status_code == 503 and "Claude Code" in r.json()["detail"]
+
+    monkeypatch.setattr(chat, "auth_status", lambda *a, **k: {**LOGGED_IN, "logged_in": False})
+    r = await client.post(url, headers=H, json=body)
+    assert r.status_code == 503 and "đăng nhập" in r.json()["detail"]
+    opened: list[bool] = []
+    monkeypatch.setattr(chat, "open_login_window", lambda: opened.append(True))
+    assert (await client.post("/api/agent/login", headers={"Origin": ORIGIN})).status_code == 403
+    r = await client.post("/api/agent/login", headers={**H, "X-EasyVideo": "login"})
+    assert r.status_code == 202 and opened == [True]
