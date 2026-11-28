@@ -137,6 +137,8 @@ docker-compose.yml
 | 3. Agent | A1–A4 bằng Claude Code của người dùng qua MCP server (`docs/agent-scope-proposal.md` mục 7, `docs/decisions/0011-agent-via-claude-code.md`) | Xong 2026-11-28 (bước 1–4; người dùng thử trên Kinmedai) |
 | 4. YouTube | Upload, hẹn lịch, bình luận, có bước duyệt | Chưa |
 
+Lời đọc cho video không tiếng (AI xem hình → phụ đề → TTS OmniVoice): `docs/narration-proposal.md` (chờ duyệt).
+
 Định hướng dài hạn: `docs/decisions/0006-product-direction.md`. Lớp AI tạo sinh: `docs/generative-proposal.md` (đã duyệt: local trước, API ngoài tuỳ chọn; làm sau giai đoạn 2b, trên máy chính).
 
 Chỉ làm giai đoạn đang ghi "Đang làm". Không dựng sẵn code cho giai đoạn sau, trừ việc giữ đúng các nguyên tắc ở mục 4.
