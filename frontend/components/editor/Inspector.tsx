@@ -30,6 +30,7 @@ import { fullStyle, SWATCHES, TITLE_FONTS, type TitleStyleLike } from "@/lib/tit
 
 import ColorField from "@/components/ui/ColorField";
 import Field from "@/components/ui/Field";
+import VolumeField from "@/components/ui/VolumeField";
 import IconButton from "@/components/ui/IconButton";
 import Section from "@/components/ui/Section";
 import TextField from "@/components/ui/TextField";
@@ -233,15 +234,9 @@ function ClipProps({
         </div>
       </Section>
       <Section title="Âm thanh">
-        <Field
+        <VolumeField
           label="Âm lượng"
-          unit="dB"
           value={c.volume_db ?? 0}
-          min={-60}
-          max={12}
-          step={0.5}
-          decimals={1}
-          hint="0 = giữ nguyên, −6 ≈ nhỏ một nửa"
           onCommit={(v) => void run([{ op: "set_clip_volume", clip_id: c.id, volume_db: v }])}
         />
       </Section>
@@ -414,14 +409,9 @@ function ItemProps({
       )}
       {!still && (
         <Section title="Âm thanh">
-          <Field
+          <VolumeField
             label="Âm lượng"
-            unit="dB"
             value={item.volume_db ?? 0}
-            min={-60}
-            max={12}
-            step={0.5}
-            decimals={1}
             onCommit={(v) => void run([{ op: "set_item_audio", item_id: item.id, volume_db: v }])}
           />
           <div className="insp-grid">

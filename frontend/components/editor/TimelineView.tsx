@@ -28,10 +28,12 @@ import { ASSET_DRAG, isAssetDrag, nearestBoundary } from "@/lib/dnd";
 
 import IconButton from "@/components/ui/IconButton";
 
-import { LaneHead, TrackHeader } from "./TrackHeader";
+import { LaneHead, MainTrackControls, TrackHeader } from "./TrackHeader";
 
 type Props = {
   placed: PlacedClip[];
+  orderLocked: boolean; // main-track clips cannot be dragged to another place
+  onToggleOrderLock: () => void;
   durationMs: number;
   playheadMs: number;
   markIn: number | null;
@@ -310,7 +312,14 @@ export default function TimelineView(p: Props) {
         </div>
 
         <div className="tl-row tl-row-main">
-          <LaneHead kind="main" name="Mạch chính" />
+          <LaneHead kind="main" name="Mạch chính">
+            <MainTrackControls
+              clips={p.placed.map((pc) => pc.clip)}
+              run={p.run}
+              orderLocked={p.orderLocked}
+              onToggleOrderLock={p.onToggleOrderLock}
+            />
+          </LaneHead>
           <div className="tl-track" style={{ width: widthPx }} {...dropHandlers({ kind: "main" })} {...emptyScrub}>
             {shown.map((pc) => {
               const asset = p.assets.get(pc.clip.asset_id);
@@ -326,8 +335,8 @@ export default function TimelineView(p: Props) {
                     width: Math.max((pc.end - pc.start) * pxPerMs, 2),
                     background: assetColor(pc.clip.asset_id),
                   }}
-                  title={`${asset?.original_name ?? pc.clip.asset_id}\nnguồn ${formatMs(pc.clip.in_ms)} → ${formatMs(pc.clip.out_ms)}\nkéo thả để đổi thứ tự`}
-                  draggable={!trim}
+                  title={`${asset?.original_name ?? pc.clip.asset_id}\nnguồn ${formatMs(pc.clip.in_ms)} → ${formatMs(pc.clip.out_ms)}\n${p.orderLocked ? "thứ tự đang khoá (ổ khoá ở đầu làn)" : "kéo thả để đổi thứ tự"}`}
+                  draggable={!trim && !p.orderLocked}
                   onDragStart={(e) => {
                     if (trim) return e.preventDefault();
                     setDragId(pc.clip.id);

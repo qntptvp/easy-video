@@ -2,8 +2,10 @@
 
 import { useRef, useState } from "react";
 
-import { api, errorMessage, voiceSampleUrl, type Job, type Schemas } from "@/lib/api";
+import { api, errorMessage, voiceSampleUrl, type Job, type Operation, type Schemas } from "@/lib/api";
+import { allClipsVolume, commonVolume, type VolumeClip } from "@/lib/clip-volume";
 import { formatMs } from "@/lib/timeline-math";
+import VolumeField from "@/components/ui/VolumeField";
 
 export type Voice = Schemas["VoiceOut"];
 export type Narration = Schemas["NarrationOut"];
@@ -22,6 +24,8 @@ type Props = {
   onStart: (body: Schemas["NarrateIn"]) => Promise<void>;
   onError: (msg: string, kind?: "error" | "info") => void;
   onClose: () => void;
+  clips: VolumeClip[]; // main track, for the volume of the original sound under the reading
+  run: (ops: Operation[]) => Promise<boolean>;
 };
 
 const MIN_SAMPLE = 3000;
@@ -148,6 +152,17 @@ export default function NarrateBar(p: Props) {
         {counts.stale > 0 && `, ${counts.stale} đã sửa chữ`}
         {counts.too_long > 0 && `, ${counts.too_long} dài quá (rút gọn chữ rồi đọc lại)`}
       </span>
+      <span className="tl-sep" aria-hidden="true" />
+      <VolumeField
+        label="Tiếng gốc"
+        value={commonVolume(p.clips) ?? 0}
+        disabled={!p.clips.length}
+        hint="Âm lượng mọi clip ở mạch chính (tiếng gốc dưới lời đọc). Nút loa: tắt hẳn. Hoàn tác được"
+        onCommit={(db) => {
+          const ops = allClipsVolume(p.clips, db);
+          if (ops.length) void p.run(ops);
+        }}
+      />
       <span className="tl-sep" aria-hidden="true" />
       <input
         value={voiceName}

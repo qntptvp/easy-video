@@ -125,6 +125,7 @@ const OVERLAY_TRACK = "Lớp phủ";
 type AssetTranscript = { segments: TranscriptSegmentLike[]; language: string | null; model: string };
 
 const VOICE_KEY = "easyvideo.voice"; // the chosen TTS voice (per browser)
+const LOCK_KEY = "easyvideo.lockOrder"; // main-track clip order locked against drags ("0" = unlocked)
 
 export default function Editor({ projectId }: { projectId: string }) {
   const [project, setProject] = useState<Project | null>(null);
@@ -144,6 +145,7 @@ export default function Editor({ projectId }: { projectId: string }) {
   const [silenceOpen, setSilenceOpen] = useState(false);
   const [fillerOpen, setFillerOpen] = useState(false);
   const [narrateOpen, setNarrateOpen] = useState(false);
+  const [orderLocked, setOrderLocked] = useState(true);
   const [tts, setTts] = useState<TTSStatus | null>(null);
   const [voices, setVoices] = useState<Voice[]>([]);
   const [voiceId, setVoiceIdState] = useState<string | null>(null);
@@ -319,6 +321,18 @@ export default function Editor({ projectId }: { projectId: string }) {
         .then(({ data }) => data && setNarration(data)),
     [projectId],
   );
+  const toggleOrderLock = useCallback(
+    () =>
+      setOrderLocked((v) => {
+        try {
+          window.localStorage.setItem(LOCK_KEY, v ? "0" : "1");
+        } catch {
+          // storage unavailable: the choice is just not remembered
+        }
+        return !v;
+      }),
+    [],
+  );
   const loadVoices = useCallback(() => api.GET("/api/voices").then(({ data }) => data && setVoices(data)), []);
   const setVoiceId = useCallback((id: string | null) => {
     setVoiceIdState(id);
@@ -339,6 +353,11 @@ export default function Editor({ projectId }: { projectId: string }) {
     // read after mount: localStorage does not exist during server rendering
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setVoiceIdState(saved);
+    try {
+      setOrderLocked(window.localStorage.getItem(LOCK_KEY) !== "0");
+    } catch {
+      // ignore
+    }
     void api.GET("/api/tts/status").then(({ data }) => data && setTts(data));
     void loadVoices();
   }, [loadVoices]);
@@ -1455,6 +1474,8 @@ export default function Editor({ projectId }: { projectId: string }) {
             onStart={startNarrate}
             onError={notify}
             onClose={() => setNarrateOpen(false)}
+            clips={timeline?.main.clips ?? []}
+            run={run}
           />
         )}
         {fillerOpen && state && (
@@ -1472,6 +1493,8 @@ export default function Editor({ projectId }: { projectId: string }) {
         )}
         <TimelineView
           placed={placed}
+          orderLocked={orderLocked}
+          onToggleOrderLock={toggleOrderLock}
           durationMs={duration}
           playheadMs={playhead}
           markIn={markIn}

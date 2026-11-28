@@ -1877,3 +1877,37 @@ button svg {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* ---------- volume: slider with − / + and mute ---------- */
+.volume-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.volume-field.disabled {
+  opacity: 0.5;
+}
+
+.volume-field .field-label {
+  margin-right: var(--sp-1);
+  cursor: default;
+  white-space: nowrap;
+}
+
+.volume-field input[type="range"] {
+  width: 110px;
+}
+
+.volume-field .icon-btn {
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+}
+
+.volume-value {
+  min-width: 48px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-sm);
+}
