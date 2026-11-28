@@ -2581,6 +2581,88 @@
         }
       }
     },
+    "/api/system": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Status",
+        "operationId": "status",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/logs/{name}": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Log Tail",
+        "description": "The end of one service's log (written when scripts\\start.ps1 runs it hidden).",
+        "operationId": "log_tail",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "api",
+                "worker-cpu",
+                "worker-gpu",
+                "frontend"
+              ],
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "lines",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2000,
+              "minimum": 10,
+              "default": 300,
+              "title": "Lines"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -4006,6 +4088,34 @@
         "title": "FillerRule",
         "description": "Which transcript words the automatic filler cut removes.\n\n\"à\"/\"a\"/\"ạ\" are NOT in the default list: in Vietnamese they are often real particles\n(\"vậy à?\", \"dạ\"), not hesitation sounds."
       },
+      "GPUStatus": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "memory_used_mb": {
+            "type": "integer",
+            "title": "Memory Used Mb"
+          },
+          "memory_total_mb": {
+            "type": "integer",
+            "title": "Memory Total Mb"
+          },
+          "utilization": {
+            "type": "integer",
+            "title": "Utilization"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "memory_used_mb",
+          "memory_total_mb",
+          "utilization"
+        ],
+        "title": "GPUStatus"
+      },
       "GlossaryIn": {
         "properties": {
           "text": {
@@ -4335,6 +4445,32 @@
           "finished_at"
         ],
         "title": "JobOut"
+      },
+      "LogOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "path",
+          "lines"
+        ],
+        "title": "LogOut"
       },
       "MainTrack": {
         "properties": {
@@ -5762,6 +5898,73 @@
         ],
         "title": "SplitClip",
         "description": "Split the clip under timeline time `at_ms` into two clips."
+      },
+      "SystemOut": {
+        "properties": {
+          "api_pid": {
+            "type": "integer",
+            "title": "Api Pid"
+          },
+          "db_ok": {
+            "type": "boolean",
+            "title": "Db Ok"
+          },
+          "workers": {
+            "items": {
+              "$ref": "#/components/schemas/WorkerStatus"
+            },
+            "type": "array",
+            "title": "Workers"
+          },
+          "queued": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Queued",
+            "description": "Jobs waiting per queue"
+          },
+          "gpu": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GPUStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tts_installed": {
+            "type": "boolean",
+            "title": "Tts Installed"
+          },
+          "disk_free_gb": {
+            "type": "number",
+            "title": "Disk Free Gb",
+            "description": "Free space on the drive of DATA_DIR"
+          },
+          "logs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Logs",
+            "description": "Names of the log files that exist"
+          }
+        },
+        "type": "object",
+        "required": [
+          "api_pid",
+          "db_ok",
+          "workers",
+          "queued",
+          "gpu",
+          "tts_installed",
+          "disk_free_gb",
+          "logs"
+        ],
+        "title": "SystemOut",
+        "description": "What runs on this machine, for the \"Hệ thống\" panel."
       },
       "TTSStatusOut": {
         "properties": {
@@ -7195,6 +7398,67 @@
           "created_at"
         ],
         "title": "VoiceOut"
+      },
+      "WorkerStatus": {
+        "properties": {
+          "queue": {
+            "type": "string",
+            "enum": [
+              "cpu",
+              "gpu"
+            ],
+            "title": "Queue"
+          },
+          "alive": {
+            "type": "boolean",
+            "title": "Alive"
+          },
+          "pid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pid"
+          },
+          "seen_s_ago": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seen S Ago",
+            "description": "Seconds since its last heartbeat"
+          },
+          "job": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job",
+            "description": "The job it is running: id, kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "queue",
+          "alive",
+          "pid",
+          "seen_s_ago",
+          "job"
+        ],
+        "title": "WorkerStatus"
       }
     }
   }

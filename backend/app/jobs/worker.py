@@ -24,7 +24,9 @@ from app.db import get_engine, get_sessionmaker
 from app.jobs import queue as q
 from app.jobs.handlers import HANDLERS, JobContext, PermanentJobError
 from app.media.ffmpeg import FFmpegCancelled
+from app.media.tts import TTSCancelled
 from app.models import Job
+from app.services import system
 
 logger = logging.getLogger("worker")
 
@@ -107,7 +109,7 @@ async def run_job(job: Job, settings: Settings, sm: async_sessionmaker[AsyncSess
             finished_at=q.now(),
         )
         logger.info("job %s succeeded", job_id)
-    except (FFmpegCancelled, JobCancelled, TranscriptionCancelled):
+    except (FFmpegCancelled, JobCancelled, TranscriptionCancelled, TTSCancelled):
         await _update_job(sm, job_id, status="cancelled", message="cancelled", finished_at=q.now())
         logger.info("job %s cancelled", job_id)
     except Exception as e:
@@ -152,6 +154,15 @@ async def run_worker(queue: q.Queue, *, once: bool = False) -> None:
             await lock_conn.close()
             raise SystemExit("another gpu worker is already running — only one is allowed")
     logger.info("worker %s started (data dir %s)", worker_id, settings.data_dir)
+    current: dict[str, Any] | None = None  # the job being run, for the heartbeat
+
+    async def heartbeat() -> None:
+        while True:
+            with contextlib.suppress(OSError):
+                system.write_heartbeat(settings, queue, current)
+            await asyncio.sleep(system.HEARTBEAT_S)
+
+    beat = None if once else asyncio.create_task(heartbeat())
     try:
         while True:
             async with sm() as session:
@@ -159,7 +170,13 @@ async def run_worker(queue: q.Queue, *, once: bool = False) -> None:
                     logger.warning("job %s lost its worker → %s", row[0], row[1])
                 job = await q.claim(session, queue, worker_id)
             if job is not None:
-                await run_job(job, settings, sm)
+                current = {"id": str(job.id), "kind": job.kind}
+                if not once:
+                    system.write_heartbeat(settings, queue, current)
+                try:
+                    await run_job(job, settings, sm)
+                finally:
+                    current = None
                 if once:
                     return
                 continue
@@ -167,6 +184,10 @@ async def run_worker(queue: q.Queue, *, once: bool = False) -> None:
                 return
             await asyncio.sleep(settings.worker_poll_interval_s)
     finally:
+        if beat is not None:
+            beat.cancel()
+            with contextlib.suppress(OSError):
+                (system.run_dir(settings) / f"worker-{queue}.json").unlink(missing_ok=True)
         if lock_conn is not None:
             # close() only returns the connection to the pool; the lock lives on the session.
             with contextlib.suppress(Exception):

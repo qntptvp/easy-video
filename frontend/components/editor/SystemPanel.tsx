@@ -1,0 +1,160 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { api, errorMessage, type Schemas } from "@/lib/api";
+
+type System = Schemas["SystemOut"];
+type LogName = "api" | "worker-cpu" | "worker-gpu" | "frontend";
+
+const LOG_LABEL: Record<LogName, string> = {
+  api: "API",
+  "worker-cpu": "Worker CPU",
+  "worker-gpu": "Worker GPU",
+  frontend: "Giao diện",
+};
+const JOB_LABEL: Record<string, string> = {
+  ingest_asset: "nhập file",
+  analyze_asset: "phân tích",
+  transcribe_asset: "chép lời",
+  render: "render",
+  narrate: "đọc phụ đề",
+};
+
+/** Is everything that should run actually running? (for the dot on the top-bar button) */
+export function systemHealthy(s: System | null): boolean | null {
+  if (!s) return null;
+  return s.db_ok && s.workers.every((w) => w.alive);
+}
+
+function Row({ ok, name, children }: { ok: boolean | null; name: string; children: React.ReactNode }) {
+  return (
+    <tr>
+      <td>
+        <span className={`dot ${ok === null ? "" : ok ? "dot-ok" : "dot-bad"}`} aria-hidden="true" />
+        {name}
+      </td>
+      <td>
+        <span className="sr-only">{ok === null ? "" : ok ? "chạy: " : "lỗi: "}</span>
+        {children}
+      </td>
+    </tr>
+  );
+}
+
+/** "Hệ thống": the services on this machine (API, workers, Postgres, GPU, TTS) and their logs. */
+export default function SystemPanel() {
+  const [sys, setSys] = useState<System | null>(null);
+  const [down, setDown] = useState<string | null>(null);
+  const [log, setLog] = useState<LogName>("api");
+  const [lines, setLines] = useState<string[] | null>(null);
+  const [logError, setLogError] = useState<string | null>(null);
+  const pre = useRef<HTMLPreElement>(null);
+
+  const load = useCallback(
+    () =>
+      api.GET("/api/system").then(
+        ({ data, error }) => {
+          setSys(data ?? null);
+          setDown(data ? null : errorMessage(error));
+        },
+        (e: unknown) => {
+          setSys(null);
+          setDown(`Không kết nối được API: ${String(e)}`);
+        },
+      ),
+    [],
+  );
+  const loadLog = useCallback(
+    (name: LogName) =>
+      api
+        .GET("/api/system/logs/{name}", { params: { path: { name }, query: { lines: 300 } } })
+        .then(({ data, error }) => {
+          setLines(data?.lines ?? null);
+          setLogError(data ? null : errorMessage(error));
+        }),
+    [],
+  );
+
+  useEffect(() => {
+    void load();
+    const t = window.setInterval(() => void load(), 3000);
+    return () => window.clearInterval(t);
+  }, [load]);
+  useEffect(() => {
+    void loadLog(log);
+  }, [log, loadLog]);
+  useEffect(() => {
+    if (pre.current) pre.current.scrollTop = pre.current.scrollHeight;
+  }, [lines]);
+
+  const workers = new Map((sys?.workers ?? []).map((w) => [w.queue, w]));
+  const worker = (q: "cpu" | "gpu", name: string) => {
+    const w = workers.get(q);
+    const job = w?.job as { kind?: string } | null | undefined;
+    const waiting = sys?.queued[q] ?? 0;
+    return (
+      <Row ok={sys ? !!w?.alive : null} name={name}>
+        {!w?.alive
+          ? "không chạy — chạy lại scripts\\start.ps1"
+          : job?.kind
+            ? `đang ${JOB_LABEL[job.kind] ?? job.kind}`
+            : "rảnh"}
+        {waiting > 0 && ` · ${waiting} việc đang chờ`}
+      </Row>
+    );
+  };
+
+  return (
+    <div className="system-panel">
+      <strong>Hệ thống</strong>
+      {down ? (
+        <p className="error">{down}. Chạy lại scripts\start.ps1.</p>
+      ) : (
+        <table className="system-table">
+          <tbody>
+            <Row ok={sys ? true : null} name="API">
+              {sys ? `chạy (PID ${sys.api_pid})` : "…"}
+            </Row>
+            <Row ok={sys ? sys.db_ok : null} name="Postgres">
+              {sys ? (sys.db_ok ? "kết nối được" : "không kết nối được — bật Docker Desktop") : "…"}
+            </Row>
+            {worker("cpu", "Worker CPU")}
+            {worker("gpu", "Worker GPU")}
+            <Row ok={sys ? !!sys.gpu : null} name="GPU">
+              {sys?.gpu
+                ? `${sys.gpu.name} · ${(sys.gpu.memory_used_mb / 1024).toFixed(1)}/${(sys.gpu.memory_total_mb / 1024).toFixed(1)} GB · ${sys.gpu.utilization}%`
+                : "không thấy GPU NVIDIA (render và chép lời chạy bằng CPU, chậm hơn)"}
+            </Row>
+            <Row ok={sys ? sys.tts_installed : null} name="Giọng đọc">
+              {sys?.tts_installed ? "đã cài" : "chưa cài (cd tts; uv sync)"}
+            </Row>
+            <Row ok={sys ? sys.disk_free_gb > 10 : null} name="Ổ đĩa">
+              {sys ? `còn trống ${sys.disk_free_gb} GB` : "…"}
+            </Row>
+          </tbody>
+        </table>
+      )}
+      <div className="row" style={{ marginTop: "var(--sp-2)" }}>
+        <label className="row">
+          Log
+          <select value={log} onChange={(e) => setLog(e.target.value as LogName)} aria-label="Log của dịch vụ">
+            {(Object.keys(LOG_LABEL) as LogName[]).map((n) => (
+              <option key={n} value={n}>
+                {LOG_LABEL[n]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button onClick={() => void loadLog(log)}>Tải lại</button>
+      </div>
+      {logError ? (
+        <p className="muted">{logError}</p>
+      ) : (
+        <pre ref={pre} className="system-log mono">
+          {(lines ?? []).join("\n") || "…"}
+        </pre>
+      )}
+    </div>
+  );
+}

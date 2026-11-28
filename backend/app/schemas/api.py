@@ -321,3 +321,40 @@ class NarrationOut(BaseModel):
 
     track_id: str | None
     lines: list[NarrationLineOut]
+
+
+# ---------------------------------------------------------------- system status
+
+
+class WorkerStatus(BaseModel):
+    queue: Literal["cpu", "gpu"]
+    alive: bool
+    pid: int | None
+    seen_s_ago: float | None = Field(description="Seconds since its last heartbeat")
+    job: dict[str, Any] | None = Field(description="The job it is running: id, kind")
+
+
+class GPUStatus(BaseModel):
+    name: str
+    memory_used_mb: int
+    memory_total_mb: int
+    utilization: int
+
+
+class SystemOut(BaseModel):
+    """What runs on this machine, for the "Hệ thống" panel."""
+
+    api_pid: int
+    db_ok: bool
+    workers: list[WorkerStatus]
+    queued: dict[str, int] = Field(description="Jobs waiting per queue")
+    gpu: GPUStatus | None
+    tts_installed: bool
+    disk_free_gb: float = Field(description="Free space on the drive of DATA_DIR")
+    logs: list[str] = Field(description="Names of the log files that exist")
+
+
+class LogOut(BaseModel):
+    name: str
+    path: str
+    lines: list[str]

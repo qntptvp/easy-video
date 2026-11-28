@@ -891,6 +891,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Status */
+        get: operations["status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/logs/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Log Tail
+         * @description The end of one service's log (written when scripts\start.ps1 runs it hidden).
+         */
+        get: operations["log_tail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -1608,6 +1645,17 @@ export interface components {
              */
             padding_ms: number;
         };
+        /** GPUStatus */
+        GPUStatus: {
+            /** Name */
+            name: string;
+            /** Memory Used Mb */
+            memory_used_mb: number;
+            /** Memory Total Mb */
+            memory_total_mb: number;
+            /** Utilization */
+            utilization: number;
+        };
         /** GlossaryIn */
         GlossaryIn: {
             /** Text */
@@ -1738,6 +1786,15 @@ export interface components {
             started_at: string | null;
             /** Finished At */
             finished_at: string | null;
+        };
+        /** LogOut */
+        LogOut: {
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Lines */
+            lines: string[];
         };
         /** MainTrack */
         MainTrack: {
@@ -2262,6 +2319,38 @@ export interface components {
             op: "split_clip";
             /** At Ms */
             at_ms: number;
+        };
+        /**
+         * SystemOut
+         * @description What runs on this machine, for the "Hệ thống" panel.
+         */
+        SystemOut: {
+            /** Api Pid */
+            api_pid: number;
+            /** Db Ok */
+            db_ok: boolean;
+            /** Workers */
+            workers: components["schemas"]["WorkerStatus"][];
+            /**
+             * Queued
+             * @description Jobs waiting per queue
+             */
+            queued: {
+                [key: string]: number;
+            };
+            gpu: components["schemas"]["GPUStatus"] | null;
+            /** Tts Installed */
+            tts_installed: boolean;
+            /**
+             * Disk Free Gb
+             * @description Free space on the drive of DATA_DIR
+             */
+            disk_free_gb: number;
+            /**
+             * Logs
+             * @description Names of the log files that exist
+             */
+            logs: string[];
         };
         /** TTSStatusOut */
         TTSStatusOut: {
@@ -2933,6 +3022,30 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** WorkerStatus */
+        WorkerStatus: {
+            /**
+             * Queue
+             * @enum {string}
+             */
+            queue: "cpu" | "gpu";
+            /** Alive */
+            alive: boolean;
+            /** Pid */
+            pid: number | null;
+            /**
+             * Seen S Ago
+             * @description Seconds since its last heartbeat
+             */
+            seen_s_ago: number | null;
+            /**
+             * Job
+             * @description The job it is running: id, kind
+             */
+            job: {
+                [key: string]: unknown;
+            } | null;
         };
     };
     responses: never;
@@ -4646,6 +4759,59 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemOut"];
+                };
+            };
+        };
+    };
+    log_tail: {
+        parameters: {
+            query?: {
+                lines?: number;
+            };
+            header?: never;
+            path: {
+                name: "api" | "worker-cpu" | "worker-gpu" | "frontend";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogOut"];
+                };
             };
             /** @description Validation Error */
             422: {

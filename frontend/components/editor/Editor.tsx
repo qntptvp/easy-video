@@ -8,6 +8,7 @@ import {
   Download,
   FileText,
   FolderOpen,
+  Activity,
   Keyboard,
   PanelRight,
   Maximize,
@@ -31,6 +32,7 @@ import CaptionOverlay from "./CaptionOverlay";
 import CaptionsPanel from "./CaptionsPanel";
 import FillerCutBar from "./FillerCutBar";
 import NarrateBar, { type Narration, type TTSStatus, type Voice } from "./NarrateBar";
+import SystemPanel, { systemHealthy } from "./SystemPanel";
 import Inspector, { type Selection } from "./Inspector";
 import OverlayLayer from "./OverlayLayer";
 import PreviewFrame from "./PreviewFrame";
@@ -147,6 +149,7 @@ export default function Editor({ projectId }: { projectId: string }) {
   const [voices, setVoices] = useState<Voice[]>([]);
   const [voiceId, setVoiceIdState] = useState<string | null>(null);
   const [narration, setNarration] = useState<Narration | null>(null);
+  const [healthy, setHealthy] = useState<boolean | null>(null); // all services running?
   const [previewCuts, setPreviewCuts] = useState<{ start_ms: number; end_ms: number }[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [transcripts, setTranscripts] = useState<Map<string, AssetTranscript | null>>(new Map());
@@ -470,6 +473,17 @@ export default function Editor({ projectId }: { projectId: string }) {
         .then(({ error }) => (error ? notify(errorMessage(error)) : void loadJobs())),
     [notify, loadJobs],
   );
+  // the dot on the "Hệ thống" button: are the API, Postgres and both workers up?
+  useEffect(() => {
+    const check = () =>
+      api.GET("/api/system").then(
+        ({ data }) => setHealthy(data ? systemHealthy(data) : false),
+        () => setHealthy(false),
+      );
+    void check();
+    const t = window.setInterval(() => void check(), 15000);
+    return () => window.clearInterval(t);
+  }, []);
   const version = state?.version;
   useEffect(() => {
     if (version !== undefined) void loadNarration();
@@ -1004,6 +1018,23 @@ export default function Editor({ projectId }: { projectId: string }) {
           <Redo2 size={15} aria-hidden="true" /> Làm lại
         </button>
         <span style={{ flex: 1 }} />
+        <Menu
+          label={
+            healthy === false
+              ? "Hệ thống: có dịch vụ không chạy — bấm để xem"
+              : "Hệ thống: trạng thái API, worker, GPU và log"
+          }
+          trigger={
+            <>
+              <Activity size={16} aria-hidden="true" />
+              {healthy !== null && <span className={`dot ${healthy ? "dot-ok" : "dot-bad"}`} aria-hidden="true" />}
+            </>
+          }
+          align="end"
+          popClassName="system-pop"
+        >
+          <SystemPanel />
+        </Menu>
         <Menu label="Phím tắt" trigger={<Keyboard size={16} aria-hidden="true" />} align="end" popClassName="keys-pop">
           <table className="keys">
             <tbody>

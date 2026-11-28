@@ -1,13 +1,17 @@
-# Start API, cpu worker, gpu worker and the frontend, each in its own window.
-#   powershell -ExecutionPolicy Bypass -File scripts\start.ps1          # frontend in dev mode
-#   powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -Prod    # build + next start (faster UI)
+# Start API, cpu worker, gpu worker and the frontend.
+# By default they run HIDDEN (no console windows); their output goes to data\logs\<name>.log and
+# their status is shown in the editor (button "He thong" in the top bar). Stop: scripts\stop.ps1.
+#   powershell -ExecutionPolicy Bypass -File scripts\start.ps1            # frontend in dev mode
+#   powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -Prod      # build + next start (faster UI)
 #   powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -NoDocker  # Postgres installed natively
-param([switch]$Prod, [switch]$NoDocker)
+#   powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -Windows   # old way: one window each
+param([switch]$Prod, [switch]$NoDocker, [switch]$Windows)
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 $Backend = Join-Path $Root "backend"
 $Frontend = Join-Path $Root "frontend"
+. (Join-Path $PSScriptRoot "services.ps1")
 
 function Fail($msg) {
     Write-Host ""
@@ -18,6 +22,17 @@ function Fail($msg) {
 function Test-DockerReady {
     docker info *> $null
     return $LASTEXITCODE -eq 0
+}
+
+# what an earlier start left running is stopped first, so nothing runs twice
+$stopped = Stop-EasyVideoServices $Root
+if ($stopped -gt 0) { Write-Host "Da tat $stopped dich vu cu." }
+foreach ($port in 8000, 3000) {
+    $busy = Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue
+    if ($busy) {
+        $owner = (Get-CimInstance Win32_Process -Filter "ProcessId=$($busy[0].OwningProcess)").CommandLine
+        Fail "cong $port dang bi chiem (PID $($busy[0].OwningProcess): $owner). Tat chuong trinh do roi chay lai."
+    }
 }
 
 if (-not $NoDocker) {
@@ -45,21 +60,49 @@ if (-not $NoDocker) {
     Write-Host "Postgres san sang."
 }
 
-function Start-Window($title, $dir, $cmd) {
-    Start-Process powershell -WorkingDirectory $dir -ArgumentList @(
-        "-NoExit", "-Command", "`$Host.UI.RawUI.WindowTitle = '$title'; $cmd"
-    )
-}
+$frontendCmd = if ($Prod) { "pnpm build && pnpm start" } else { "pnpm dev" }
+$services = @(
+    @{ Name = "api";        Dir = $Backend;  Cmd = "uv run alembic upgrade head && uv run uvicorn app.main:app --host 127.0.0.1 --port 8000" },
+    @{ Name = "worker-cpu"; Dir = $Backend;  Cmd = "uv run python -m app.jobs.worker --queue cpu" },
+    @{ Name = "worker-gpu"; Dir = $Backend;  Cmd = "uv run python -m app.jobs.worker --queue gpu" },
+    @{ Name = "frontend";   Dir = $Frontend; Cmd = $frontendCmd }
+)
 
-Start-Window "easy-video API"        $Backend  "uv run alembic upgrade head; uv run uvicorn app.main:app --host 127.0.0.1 --port 8000"
-Start-Window "easy-video worker cpu" $Backend  "uv run python -m app.jobs.worker --queue cpu"
-Start-Window "easy-video worker gpu" $Backend  "uv run python -m app.jobs.worker --queue gpu"
-if ($Prod) {
-    Start-Window "easy-video frontend" $Frontend "pnpm build; pnpm start"
+if ($Windows) {
+    foreach ($s in $services) {
+        $cmd = $s.Cmd -replace "&&", ";"
+        Start-Process powershell -WorkingDirectory $s.Dir -ArgumentList @(
+            "-NoExit", "-Command", "`$Host.UI.RawUI.WindowTitle = 'easy-video $($s.Name)'; $cmd"
+        )
+    }
 } else {
-    Start-Window "easy-video frontend" $Frontend "pnpm dev"
+    $logs = Get-EasyVideoLogDir $Root
+    $env:PYTHONIOENCODING = "utf-8"  # logs are read as UTF-8 by the "He thong" panel
+    $env:PYTHONUNBUFFERED = "1"      # lines reach the log at once
+    $started = @()
+    foreach ($s in $services) {
+        $log = Join-Path $logs "$($s.Name).log"
+        Move-OldLog $log
+        [System.IO.File]::AppendAllText($log, "===== $(Get-Date -Format s) start: $($s.Cmd)`r`n")  # no BOM
+        # cmd.exe redirects the raw bytes (PowerShell 5.1 would write UTF-16)
+        $p = Start-Process cmd.exe -WorkingDirectory $s.Dir -WindowStyle Hidden -PassThru `
+            -ArgumentList "/d", "/c", "$($s.Cmd) >> `"$log`" 2>&1"
+        $started += @{ name = $s.Name; pid = $p.Id }
+    }
+    Save-EasyVideoServices $Root $started
+    Write-Host "Da bat an 4 dich vu. Log: $logs"
+    Write-Host "Trang thai: nut 'He thong' tren editor. Tat: powershell -ExecutionPolicy Bypass -File scripts\stop.ps1"
 }
 
-Write-Host "Opening http://localhost:3000 (give it a few seconds) ..."
-Start-Sleep -Seconds 6
+Write-Host "Dang cho API va frontend ..."
+$deadline = (Get-Date).AddSeconds(90)
+while ((Get-Date) -lt $deadline) {
+    try {
+        Invoke-WebRequest "http://127.0.0.1:8000/api/system" -UseBasicParsing -TimeoutSec 2 | Out-Null
+        Invoke-WebRequest "http://localhost:3000" -UseBasicParsing -TimeoutSec 5 | Out-Null
+        break
+    } catch {
+        Start-Sleep -Seconds 2
+    }
+}
 Start-Process "http://localhost:3000"
