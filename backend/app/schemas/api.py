@@ -412,6 +412,9 @@ class YouTubeStatusOut(BaseModel):
     connected: bool
     channel_id: str | None
     channel_title: str | None
+    verified: bool | None = Field(
+        default=None, description="Phone-verified (custom thumbnails, uploads over 15 min)"
+    )
     login_pending: bool
     login_error: str | None
     error: str | None
@@ -532,3 +535,7 @@ class CommentReplyIn(BaseModel):
 class CommentQueueIn(BaseModel):
     draft: str = Field(default="", max_length=500)
     reason: str = Field(min_length=1, max_length=300)
+
+
+class ThumbnailIn(BaseModel):
+    at_ms: int = Field(ge=0, description="Frame of the render to use")

@@ -199,3 +199,38 @@ def test_schedule_must_be_future() -> None:
 
     past = UploadDraft(title="x", made_for_kids=False, publish_at=datetime.now(UTC) - timedelta(1))
     assert upload_problems(past, datetime.now(UTC)) == ["giờ hẹn phải ở tương lai"]
+
+
+@pytest.mark.db
+async def test_thumbnail_needs_a_verified_channel_then_can_be_set_again(
+    http: httpx.AsyncClient, fake_yt: FakeYouTube, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allowed = {"ok": False}
+
+    async def thumb(s: Any, vid: str, jpeg: bytes) -> None:
+        if not allowed["ok"]:
+            msg = "The authenticated user doesn't have permissions to set custom thumbnails."
+            raise client.YouTubeApiError(403, "forbidden", msg)
+        fake_yt.thumbs.append(len(jpeg))
+
+    monkeypatch.setattr(client, "set_thumbnail", thumb)
+    pid = (await http.post("/api/projects", json={"name": "Thumb"})).json()["id"]
+    rid = await _render(pid)
+    up = (await http.post("/api/youtube/uploads", json={"project_id": pid,
+                                                         "render_job_id": rid})).json()  # fmt: skip
+    url = f"/api/youtube/uploads/{up['id']}"
+    await http.patch(url, json={"draft": {**up["draft"], "made_for_kids": False,
+                                          "thumbnail_ms": 500}})  # fmt: skip
+    await http.post(f"{url}/publish", json={"confirm": True}, headers=H)
+    await run_worker("cpu", once=True)
+    done = (await http.get("/api/youtube/uploads", params={"project_id": pid})).json()[0]
+    assert done["status"] == "uploaded"  # the video stays; only the thumbnail failed
+    assert len(done["warnings"]) == 1 and "youtube.com/verify" in done["warnings"][0]
+
+    body = {"at_ms": 1500}
+    assert (await http.post(f"{url}/thumbnail", json=body)).status_code == 403  # app's own click
+    r = await http.post(f"{url}/thumbnail", json=body, headers=H)
+    assert r.status_code == 422 and "Xác minh" in r.json()["detail"]
+    allowed["ok"] = True  # the owner verified the channel
+    r = await http.post(f"{url}/thumbnail", json=body, headers=H)
+    assert r.status_code == 200 and r.json()["warnings"] == [] and fake_yt.thumbs

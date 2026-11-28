@@ -49,16 +49,22 @@ async def _headers(s: Settings) -> dict[str, str]:
 
 
 async def my_channel(s: Settings) -> dict[str, str] | None:
-    """The connected channel (id, title), 1 quota unit."""
+    """The connected channel (id, title, verification), 1 quota unit.
+
+    `long_uploads` "allowed" means the account is verified (phone): it can then upload videos
+    over 15 minutes and set custom thumbnails.
+    """
     async with httpx.AsyncClient(timeout=30) as c:
-        r = await c.get(f"{API}/channels", params={"part": "snippet", "mine": "true"},
+        r = await c.get(f"{API}/channels", params={"part": "snippet,status", "mine": "true"},
                         headers=await _headers(s))  # fmt: skip
     if r.status_code != 200:
         raise _error(r)
     items = r.json().get("items") or []
     if not items:
         return None
-    return {"id": items[0]["id"], "title": items[0]["snippet"]["title"]}
+    status = items[0].get("status") or {}
+    return {"id": items[0]["id"], "title": items[0]["snippet"]["title"],
+            "long_uploads": str(status.get("longUploadsStatus", ""))}  # fmt: skip
 
 
 async def start_upload(s: Settings, resource: dict[str, Any], size: int) -> str:

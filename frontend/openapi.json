@@ -2784,7 +2784,20 @@
           "youtube"
         ],
         "summary": "Youtube Status",
+        "description": "refresh=true reads the channel again (e.g. after verifying it): 1 quota unit.",
         "operationId": "youtube_status",
+        "parameters": [
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Refresh"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2792,6 +2805,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/YouTubeStatusOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -3732,6 +3755,76 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Video Context"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/youtube/uploads/{upload_id}/thumbnail": {
+      "post": {
+        "tags": [
+          "youtube"
+        ],
+        "summary": "Set Upload Thumbnail",
+        "description": "Set (or set again) the thumbnail of an uploaded video from a frame of its render.",
+        "operationId": "set_upload_thumbnail",
+        "parameters": [
+          {
+            "name": "upload_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Upload Id"
+            }
+          },
+          {
+            "name": "x-easyvideo",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Easyvideo"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThumbnailIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadOut"
                 }
               }
             }
@@ -7581,6 +7674,21 @@
         ],
         "title": "TTSStatusOut"
       },
+      "ThumbnailIn": {
+        "properties": {
+          "at_ms": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "At Ms",
+            "description": "Frame of the render to use"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at_ms"
+        ],
+        "title": "ThumbnailIn"
+      },
       "ThumbnailSheet": {
         "properties": {
           "interval_ms": {
@@ -9375,6 +9483,18 @@
               }
             ],
             "title": "Channel Title"
+          },
+          "verified": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified",
+            "description": "Phone-verified (custom thumbnails, uploads over 15 min)"
           },
           "login_pending": {
             "type": "boolean",

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api, type Project } from "@/lib/api";
 
+import ThumbnailSetter from "./ThumbnailSetter";
 import YouTubeComments from "./YouTubeComments";
 import {
   errorText,
@@ -73,6 +74,7 @@ export default function YouTubePanel() {
             <span className="dot dot-ok" aria-hidden="true" />
             <span>
               Đã kết nối: <strong>{st.channel_title ?? "(không đọc được tên kênh)"}</strong>
+              {st.verified === true && <span className="muted"> · đã xác minh</span>}
             </span>
             <span style={{ flex: 1 }} />
             {confirmOff ? (
@@ -112,6 +114,27 @@ export default function YouTubePanel() {
               </p>
             )}
           </>
+        )}
+        {st?.connected && st.verified === false && (
+          <p className="row">
+            <span>
+              Kênh <strong>chưa xác minh số điện thoại</strong>: chưa đặt được ảnh thu nhỏ tự chọn và chưa đăng được
+              video dài hơn 15 phút.{" "}
+              <a href="https://www.youtube.com/verify" target="_blank" rel="noreferrer">
+                Xác minh tại youtube.com/verify
+              </a>{" "}
+              (bạn tự làm; YouTube có thể mất tới 24 giờ).
+            </span>
+            <button
+              onClick={() =>
+                void api
+                  .GET("/api/youtube/status", { params: { query: { refresh: true } } })
+                  .then(({ data }) => data && setSt(data))
+              }
+            >
+              Kiểm tra lại
+            </button>
+          </p>
         )}
         {st?.error && <p className="error">{st.error}</p>}
         {st?.login_error && !st.connected && <p className="error">{st.login_error}</p>}
@@ -164,6 +187,9 @@ export default function YouTubePanel() {
                     ))}
                   </td>
                   <td>
+                    {u.video_id && u.warnings.some((w) => w.startsWith("ảnh thu nhỏ")) && (
+                      <ThumbnailSetter upload={u} onDone={() => void load()} />
+                    )}
                     {u.video_id && (
                       <span className="row">
                         <a href={videoUrl(u.video_id)} target="_blank" rel="noreferrer">

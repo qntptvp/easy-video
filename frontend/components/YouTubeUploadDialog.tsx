@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, errorMessage } from "@/lib/api";
+
+import ThumbnailSetter from "./ThumbnailSetter";
 import { formatMs } from "@/lib/timeline-math";
 import {
   errorText,
@@ -170,6 +172,7 @@ export default function YouTubeUploadDialog(p: Props) {
                 {w}
               </p>
             ))}
+            {up.status === "uploaded" && up.video_id && <ThumbnailSetter upload={up} onDone={setUp} />}
             {up.status === "uploaded" && (
               <p className="muted">
                 Muốn sửa thông tin hay xoá video thì làm trong YouTube Studio (app không xoá gì trên YouTube).

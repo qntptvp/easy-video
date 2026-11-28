@@ -37,6 +37,18 @@ def resource(d: UploadDraft) -> dict[str, Any]:
     }  # fmt: skip
 
 
+VERIFY_URL = "https://www.youtube.com/verify"
+
+
+def thumbnail_problem(e: Exception) -> str:
+    """A thumbnail failure in words the owner can act on."""
+    if isinstance(e, client.YouTubeApiError) and e.status == 403:
+        return ("ảnh thu nhỏ: kênh chưa được dùng ảnh thu nhỏ tự chọn. Xác minh số điện thoại "
+                f"tại {VERIFY_URL} (YouTube có thể mất tới 24 giờ), rồi bấm \"Đặt ảnh thu nhỏ\" "
+                "ở trang YouTube.")  # fmt: skip
+    return f"ảnh thu nhỏ: {e}"
+
+
 def _frame(s: Settings, video: str, at_ms: int) -> bytes:
     """A JPEG of the render at at_ms, 1280 px wide (YouTube thumbnails: under 2 MB)."""
     r = subprocess.run(
@@ -129,7 +141,7 @@ async def run_upload(ctx: JobContext) -> dict[str, Any]:
             jpeg = await asyncio.to_thread(_frame, s, str(path), draft.thumbnail_ms)
             await client.set_thumbnail(s, video_id, jpeg)
         except (RuntimeError, client.YouTubeApiError) as e:
-            warnings.append(f"ảnh thu nhỏ: {e}")
+            warnings.append(thumbnail_problem(e))
 
     async with ctx.sessionmaker() as session:
         row = await session.get(YouTubeUpload, uid)

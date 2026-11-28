@@ -30,6 +30,8 @@ App đăng video lên kênh bằng một project Google Cloud **của chính b�
   - Muốn bỏ giới hạn này thì phải **Publish app** (Audience → Publish app).
   - Google yêu cầu app có **trang chủ** và **chính sách quyền riêng tư** công khai trên một tên miền bạn sở hữu (mục Branding). Hiện chưa có, nên vẫn để Testing.
 - **Ảnh thu nhỏ tự chọn:** kênh phải **xác minh số điện thoại** (youtube.com/verify). Chưa xác minh thì lần đăng vẫn thành công, nhưng phần ảnh thu nhỏ được ghi thành cảnh báo. Đã thử thật: YouTube trả lỗi 403.
+  - Trang YouTube hiện "chưa xác minh" khi `longUploadsStatus` của kênh khác `allowed`. Ngày 2026-11-29 kênh đang ở trạng thái `eligible`: đủ điều kiện nhưng chưa xác minh.
+  - Xác minh xong (bạn tự làm; YouTube có thể mất tới 24 giờ) thì bấm **Kiểm tra lại**. Với video đã đăng có cảnh báo ảnh thu nhỏ, bấm **Đặt ảnh thu nhỏ**, không phải đăng lại video.
 - **Video dài hơn 15 phút:** cũng cần kênh đã xác minh. Form đăng sẽ cảnh báo trước.
 - **Hạn mức:** mỗi ngày 100 lượt đăng video; phụ đề tốn 400 đơn vị trên 10.000 đơn vị mỗi ngày.
 

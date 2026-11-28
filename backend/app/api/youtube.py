@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.actor import Actor
 from app.config import get_settings
 from app.db import get_session
+from app.jobs.handlers import from_data
 from app.jobs.queue import new_job
 from app.models import Job, Project, YouTubeComment, YouTubeUpload
 from app.schemas.api import (
@@ -27,6 +28,7 @@ from app.schemas.api import (
     CommentSettingsIn,
     CommentsOut,
     JobOut,
+    ThumbnailIn,
     UploadCreate,
     UploadDraft,
     UploadOut,
@@ -35,7 +37,7 @@ from app.schemas.api import (
     YouTubeStatusOut,
     upload_problems,
 )
-from app.youtube import auth, client, comments
+from app.youtube import auth, client, comments, upload
 
 router = APIRouter(prefix="/api/youtube", tags=["youtube"])
 Session = Annotated[AsyncSession, Depends(get_session)]
@@ -69,7 +71,8 @@ async def _channel(refresh: bool = False) -> dict[str, str] | None:
 
 
 @router.get("/status", response_model=YouTubeStatusOut)
-async def youtube_status() -> YouTubeStatusOut:
+async def youtube_status(refresh: bool = False) -> YouTubeStatusOut:
+    """refresh=true reads the channel again (e.g. after verifying it): 1 quota unit."""
     s = get_settings()
     try:
         c = auth.load_client(s)
@@ -80,7 +83,7 @@ async def youtube_status() -> YouTubeStatusOut:
     channel, error = None, client_error
     if auth.connected(s):
         try:
-            channel = await _channel()
+            channel = await _channel(refresh)
         except (auth.YouTubeAuthError, client.YouTubeApiError) as e:
             error = str(e)
     return YouTubeStatusOut(
@@ -89,6 +92,9 @@ async def youtube_status() -> YouTubeStatusOut:
         connected=auth.connected(s),
         channel_id=channel["id"] if channel else None,
         channel_title=channel["title"] if channel else None,
+        verified=(channel.get("long_uploads") == "allowed")
+        if channel and channel.get("long_uploads")
+        else None,
         login_pending=bool(login and not login.done),
         login_error=login.error if login else None,
         error=error,
@@ -369,3 +375,34 @@ async def video_context(video_id: str, session: Session) -> dict[str, Any]:
         return await comments.video_context(get_settings(), session, video_id)
     except (auth.YouTubeAuthError, client.YouTubeApiError) as e:
         raise HTTPException(502, str(e)) from e
+
+
+@router.post("/uploads/{upload_id}/thumbnail", response_model=UploadOut)
+async def set_upload_thumbnail(
+    upload_id: uuid.UUID,
+    body: ThumbnailIn,
+    request: Request,
+    session: Session,
+    x_easyvideo: Annotated[str | None, Header()] = None,
+) -> UploadOut:
+    """Set (or set again) the thumbnail of an uploaded video from a frame of its render."""
+    require_user_click(request, x_easyvideo)
+    up = await session.get(YouTubeUpload, upload_id)
+    if up is None or not up.video_id:
+        raise HTTPException(404, "no uploaded video for this draft")
+    render = await session.get(Job, up.render_job_id)
+    if render is None or not render.result:
+        raise HTTPException(404, "the render of this upload is gone")
+    s = get_settings()
+    path = from_data(s, render.result["output_path"])
+    if not path.is_file():
+        raise HTTPException(404, "render file missing")
+    try:
+        jpeg = await asyncio.to_thread(upload._frame, s, str(path), body.at_ms)
+        await client.set_thumbnail(s, up.video_id, jpeg)
+    except (RuntimeError, client.YouTubeApiError, auth.YouTubeAuthError) as e:
+        raise HTTPException(422, upload.thumbnail_problem(e)) from e
+    up.warnings = [w for w in up.warnings if not w.startswith("ảnh thu nhỏ")]
+    await session.commit()
+    await session.refresh(up)
+    return await _out(session, up)

@@ -977,7 +977,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Youtube Status */
+        /**
+         * Youtube Status
+         * @description refresh=true reads the channel again (e.g. after verifying it): 1 quota unit.
+         */
         get: operations["youtube_status"];
         put?: never;
         post?: never;
@@ -1277,6 +1280,26 @@ export interface paths {
         get: operations["video_context"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/youtube/uploads/{upload_id}/thumbnail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Upload Thumbnail
+         * @description Set (or set again) the thumbnail of an uploaded video from a frame of its render.
+         */
+        post: operations["set_upload_thumbnail"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2884,6 +2907,14 @@ export interface components {
              */
             hint: string | null;
         };
+        /** ThumbnailIn */
+        ThumbnailIn: {
+            /**
+             * At Ms
+             * @description Frame of the render to use
+             */
+            at_ms: number;
+        };
         /**
          * ThumbnailSheet
          * @description Layout of `thumbs.jpg` (and the poster time).
@@ -3719,6 +3750,11 @@ export interface components {
             channel_id: string | null;
             /** Channel Title */
             channel_title: string | null;
+            /**
+             * Verified
+             * @description Phone-verified (custom thumbnails, uploads over 15 min)
+             */
+            verified?: boolean | null;
             /** Login Pending */
             login_pending: boolean;
             /** Login Error */
@@ -5574,7 +5610,9 @@ export interface operations {
     };
     youtube_status: {
         parameters: {
-            query?: never;
+            query?: {
+                refresh?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5588,6 +5626,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["YouTubeStatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -6154,6 +6201,43 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_upload_thumbnail: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-easyvideo"?: string | null;
+            };
+            path: {
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThumbnailIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadOut"];
                 };
             };
             /** @description Validation Error */
