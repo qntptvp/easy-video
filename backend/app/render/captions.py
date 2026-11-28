@@ -1,6 +1,6 @@
 """Captions → timed events, SRT (export) and ASS (burn-in with FFmpeg's `ass` filter). Pure."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from app.schemas.timeline import TEMPLATE_PLACE, CaptionStyle, Timeline, TitleStyle
@@ -13,6 +13,9 @@ class CaptionEvent:
     start_ms: int
     end_ms: int
     text: str
+    # (offset from start_ms, duration, text) of each word, only when they spell `text` exactly;
+    # used by the word highlight (CaptionStyle.highlight). Not part of equality.
+    words: tuple[tuple[int, int, str], ...] = field(default=(), compare=False)
 
 
 @dataclass(frozen=True)
@@ -60,7 +63,11 @@ def caption_events(tl: Timeline) -> list[CaptionEvent]:
         s = tl.caption_start_ms(cap)
         e = min(s + cap.duration_ms, total)
         if e > s:
-            out.append(CaptionEvent(s, e, cap.text))
+            words = tuple((w.offset_ms, w.duration_ms, w.text.strip()) for w in cap.words
+                          if w.text.strip())  # fmt: skip
+            if " ".join(t for _, _, t in words) != cap.text.strip():
+                words = ()  # text edited by hand, or cut short: no reliable timing
+            out.append(CaptionEvent(s, e, cap.text, words))
     return out
 
 
@@ -102,6 +109,21 @@ def _ass_color(hex_rgb: str, alpha: int = 0) -> str:
 def _ass_text(text: str) -> str:
     # braces start override blocks and backslashes start tags: neutralise both
     return text.replace("\\", "/").replace("{", "(").replace("}", ")").replace("\n", "\\N").strip()
+
+
+def _highlighted(ev: CaptionEvent, color: str, highlight: str, shift_ms: int) -> str:
+    r"""Caption text where each word turns `highlight` while it is spoken (ASS \t transforms).
+
+    Times in \t are relative to the shown start of the line; `shift_ms` is how much of the
+    caption was already over when the line starts (a chunk boundary inside the caption).
+    """
+    normal, hl = rf"\1c{_ass_color(color)}", rf"\1c{_ass_color(highlight)}"
+    parts = []
+    for off, dur, text in ev.words:
+        a, b = max(0, off - shift_ms), max(0, off + dur - shift_ms)
+        tags = rf"{normal}\t({a},{a + 1},{hl})\t({b},{b + 1},{normal})"
+        parts.append(f"{{{tags}}}{_ass_text(text)}")
+    return " ".join(parts)
 
 
 ALIGN = {"bottom": 2, "middle": 5, "top": 8}  # ASS numpad alignment, horizontally centred
@@ -239,7 +261,11 @@ def to_ass(
         if e <= 0:
             continue
         when = f"{_ass_time(max(0, s))},{_ass_time(e)}"
-        lines.append(f"Dialogue: 0,{when},Default,,0,0,0,,{_ass_text(ev.text)}")
+        if style.highlight and ev.words:
+            text = _highlighted(ev, style.color, style.highlight, max(0, s) - s)
+        else:
+            text = _ass_text(ev.text)
+        lines.append(f"Dialogue: 0,{when},Default,,0,0,0,,{text}")
     for n, tev in enumerate(titles or []):
         s, e = tev.start_ms - offset_ms, tev.end_ms - offset_ms
         if e <= 0:

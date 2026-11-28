@@ -66,6 +66,7 @@ import {
   type LeftTab,
 } from "@/lib/layout";
 import { BrollPlayer } from "@/lib/broll-player";
+import { spokenWords } from "@/lib/caption-words";
 import { PreviewPlayer } from "@/lib/preview-player";
 import {
   captionAt,
@@ -1097,6 +1098,11 @@ export default function Editor({ projectId }: { projectId: string }) {
               <CaptionOverlay
                 text={timeline.captions?.muted ? null : (shownCaption?.caption.text ?? null)}
                 style={timeline.captions?.style ?? {}}
+                words={
+                  shownCaption && timeline.captions?.style?.highlight
+                    ? spokenWords(shownCaption.caption.text, shownCaption.caption.words, playhead - shownCaption.start)
+                    : null
+                }
                 outputWidth={timeline.output.width}
                 outputHeight={timeline.output.height}
               />

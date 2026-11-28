@@ -1,6 +1,6 @@
 # Schema timeline
 
-> Trạng thái: **đang dùng v4** (`schema_version: 4`, `backend/app/schemas/timeline.py`).
+> Trạng thái: **đang dùng v6** (`schema_version: 6`, `backend/app/schemas/timeline.py`).
 > - v1 — đã duyệt 2026-11-26 (`docs/decisions/0001`): mục 1–8 bên dưới, vẫn đúng cho track chính.
 > - v2 — đã duyệt và đã làm 2026-11-26 (`docs/decisions/0006`): thêm track phụ, xem **mục 9**.
 >   Thiết kế chi tiết và lý do: `docs/timeline-schema-v2-proposal.md`.
@@ -356,7 +356,7 @@ Thêm vào v2, không đổi ý nghĩa của bất kỳ trường hay operation 
   - ASS: `\an5\pos(x,y)\frz(-góc)\fs\alpha`.
   - Phụ đề không phải element tự do: vẫn dùng chung một vị trí cho cả track, chỉnh trong tab Phụ đề.
 
-## 12. Schema v5 (đang dùng)
+## 12. Schema v5
 
 Chữ có kiểu riêng (`docs/text-styles-proposal.md`, `docs/decisions/0010-text-styles.md`).
 
@@ -379,3 +379,14 @@ Chữ có kiểu riêng (`docs/text-styles-proposal.md`, `docs/decisions/0010-te
   - Nền chữ dùng `BorderStyle 3`, nên khi có cả nền lẫn viền thì vẽ hai lớp: `T<n>b` là lớp nền (chữ trong suốt), `T<n>` là lớp chữ có viền.
   - Độ đậm của chữ được gộp vào từng màu, không dùng thẻ `\alpha`.
 - Chưa có: căn lề trái/phải. libass căn chữ theo điểm neo, còn element tự do lấy tâm chữ làm điểm neo.
+
+## 13. Schema v6 (đang dùng)
+
+Phụ đề tô sáng từng từ (kiểu karaoke), mục 2d.3 của `docs/next-phases-plan.md`.
+
+- `CaptionStyle.highlight: HexColor | None`. `None` = không tô, như v5. Migration v5 → v6 không đổi dữ liệu.
+- Chỉ câu nào còn mốc thời gian từng từ (`Caption.words`) và các từ ghép lại đúng bằng `text` mới được tô. Câu đã sửa chữ bằng tay (`set_caption` với `text` mới xoá `words`) hiện bình thường.
+- Một từ đổi màu từ lúc bắt đầu đến lúc kết thúc của nó; khoảng lặng giữa hai từ thì không từ nào được tô.
+- Render (ASS): mỗi từ có cặp thẻ `\t(a,a+1,\1c<màu tô>)\t(b,b+1,\1c<màu chữ>)`, thời gian tính từ đầu dòng. Khi render chia đoạn, dòng bắt đầu giữa câu thì các mốc được dời theo.
+- Preview dùng cùng quy tắc (`frontend/lib/caption-words.ts`).
+- SRT không đổi (SRT không có màu).

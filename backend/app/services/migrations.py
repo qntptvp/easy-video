@@ -39,11 +39,17 @@ def _v4_to_v5(data: Json) -> Json:
     return data
 
 
+def _v5_to_v6(data: Json) -> Json:
+    """v6 adds CaptionStyle.highlight (None = no word highlight, as in v5): defaults only."""
+    return data
+
+
 MIGRATIONS: dict[int, Callable[[Json], Json]] = {
     1: _v1_to_v2,
     2: _v2_to_v3,
     3: _v3_to_v4,
     4: _v4_to_v5,
+    5: _v5_to_v6,
 }
 
 

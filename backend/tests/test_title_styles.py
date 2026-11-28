@@ -72,7 +72,7 @@ def test_migration_v4_to_v5_keeps_old_titles() -> None:
         ],
     }
     out = migrate(v4)
-    assert out["schema_version"] == SCHEMA_VERSION == 5
+    assert out["schema_version"] == SCHEMA_VERSION
     tl = Timeline.model_validate(out)
     assert tl.titles[0].style is None and not tl.titles[0].placed  # renders as it did in v4
 

@@ -9,7 +9,7 @@ from typing import Annotated, Final, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-SCHEMA_VERSION: Final = 5
+SCHEMA_VERSION: Final = 6
 
 AssetId = Annotated[str, Field(pattern=r"^ast_[A-Za-z0-9]{4,32}$")]
 ClipId = Annotated[str, Field(pattern=r"^clp_[A-Za-z0-9]{4,32}$")]
@@ -238,6 +238,11 @@ class CaptionStyle(_Frozen):
     box: bool = Field(default=False, description="Semi-transparent box behind the text")
     position: Literal["bottom", "middle", "top"] = "bottom"
     margin_v: int = Field(default=60, ge=0, le=500)
+    highlight: HexColor | None = Field(
+        default=None,
+        description="v6: colour of the word being spoken (karaoke style); null = off. "
+        "Only captions that still have their word timings are highlighted.",
+    )
 
 
 class Captions(_Frozen):
@@ -323,7 +328,7 @@ class PlacedClip(_Frozen):
 
 
 class Timeline(_Frozen):
-    schema_version: Literal[5] = 5
+    schema_version: Literal[6] = 6
     output: OutputSettings = DEFAULT_OUTPUT
     assets: dict[AssetId, AssetRef] = Field(default_factory=dict)
     main: MainTrack = MainTrack()

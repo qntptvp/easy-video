@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { API_URL, api, errorMessage, type Operation, type Schemas, type TimelineState } from "@/lib/api";
 import { captionAt, formatMs, type PlacedCaption } from "@/lib/timeline-math";
+import ColorField from "@/components/ui/ColorField";
 
 type Caption = Schemas["Caption"];
 type Style = Schemas["CaptionStyle"];
@@ -13,15 +14,26 @@ export const CAPTION_PRESETS: { id: string; label: string; style: Partial<Style>
   {
     id: "outline",
     label: "Trắng viền đen",
-    style: { color: "#FFFFFF", outline_color: "#000000", outline: 3, box: false },
+    style: { color: "#FFFFFF", outline_color: "#000000", outline: 3, box: false, highlight: null },
   },
-  { id: "box", label: "Chữ trắng, nền hộp mờ", style: { color: "#FFFFFF", outline_color: "#000000", box: true } },
+  {
+    id: "box",
+    label: "Chữ trắng, nền hộp mờ",
+    style: { color: "#FFFFFF", outline_color: "#000000", box: true, highlight: null },
+  },
   {
     id: "yellow",
     label: "Vàng viền đen",
-    style: { color: "#FFE14D", outline_color: "#000000", outline: 3, box: false },
+    style: { color: "#FFE14D", outline_color: "#000000", outline: 3, box: false, highlight: null },
+  },
+  {
+    id: "karaoke",
+    label: "Tô sáng từng từ",
+    style: { color: "#FFFFFF", outline_color: "#000000", outline: 3, box: false, highlight: "#FFE14D" },
   },
 ];
+
+const HIGHLIGHT_SWATCHES = ["#FFE14D", "#FF7A00", "#2EC27E", "#1E5EFF", "#D62828"];
 
 /** Same as the backend's CaptionRule defaults. */
 const CAPTION_RULE = { max_chars: 42, max_ms: 5000, gap_ms: 600, min_ms: 800 };
@@ -174,6 +186,26 @@ export default function CaptionsPanel(p: Props) {
             đậm
           </label>
         </label>
+        <label
+          className="row"
+          title="Từ đang nói đổi màu. Câu đã sửa chữ bằng tay không còn mốc thời gian từng từ nên không tô."
+        >
+          <input
+            type="checkbox"
+            checked={!!style.highlight}
+            onChange={(e) => setStyle({ highlight: e.target.checked ? HIGHLIGHT_SWATCHES[0] : null })}
+            disabled={p.busy}
+          />
+          tô sáng từ đang nói
+        </label>
+        {style.highlight && (
+          <ColorField
+            label="Màu tô"
+            value={style.highlight}
+            swatches={HIGHLIGHT_SWATCHES}
+            onCommit={(hex) => setStyle({ highlight: hex })}
+          />
+        )}
         <div className="row">
           <label className="row" title="Tắt thì video render không có chữ; file SRT vẫn xuất được">
             <input

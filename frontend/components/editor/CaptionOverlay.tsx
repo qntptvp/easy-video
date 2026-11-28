@@ -19,11 +19,14 @@ function rgba(hex: string, alpha: number): string {
  */
 export default function CaptionOverlay({
   text,
+  words,
   style,
   outputWidth,
   outputHeight,
 }: {
   text: string | null;
+  /** with a highlight colour: the words, `on` while spoken (see lib/caption-words) */
+  words?: { text: string; on: boolean }[] | null;
   style: Style;
   outputWidth: number;
   outputHeight: number;
@@ -86,7 +89,14 @@ export default function CaptionOverlay({
             whiteSpace: "pre-wrap",
           }}
         >
-          {text}
+          {words && style.highlight
+            ? words.map((w, i) => (
+                <span key={i} style={w.on ? { color: style.highlight ?? undefined } : undefined}>
+                  {i > 0 && " "}
+                  {w.text}
+                </span>
+              ))
+            : text}
         </span>
       )}
     </div>

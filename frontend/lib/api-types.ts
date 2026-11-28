@@ -1047,6 +1047,11 @@ export interface components {
              * @default 60
              */
             margin_v: number;
+            /**
+             * Highlight
+             * @description v6: colour of the word being spoken (karaoke style); null = off. Only captions that still have their word timings are highlighted.
+             */
+            highlight?: string | null;
         };
         /**
          * CaptionWord
@@ -1916,10 +1921,10 @@ export interface components {
         Timeline: {
             /**
              * Schema Version
-             * @default 5
+             * @default 6
              * @constant
              */
-            schema_version: 5;
+            schema_version: 6;
             /**
              * @default {
              *       "width": 1920,

@@ -365,6 +365,26 @@ def test_srt_and_ass() -> None:
     assert "\\:" in ass_filter(Path("C:/x/y.ass")) or ":" not in str(Path("C:/x/y.ass").resolve())
 
 
+def test_word_highlight_in_ass() -> None:
+    tl = base()
+    ev = caption_events(tl)
+    assert [len(e.words) for e in ev] == [4, 0]  # the second caption has no word timings
+    style = CaptionStyle(color="#FFFFFF", highlight="#FFE14D")
+    ass = to_ass(ev, style, 1920, 1080)
+    line = next(ln for ln in ass.splitlines() if ln.startswith("Dialogue: 0,0:00:02.00"))
+    hl = "\\1c&H004DE1FF"  # #FFE14D as &HAABBGGRR
+    assert "\\t(500,501," + hl + ")\\t(900,901,\\1c&H00FFFFFF)}chào" in line
+    assert line.count("\\t(") == 8  # on and off for each of the 4 words
+    assert "Dialogue: 0,0:00:05.00,0:00:06.00,Default,,0,0,0,,hôm nay" in ass  # plain
+    # a chunk that starts inside the caption: times are relative to the chunk's start
+    chunk = to_ass(ev, style, 1920, 1080, offset_ms=2600)
+    assert "\\t(400,401," + hl + ")\\t(800,801," in chunk  # "các" at 1000 - 600
+    # off by default, and when the text was edited by hand (words cleared)
+    assert "\\t(" not in to_ass(ev, CaptionStyle(), 1920, 1080)
+    edited = apply_operation(tl, SetCaption(caption_id="cap_00002", text="Chào cả nhà"), seq())
+    assert caption_events(edited)[0].words == ()
+
+
 # ------------------------------------------------------------------ render
 
 needs_ffmpeg = pytest.mark.skipif(not (FFMPEG and FFPROBE), reason="ffmpeg not on PATH")
@@ -400,6 +420,30 @@ async def test_captions_are_burnt_in(tmp_path: Path, per_pass: int) -> None:
     assert not close(pixel(out, 1.25, 0.5, y), GREEN)  # still on, after the chunk join
     assert close(pixel(out, 2.5, 0.5, y), BLUE)  # gone
     assert close(pixel(out, 0.5, 0.5, 0.2), RED)  # rest of the frame untouched
+
+
+@needs_ffmpeg
+async def test_spoken_word_is_highlighted(tmp_path: Path) -> None:
+    src = make_color_video(tmp_path / "r.mp4", ["red", "red"], audio=False)
+    p = await probe_file(FFPROBE or "ffprobe", src)
+    c = OpContext(assets={TALK: p.ref}, new_id=sequential_ids())
+    style = CaptionStyle(size=150, color="#0000FF", highlight="#00FF00", outline=0, margin_v=30)
+    words = (W(0, 1000, "WWW"), W(1000, 1000, "WWW"))
+    tl = apply_operations(Timeline(output=OUT), [
+        InsertClip(asset_id=TALK, in_ms=0, out_ms=2000),
+        AddCaption(at_ms=0, duration_ms=2000, text="WWW WWW", words=words),
+        SetCaptionTrack(style=style),
+    ], c)  # fmt: skip
+    out = tmp_path / "o.mp4"
+    sources = {TALK: RenderSource(src, p.video_stream, p.audio_stream)}
+    await render_timeline(
+        tl, sources, out, tmp_path / "w", ffmpeg_bin=FFMPEG or "ffmpeg", encoder_pref="x264"
+    )
+    y = 0.88
+    first, second = (0.4, 0.6)  # roughly the middle of each word
+    g = lambda t, x: pixel(out, t, x, y)[1]  # noqa: E731 - green channel of a patch
+    assert g(0.5, first) > g(1.5, first) + 30  # first word green while spoken...
+    assert g(1.5, second) > g(0.5, second) + 30  # ...then the second
 
 
 @needs_ffmpeg
