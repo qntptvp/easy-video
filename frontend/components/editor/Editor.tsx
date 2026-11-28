@@ -32,6 +32,7 @@ import AssetPanel from "./AssetPanel";
 import CaptionOverlay from "./CaptionOverlay";
 import CaptionsPanel from "./CaptionsPanel";
 import FillerCutBar from "./FillerCutBar";
+import MultiClipPanel from "./MultiClipPanel";
 import NarrateBar, { type Narration, type TTSStatus, type Voice } from "./NarrateBar";
 import AgentChat from "@/components/AgentChat";
 import { systemHealthy } from "@/components/SystemPanel";
@@ -56,6 +57,7 @@ import {
   type Operation,
   type Project,
   type Schemas,
+  type Timeline,
   type TimelineState,
 } from "@/lib/api";
 import { AudioTracksPlayer } from "@/lib/audio-tracks-player";
@@ -108,6 +110,8 @@ const SHORTCUTS: [string, string][] = [
   ["X", "Cắt vùng đánh dấu"],
   ["Delete", "Xoá thứ đang chọn (hoặc vùng đánh dấu)"],
   ["Esc", "Bỏ chọn, bỏ đánh dấu"],
+  ["Ctrl+bấm", "Chọn thêm / bớt một clip"],
+  ["Shift+bấm", "Chọn liền một dãy clip"],
   ["← / →", "Lùi / tới 1 khung hình (Shift: 1 giây)"],
   ["- / =", "Thu nhỏ / phóng to timeline"],
   ["Ctrl+Z", "Hoàn tác"],
@@ -160,17 +164,43 @@ export default function Editor({ projectId }: { projectId: string }) {
   const [transcripts, setTranscripts] = useState<Map<string, AssetTranscript | null>>(new Map());
   const [selectedTitleId, setSelectedTitleId] = useState<string | null>(null);
   const [selectedCaptionId, setSelectedCaptionId] = useState<string | null>(null);
+  // several main-track clips (Ctrl/Shift+click); with 2 or more the right panel acts on all
+  const [clipIds, setClipIds] = useState<string[]>([]);
+  const timelineRef = useRef<Timeline | undefined>(undefined);
+  const selectedIdRef = useRef<string | null>(null);
   // a single selection across the editor (clip, track item, caption or text): Delete acts on it
   const clearSelection = useCallback(() => {
     setSelectedId(null);
+    setClipIds([]);
     setSelectedItemId(null);
     setSelectedCaptionId(null);
     setSelectedTitleId(null);
   }, []);
   const selectClip = useCallback(
-    (id: string | null) => {
-      clearSelection();
-      setSelectedId(id);
+    (id: string | null, mod?: "toggle" | "range") => {
+      if (!id || !mod) {
+        clearSelection();
+        setSelectedId(id);
+        return;
+      }
+      setSelectedItemId(null);
+      setSelectedCaptionId(null);
+      setSelectedTitleId(null);
+      const order = (timelineRef.current?.main.clips ?? []).map((c) => c.id);
+      setClipIds((cur) => {
+        const base = cur.length ? cur : selectedIdRef.current ? [selectedIdRef.current] : [];
+        let next: string[];
+        if (mod === "toggle") {
+          next = base.includes(id) ? base.filter((x) => x !== id) : [...base, id];
+        } else {
+          // Shift: everything between the clip selected first and this one
+          const a = order.indexOf(selectedIdRef.current ?? base[0] ?? id);
+          const b = order.indexOf(id);
+          next = order.slice(Math.min(a, b), Math.max(a, b) + 1);
+        }
+        return order.filter((x) => next.includes(x)); // in timeline order
+      });
+      if (mod === "toggle" || !selectedIdRef.current) setSelectedId(id);
     },
     [clearSelection],
   );
@@ -415,10 +445,22 @@ export default function Editor({ projectId }: { projectId: string }) {
   // ------------------------------------------------------------ derived
 
   const timeline = state?.timeline;
+  useEffect(() => {
+    timelineRef.current = timeline;
+    selectedIdRef.current = selectedId;
+  });
   const placed = useMemo(() => placeClips(timeline?.main.clips ?? []), [timeline]);
   const duration = state?.duration_ms ?? 0;
   const assetMap = useMemo(() => new Map(assets.map((a) => [a.id, a])), [assets]);
   const usedAssetIds = useMemo(() => new Set(Object.keys(timeline?.assets ?? {})), [timeline]);
+  const selectedClipSet = useMemo(() => new Set(clipIds.length > 1 ? clipIds : []), [clipIds]);
+  // clips that no longer exist (deleted, undone) leave the selection
+  const clipKey = (timeline?.main.clips ?? []).map((c) => c.id).join(",");
+  useEffect(() => {
+    const ids = new Set(clipKey.split(","));
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setClipIds((cur) => (cur.every((x) => ids.has(x)) ? cur : cur.filter((x) => ids.has(x))));
+  }, [clipKey]);
   const selected = placed.find((p) => p.clip.id === selectedId);
   const placedCaptions = useMemo(() => placeCaptions(timeline?.captions?.items ?? [], placed), [timeline, placed]);
   const shownCaption = captionAt(placedCaptions, playhead);
@@ -951,17 +993,30 @@ export default function Editor({ projectId }: { projectId: string }) {
   /** Delete whatever is selected (clip, track item, caption, text), or cut the marked range. */
   const deleteSelectionOrMark = useCallback(() => {
     if (hasMark) return void cutMarked();
-    const ops: Operation[] = selectedId
-      ? [{ op: "delete_clip", clip_id: selectedId }]
-      : selectedItemId
-        ? [{ op: "delete_item", item_id: selectedItemId }]
-        : selectedCaptionId
-          ? [{ op: "delete_caption", caption_id: selectedCaptionId }]
-          : selectedTitleId
-            ? [{ op: "delete_title", title_id: selectedTitleId }]
-            : [];
+    const ops: Operation[] =
+      clipIds.length > 1
+        ? clipIds.map((id) => ({ op: "delete_clip", clip_id: id }) as Operation)
+        : selectedId
+          ? [{ op: "delete_clip", clip_id: selectedId }]
+          : selectedItemId
+            ? [{ op: "delete_item", item_id: selectedItemId }]
+            : selectedCaptionId
+              ? [{ op: "delete_caption", caption_id: selectedCaptionId }]
+              : selectedTitleId
+                ? [{ op: "delete_title", title_id: selectedTitleId }]
+                : [];
     if (ops.length) void run(ops).then((ok) => ok && clearSelection());
-  }, [hasMark, cutMarked, selectedId, selectedItemId, selectedCaptionId, selectedTitleId, run, clearSelection]);
+  }, [
+    hasMark,
+    cutMarked,
+    clipIds,
+    selectedId,
+    selectedItemId,
+    selectedCaptionId,
+    selectedTitleId,
+    run,
+    clearSelection,
+  ]);
 
   // keyboard shortcuts
   useEffect(() => {
@@ -1368,7 +1423,14 @@ export default function Editor({ projectId }: { projectId: string }) {
           {/* stays mounted while hidden, so an answer that is still coming is not cut off */}
           <AgentChat projectId={projectId} compact />
         </div>
-        {timeline && !chatOpen && (
+        {timeline && !chatOpen && clipIds.length > 1 && (
+          <MultiClipPanel
+            clips={timeline.main.clips.filter((c) => clipIds.includes(c.id))}
+            run={run}
+            onDeselect={clearSelection}
+          />
+        )}
+        {timeline && !chatOpen && clipIds.length < 2 && (
           <Inspector
             timeline={timeline}
             selection={selection}
@@ -1531,6 +1593,7 @@ export default function Editor({ projectId }: { projectId: string }) {
           markIn={markIn}
           markOut={markOut}
           selectedId={selectedId}
+          selectedIds={selectedClipSet}
           pxPerSec={pxPerSec}
           assets={assetMap}
           onSeek={seek}

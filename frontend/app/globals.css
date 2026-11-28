@@ -1883,6 +1883,8 @@ button svg {
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .volume-field.disabled {
@@ -1896,7 +1898,9 @@ button svg {
 }
 
 .volume-field input[type="range"] {
+  flex: 0 1 110px; /* shrinks in a narrow panel instead of overflowing it */
   width: 110px;
+  min-width: 40px;
 }
 
 .volume-field .icon-btn {
@@ -2063,4 +2067,12 @@ button svg {
   display: flex;
   gap: var(--sp-2);
   align-items: center;
+}
+
+/* several clips selected: the right panel acts on all of them */
+.multi-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
 }

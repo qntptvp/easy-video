@@ -39,10 +39,11 @@ type Props = {
   markIn: number | null;
   markOut: number | null;
   selectedId: string | null;
+  selectedIds: ReadonlySet<string>; // several clips (Ctrl/Shift+click)
   pxPerSec: number;
   assets: Map<string, Asset>;
   onSeek: (ms: number) => void;
-  onSelect: (clipId: string | null) => void;
+  onSelect: (clipId: string | null, mod?: "toggle" | "range") => void;
   onMove: (clipId: string, toIndex: number) => void;
   onTrim: (clipId: string, range: { in_ms: number; out_ms: number }) => void;
   minClipMs: number;
@@ -324,7 +325,7 @@ export default function TimelineView(p: Props) {
             {shown.map((pc) => {
               const asset = p.assets.get(pc.clip.asset_id);
               const classes = ["tl-clip"];
-              if (pc.clip.id === p.selectedId) classes.push("selected");
+              if (pc.clip.id === p.selectedId || p.selectedIds.has(pc.clip.id)) classes.push("selected");
               if (dropIndex === pc.index && dragId && dragId !== pc.clip.id) classes.push("drop-target");
               return (
                 <div
@@ -362,8 +363,9 @@ export default function TimelineView(p: Props) {
                     setDropIndex(null);
                   }}
                   onClick={(e) => {
-                    p.onSelect(pc.clip.id);
-                    p.onSeek(msAtEvent(e));
+                    const mod = e.ctrlKey || e.metaKey ? "toggle" : e.shiftKey ? "range" : undefined;
+                    p.onSelect(pc.clip.id, mod);
+                    if (!mod) p.onSeek(msAtEvent(e));
                   }}
                   onContextMenu={context({ kind: "clip", id: pc.clip.id }, () => p.onSelect(pc.clip.id))}
                 >
