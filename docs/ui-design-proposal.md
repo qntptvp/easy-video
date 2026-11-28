@@ -1,6 +1,6 @@
 # Đề xuất thiết kế giao diện trang dựng (sắp xếp lại trước khi thêm tính năng)
 
-> Trạng thái: **ĐÃ DUYỆT** (2026-11-27). U1–U4 xong (2026-11-27). U5: kiểm tra màn nhỏ. Đã làm trước 2 việc người dùng yêu cầu (commit `ae840b4`):
+> Trạng thái: **ĐÃ DUYỆT** (2026-11-27). U1–U5 xong (2026-11-28). Đã làm trước 2 việc người dùng yêu cầu (commit `ae840b4`):
 > - bấm vào preview không còn phát/dừng;
 > - Delete xoá bất cứ thứ gì đang chọn.
 >
@@ -95,7 +95,7 @@ Thứ tự các nhóm luôn giống nhau. Nhóm nào không áp dụng cho loạ
 | U2 ✅ | **Khung thuộc tính** theo ngữ cảnh (gom thuộc tính của clip, item, lớp phủ, chữ, phụ đề về một chỗ) | Vừa |
 | U3 ✅ | Khung trái thành các tab (Thư viện, Chữ, Lời thoại, Phụ đề); thẻ file gọn lại; kéo thả từ thư viện vào timeline và preview | Vừa |
 | U4 ✅ | Thanh trên: nút **Xuất video** (render, tải, lịch sử); menu **Tự động ▾**; nút **?** phím tắt; menu chuột phải | Vừa |
-| U5 | Kiểm tra trên màn 1366×768 và 1920×1080; sửa chỗ tràn | Nhỏ |
+| U5 ✅ | Kiểm tra trên màn 1366×768 và 1920×1080; sửa chỗ tràn | Nhỏ |
 
 Không đổi backend hay schema; chỉ sắp xếp lại frontend. Các test hiện có vẫn giữ nguyên; thêm test cho phần tính toán mới.
 
@@ -163,6 +163,17 @@ Không đổi backend hay schema; chỉ sắp xếp lại frontend. Các test hi
   - Cảnh chèn / lớp phủ: chuyển giữa toàn khung và lớp phủ, dời về playhead, xoá.
   - Câu phụ đề: tách tại playhead, gộp với câu sau, xoá.
   - Chữ: nhân đôi, dời về playhead, xoá.
+
+### Kết quả U5 (2026-11-28)
+
+Đo bằng Chrome headless qua giao thức DevTools, ở đúng hai kích thước. Script đo nằm ngoài repo.
+
+- **Không phần nào tràn:** trang không cuộn, thanh trên và thanh công cụ timeline nằm trên một hàng. Khung thuộc tính (kể cả nhóm Kiểu chữ) và panel Chữ (hai cột mẫu) vừa khít.
+- **Đã sửa:** timeline trước đây cao cố định 260 px, nên làn Phụ đề và Chữ bị khuất ở cả hai màn.
+  - Chiều cao mặc định giờ tính theo màn hình: `defaultTimelineHeight`, khoảng 323 px ở màn 768 và 420 px ở màn 1080.
+  - Làn mạch chính thấp lại từ 90 xuống 72 px.
+  - Kết quả: ở 1366×768 thấy đủ 6 làn, khung hình 628×353.
+- Bố cục đã lưu mà vẫn đúng 260 px (mặc định cũ, chưa từng kéo) được nâng lên mặc định mới; chiều cao bạn đã tự kéo thì giữ nguyên. Bấm đúp thanh chia phía trên timeline là về mặc định theo màn hình.
 
 ## 4. Giữ cho gọn về sau (đã làm 2026-11-27)
 

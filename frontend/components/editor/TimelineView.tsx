@@ -90,7 +90,7 @@ export type ClipAnalysis = {
   thumbs?: { sheet: ThumbSheet; url: string };
 };
 
-const FILM_H = 46; // px height of the filmstrip inside a clip block
+const FILM_H = 38; // px height of the filmstrip inside a clip block (main track: 72 px)
 
 type TrimDrag = { clipId: string; side: TrimSide; startX: number; deltaMs: number };
 

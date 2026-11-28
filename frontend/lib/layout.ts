@@ -25,6 +25,18 @@ export const DEFAULT_LAYOUT: Layout = {
   leftTab: "library",
 };
 
+/** Default timeline height for a window `h` px high: room for all lanes on a laptop screen
+ * (≈320 px at 768), more on a big one (420 px at 1080), never below the old fixed 260. */
+export function defaultTimelineHeight(h: number): number {
+  return Math.round(Math.min(420, Math.max(260, h * 0.42)));
+}
+
+/** The timeline height to use for a saved layout: one still at the old fixed default (260, so
+ * never resized by hand) gets the screen-sized default; a hand-picked height is kept. */
+export function savedTimelineHeight(saved: Layout, h: number): number {
+  return saved.tlH === 260 ? defaultTimelineHeight(h) : saved.tlH;
+}
+
 /** Width of the icon rail at the far left (always shown). */
 export const RAIL_PX = 44;
 

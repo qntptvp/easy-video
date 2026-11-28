@@ -57,8 +57,10 @@ import {
   clampLayout,
   DEFAULT_LAYOUT,
   gridTemplates,
+  defaultTimelineHeight,
   parseLayout,
   railClick,
+  savedTimelineHeight,
   STORAGE_KEY,
   type Layout,
   type LeftTab,
@@ -193,8 +195,9 @@ export default function Editor({ projectId }: { projectId: string }) {
       // ignore
     }
     // read after mount: localStorage does not exist during server rendering
+    const l = parseLayout(saved);
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLayout(fit(parseLayout(saved)));
+    setLayout(fit({ ...l, tlH: savedTimelineHeight(l, window.innerHeight) }));
     const onResize = () => setLayout((l) => fit(l));
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
@@ -978,7 +981,7 @@ export default function Editor({ projectId }: { projectId: string }) {
         onStart={() => (dragBase.current = layout)}
         onDrag={(d) => updateLayout({ tlH: dragBase.current.tlH - d }, false)}
         onEnd={() => updateLayout({})}
-        onReset={() => updateLayout({ tlH: DEFAULT_LAYOUT.tlH })}
+        onReset={() => updateLayout({ tlH: defaultTimelineHeight(window.innerHeight) })}
       />
 
       <nav className="rail" aria-label="Khung trái">

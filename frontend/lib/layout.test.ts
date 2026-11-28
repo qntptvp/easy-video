@@ -3,11 +3,13 @@ import { describe, expect, it } from "vitest";
 import {
   clampLayout,
   DEFAULT_LAYOUT,
+  defaultTimelineHeight,
   gridTemplates,
   MIN,
   parseLayout,
   RAIL_PX,
   railClick,
+  savedTimelineHeight,
   SPLITTER_PX,
 } from "./layout";
 
@@ -59,6 +61,18 @@ describe("gridTemplates", () => {
     expect(gridTemplates(DEFAULT_LAYOUT).columns).toBe("44px 280px 6px minmax(0, 1fr) 6px 300px");
     expect(gridTemplates({ ...DEFAULT_LAYOUT, libOpen: false }).columns).toBe("44px 0px 0px minmax(0, 1fr) 6px 300px");
     expect(gridTemplates(DEFAULT_LAYOUT).rows).toBe("auto minmax(0, 1fr) 6px 260px");
+  });
+});
+
+describe("timeline height", () => {
+  it("defaults to the screen: all lanes on a laptop, more on a big screen", () => {
+    expect(defaultTimelineHeight(768)).toBe(323);
+    expect(defaultTimelineHeight(1080)).toBe(420);
+    expect(defaultTimelineHeight(500)).toBe(260);
+  });
+  it("keeps a height chosen by hand, upgrades the old untouched default", () => {
+    expect(savedTimelineHeight({ ...DEFAULT_LAYOUT, tlH: 260 }, 768)).toBe(323);
+    expect(savedTimelineHeight({ ...DEFAULT_LAYOUT, tlH: 300 }, 1080)).toBe(300);
   });
 });
 
