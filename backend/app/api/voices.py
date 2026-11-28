@@ -56,9 +56,14 @@ async def _source_range(session: AsyncSession, body: VoiceCreate) -> tuple[str, 
     raise HTTPException(422, f"no clip at {body.start_ms} ms")
 
 
+EDGE_MS = 100  # a word may stick out this much at either end and still count as said
+
+
 def _said(tr: TranscriptAnalysis, start: int, end: int) -> str:
+    """Words WHOLLY inside the sample: a half-cut word at an edge would not match the audio."""
     words = [w.text.strip() for seg in tr.segments for w in seg.words
-             if start <= (w.start_ms + w.end_ms) // 2 < end and w.text.strip()]  # fmt: skip
+             if w.start_ms >= start - EDGE_MS and w.end_ms <= end + EDGE_MS
+             and w.text.strip()]  # fmt: skip
     return " ".join(words)
 
 

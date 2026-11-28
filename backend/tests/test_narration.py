@@ -270,7 +270,12 @@ async def test_voices_and_errors(
                                                "start_ms": 1000, "end_ms": 4500})  # fmt: skip
     assert r.status_code == 201, r.text
     v = r.json()
+    # words at 1000-1400, ..., 4000-4400; the one at 4500-4900 sticks out past 4.5 s: left out
     assert v["sample_text"] == " ".join(f"từ{k}" for k in range(7)) and v["duration_ms"] == 3500
+    r = await client.post("/api/voices", json={"name": "x", "project_id": pid,
+                                               "start_ms": 1150, "end_ms": 4450})  # fmt: skip
+    assert r.json()["sample_text"] == " ".join(f"từ{k}" for k in range(1, 7))  # "từ0" is cut
+    assert (await client.delete(f"/api/voices/{r.json()['id']}")).status_code == 204
     assert (get_settings().voices_dir / f"{v['id']}.wav").is_file()
     for bad in ({"start_ms": 0, "end_ms": 2000}, {"start_ms": 0, "end_ms": 20_000}):
         r = await client.post("/api/voices", json={"name": "x", "project_id": pid, **bad})
