@@ -1,6 +1,6 @@
 # Giai đoạn 4: YouTube (đăng video, lịch đăng, phụ đề, bình luận): để người dùng duyệt
 
-> Trạng thái: **CHỜ DUYỆT** (2026-11-28). Chưa viết code.
+> Trạng thái: **ĐÃ DUYỆT** (2026-11-29): httpx (A), Y1–Y3 làm theo đề xuất. **Y1–Y3 xong** — `docs/decisions/0014-youtube.md`. Project Google vẫn ở Testing (Publish cần trang chủ + chính sách quyền riêng tư). Y4: người dùng muốn trợ lý **tự trả lời** theo bộ quy tắc — chờ xác nhận đổi CLAUDE.md §12.
 > Nguyên tắc liên quan: CLAUDE.md §12 ("Không tự động đăng, xóa, hay trả lời bình luận trên YouTube khi chưa có bước duyệt của người dùng"), §4.4 (việc nặng chạy trong worker), §4.7 (ghi log hành động của agent).
 
 ## 1. Mục tiêu

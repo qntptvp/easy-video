@@ -14,6 +14,7 @@ from app.api import (
     system,
     title_presets,
     voices,
+    youtube,
 )
 from app.config import get_settings
 
@@ -45,6 +46,7 @@ def create_app() -> FastAPI:
     app.include_router(agent_chat.router)
     app.include_router(voices.router)
     app.include_router(system.router)
+    app.include_router(youtube.router)
 
     @app.get("/api/health", tags=["meta"])
     async def health() -> dict[str, str]:

@@ -2778,6 +2778,466 @@
         }
       }
     },
+    "/api/youtube/status": {
+      "get": {
+        "tags": [
+          "youtube"
+        ],
+        "summary": "Youtube Status",
+        "operationId": "youtube_status",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YouTubeStatusOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/youtube/client": {
+      "post": {
+        "tags": [
+          "youtube"
+        ],
+        "summary": "Upload Client",
+        "description": "Store the OAuth client file (client_secret_….json of a 'Desktop app' client).",
+        "operationId": "upload_client",
+        "parameters": [
+          {
+            "name": "x-easyvideo",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Easyvideo"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YouTubeStatusOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/youtube/login": {
+      "post": {
+        "tags": [
+          "youtube"
+        ],
+        "summary": "Login",
+        "description": "Start signing in: open the returned Google URL; the app catches the redirect itself.",
+        "operationId": "login",
+        "parameters": [
+          {
+            "name": "x-easyvideo",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Easyvideo"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Login"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/youtube/disconnect": {
+      "post": {
+        "tags": [
+          "youtube"
+        ],
+        "summary": "Disconnect",
+        "operationId": "disconnect",
+        "parameters": [
+          {
+            "name": "x-easyvideo",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Easyvideo"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YouTubeStatusOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/youtube/uploads": {
+      "get": {
+        "tags": [
+          "youtube"
+        ],
+        "summary": "List Uploads",
+        "operationId": "list_uploads",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UploadOut"
+                  },
+                  "title": "Response List Uploads"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "youtube"
+        ],
+        "summary": "Create Upload",
+        "description": "A draft for one finished render (nothing is sent; see /publish).",
+        "operationId": "create_upload",
+        "parameters": [
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "enum": [
+                "user",
+                "agent"
+              ],
+              "type": "string",
+              "description": "`agent` from the agent's MCP server",
+              "default": "user",
+              "title": "X-Actor"
+            },
+            "description": "`agent` from the agent's MCP server"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/youtube/uploads/{upload_id}": {
+      "patch": {
+        "tags": [
+          "youtube"
+        ],
+        "summary": "Update Upload",
+        "operationId": "update_upload",
+        "parameters": [
+          {
+            "name": "upload_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Upload Id"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "enum": [
+                "user",
+                "agent"
+              ],
+              "type": "string",
+              "description": "`agent` from the agent's MCP server",
+              "default": "user",
+              "title": "X-Actor"
+            },
+            "description": "`agent` from the agent's MCP server"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "youtube"
+        ],
+        "summary": "Delete Draft",
+        "description": "Discard a draft (only in the app; never deletes anything on YouTube).",
+        "operationId": "delete_draft",
+        "parameters": [
+          {
+            "name": "upload_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Upload Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/youtube/uploads/{upload_id}/publish": {
+      "post": {
+        "tags": [
+          "youtube"
+        ],
+        "summary": "Publish Upload",
+        "description": "Send the draft to YouTube: the user's approval (proposal §2). Only from the app's own\npage (X-EasyVideo header); the assistant has no tool that reaches this.",
+        "operationId": "publish_upload",
+        "parameters": [
+          {
+            "name": "upload_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Upload Id"
+            }
+          },
+          {
+            "name": "x-easyvideo",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Easyvideo"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadPublish"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -7586,6 +8046,299 @@
         "type": "object",
         "title": "UndoRedoIn"
       },
+      "UploadCreate": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Project Id"
+          },
+          "render_job_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Render Job Id"
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UploadDraft"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id",
+          "render_job_id"
+        ],
+        "title": "UploadCreate"
+      },
+      "UploadDraft": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Title",
+            "default": ""
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 5000,
+            "title": "Description",
+            "default": ""
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 60,
+            "title": "Tags"
+          },
+          "category_id": {
+            "type": "string",
+            "pattern": "^\\d{1,3}$",
+            "title": "Category Id",
+            "description": "26 = Howto & Style",
+            "default": "26"
+          },
+          "privacy": {
+            "type": "string",
+            "enum": [
+              "private",
+              "unlisted",
+              "public"
+            ],
+            "title": "Privacy",
+            "default": "private"
+          },
+          "publish_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publish At",
+            "description": "Scheduled: stays private until then (needs privacy=private)"
+          },
+          "made_for_kids": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Made For Kids",
+            "description": "Must be answered before upload"
+          },
+          "synthetic_media": {
+            "type": "boolean",
+            "title": "Synthetic Media",
+            "description": "Realistic altered or synthetic content (e.g. a cloned voice)",
+            "default": false
+          },
+          "captions": {
+            "type": "boolean",
+            "title": "Captions",
+            "description": "Also upload the version's captions (SRT)",
+            "default": true
+          },
+          "thumbnail_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail Ms",
+            "description": "Frame of the render"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "UploadDraft",
+        "description": "What will be sent to YouTube (checked like YouTube does: no < >, length limits)."
+      },
+      "UploadOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Project Id"
+          },
+          "render_job_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Render Job Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "queued",
+              "uploading",
+              "uploaded",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/UploadDraft"
+          },
+          "drafted_by": {
+            "type": "string",
+            "title": "Drafted By"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "video_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Id"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems",
+            "description": "What is missing before upload"
+          },
+          "render_duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Duration Ms"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "render_job_id",
+          "version",
+          "status",
+          "draft",
+          "drafted_by",
+          "approved_at",
+          "job_id",
+          "video_id",
+          "warnings",
+          "error",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "UploadOut"
+      },
+      "UploadPublish": {
+        "properties": {
+          "confirm": {
+            "type": "boolean",
+            "const": true,
+            "title": "Confirm",
+            "description": "The user reviewed the summary and pressed Đăng"
+          }
+        },
+        "type": "object",
+        "required": [
+          "confirm"
+        ],
+        "title": "UploadPublish"
+      },
+      "UploadUpdate": {
+        "properties": {
+          "draft": {
+            "$ref": "#/components/schemas/UploadDraft"
+          }
+        },
+        "type": "object",
+        "required": [
+          "draft"
+        ],
+        "title": "UploadUpdate"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -7834,6 +8587,90 @@
           "job"
         ],
         "title": "WorkerStatus"
+      },
+      "YouTubeStatusOut": {
+        "properties": {
+          "has_client": {
+            "type": "boolean",
+            "title": "Has Client",
+            "description": "data/youtube/client_secret.json is there"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "connected": {
+            "type": "boolean",
+            "title": "Connected"
+          },
+          "channel_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Id"
+          },
+          "channel_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Title"
+          },
+          "login_pending": {
+            "type": "boolean",
+            "title": "Login Pending"
+          },
+          "login_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login Error"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "has_client",
+          "project_id",
+          "connected",
+          "channel_id",
+          "channel_title",
+          "login_pending",
+          "login_error",
+          "error"
+        ],
+        "title": "YouTubeStatusOut"
       }
     }
   }

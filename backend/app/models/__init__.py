@@ -208,3 +208,41 @@ class NarrationLine(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+UPLOAD_STATUSES = ("draft", "queued", "uploading", "uploaded", "failed")
+
+
+class YouTubeUpload(Base):
+    """A video for YouTube: a draft until the user approves it, then an upload job's record.
+
+    `draft` holds what will be sent (title, description, tags, privacy, publish_at, flags);
+    `approved` is the exact draft the user confirmed, with when (docs/youtube-proposal.md §2).
+    """
+
+    __tablename__ = "youtube_uploads"
+    __table_args__ = (
+        CheckConstraint(_in("status", UPLOAD_STATUSES), name="ck_youtube_uploads_status"),
+        Index("ix_youtube_uploads_project", "project_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("projects.id", ondelete="CASCADE")
+    )
+    render_job_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    version: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16), default="draft")
+    draft: Mapped[dict[str, Any]]
+    drafted_by: Mapped[str] = mapped_column(String(16), default="user")
+    approved: Mapped[dict[str, Any] | None]
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    job_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    session_url: Mapped[str | None] = mapped_column(Text)  # resumable upload session
+    video_id: Mapped[str | None] = mapped_column(String(32))
+    warnings: Mapped[list[Any]] = mapped_column(default=list)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

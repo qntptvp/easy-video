@@ -27,6 +27,7 @@ from app.media.ffmpeg import FFmpegCancelled
 from app.media.tts import TTSCancelled
 from app.models import Job
 from app.services import system
+from app.youtube import upload as _youtube_upload  # noqa: F401 (registers its job kind)
 
 logger = logging.getLogger("worker")
 

@@ -508,6 +508,52 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
         return await logged("get_narration", {"project_id": project_id, "job_id": job_id}, run,
                             project_id=project_id)  # fmt: skip
 
+    # ------------------------------------------------------------------ YouTube (drafts only)
+
+    @server.tool()
+    async def prepare_upload(
+        project_id: str,
+        title: str,
+        description: str,
+        summary: str,
+        tags: list[str] | None = None,
+        thumbnail_ms: int | None = None,
+    ) -> dict[str, Any]:
+        """Fill the YouTube upload DRAFT of the project's latest finished render: title (max
+        100 chars), description (chapters "00:00 ..." of THAT render's version), tags. Nothing
+        is sent: the user reviews it in the editor (Xuất video → Đăng lên YouTube) and presses
+        Đăng. There is no tool to publish, by design. Never use < or > (YouTube refuses them)."""
+        params = {"project_id": project_id, "title": title, "tags": tags,
+                  "thumbnail_ms": thumbnail_ms}  # fmt: skip
+
+        async def run() -> dict[str, Any]:
+            q = {"project_id": project_id, "kind": "render", "limit": 20}
+            jobs = await api.call("GET", "/api/jobs", params=q)
+            done = [j for j in jobs if j["status"] == "succeeded"]
+            if not done:
+                raise ToolError("Chưa có bản render nào xong: nhờ người dùng bấm Xuất video trước.")
+            render = max(done, key=lambda j: j["created_at"])
+            ups = await api.call("GET", "/api/youtube/uploads", params={"project_id": project_id})
+            mine = [u for u in ups if u["render_job_id"] == render["id"]
+                    and u["status"] in ("draft", "failed")]  # fmt: skip
+            base = mine[0]["draft"] if mine else {}
+            draft = {**base, "title": title, "description": description,
+                     "tags": tags if tags is not None else base.get("tags", [])}  # fmt: skip
+            if thumbnail_ms is not None:
+                draft["thumbnail_ms"] = thumbnail_ms
+            if mine:
+                up = await api.call("PATCH", f"/api/youtube/uploads/{mine[0]['id']}",
+                                    json={"draft": draft})  # fmt: skip
+            else:
+                new = {"project_id": project_id, "render_job_id": render["id"], "draft": draft}
+                up = await api.call("POST", "/api/youtube/uploads", json=new)
+            return {"upload_id": up["id"], "render_version": up["version"],
+                    "still_needed": up["problems"],
+                    "note": "Bản nháp; người dùng tự xem lại và bấm Đăng."}  # fmt: skip
+
+        return await logged("prepare_upload", params, run, project_id=project_id,
+                            summary=summary)  # fmt: skip
+
     # ------------------------------------------------------------------ glossary
 
     @server.tool()

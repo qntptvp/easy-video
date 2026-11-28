@@ -7,6 +7,7 @@ const TABS = [
   { href: "/", label: "Project" },
   { href: "/system", label: "Hệ thống" },
   { href: "/agent", label: "Trợ lý" },
+  { href: "/youtube", label: "YouTube" },
 ] as const;
 
 /** Tabs of the outer pages; each tab is its own URL, so the editor can link to /system. */

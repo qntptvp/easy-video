@@ -14,6 +14,7 @@ type Props = {
   captions: number;
   captionsMuted: boolean;
   run: (ops: Operation[]) => Promise<boolean>;
+  onYouTube: (renderJobId: string) => void; // open the upload draft of this render
 };
 
 const STATUS_VI: Record<Job["status"], string> = {
@@ -35,6 +36,7 @@ export default function RenderPanel({
   captions,
   captionsMuted,
   run,
+  onYouTube,
 }: Props) {
   const srtUrl = (v: number) => `${API_URL}/api/projects/${projectId}/captions.srt?version=${v}`;
   async function render() {
@@ -129,6 +131,12 @@ export default function RenderPanel({
                       {r.duration_ms !== undefined && formatMs(r.duration_ms)} · {r.encoder}
                     </span>
                   </div>
+                  <button
+                    onClick={() => onYouTube(j.id)}
+                    title="Soạn bản đăng (tiêu đề, mô tả, chế độ…), xem lại rồi mới gửi"
+                  >
+                    Đăng lên YouTube…
+                  </button>
                   {r.captions !== undefined && r.captions > 0 && (
                     <div className="muted render-hint">
                       {r.captions_burnt ? "Phụ đề đã in vào video" : "Phụ đề không in vào video (dùng file SRT)"}

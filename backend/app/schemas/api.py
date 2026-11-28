@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.analysis import (
     CaptionRule,
@@ -401,3 +401,94 @@ class AgentChatEvent(BaseModel):
     result: str | None = None
     turns: int | None = None
     message: str | None = Field(default=None, description="error: what went wrong")
+
+
+# ---------------------------------------------------------------- YouTube
+
+
+class YouTubeStatusOut(BaseModel):
+    has_client: bool = Field(description="data/youtube/client_secret.json is there")
+    project_id: str | None
+    connected: bool
+    channel_id: str | None
+    channel_title: str | None
+    login_pending: bool
+    login_error: str | None
+    error: str | None
+
+
+class UploadDraft(BaseModel):
+    """What will be sent to YouTube (checked like YouTube does: no < >, length limits)."""
+
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(default="", max_length=100)
+    description: str = Field(default="", max_length=5000)
+    tags: list[str] = Field(default_factory=list, max_length=60)
+    category_id: str = Field(default="26", pattern=r"^\d{1,3}$", description="26 = Howto & Style")
+    privacy: Literal["private", "unlisted", "public"] = "private"
+    publish_at: datetime | None = Field(
+        default=None, description="Scheduled: stays private until then (needs privacy=private)"
+    )
+    made_for_kids: bool | None = Field(default=None, description="Must be answered before upload")
+    synthetic_media: bool = Field(
+        default=False, description="Realistic altered or synthetic content (e.g. a cloned voice)"
+    )
+    captions: bool = Field(default=True, description="Also upload the version's captions (SRT)")
+    thumbnail_ms: int | None = Field(default=None, ge=0, description="Frame of the render")
+
+    @model_validator(mode="after")
+    def _youtube_rules(self) -> "UploadDraft":
+        for name in ("title", "description"):
+            if any(ch in getattr(self, name) for ch in "<>"):
+                raise ValueError(f"{name}: YouTube does not allow < or >")
+        if sum(len(t) for t in self.tags) + max(0, len(self.tags) - 1) > 500:
+            raise ValueError("tags: at most 500 characters in all")
+        if self.publish_at is not None and self.privacy != "private":
+            raise ValueError("publish_at needs privacy 'private' (YouTube rule)")
+        return self
+
+
+def upload_problems(d: UploadDraft, now: datetime) -> list[str]:
+    """Why this draft cannot be sent yet (empty = ready)."""
+    out = []
+    if not d.title.strip():
+        out.append("cần tiêu đề")
+    if d.made_for_kids is None:
+        out.append("chọn video có dành cho trẻ em hay không")
+    if d.publish_at is not None and d.publish_at <= now:
+        out.append("giờ hẹn phải ở tương lai")
+    return out
+
+
+class UploadCreate(BaseModel):
+    project_id: uuid.UUID
+    render_job_id: uuid.UUID
+    draft: UploadDraft | None = None
+
+
+class UploadUpdate(BaseModel):
+    draft: UploadDraft
+
+
+class UploadPublish(BaseModel):
+    confirm: Literal[True] = Field(description="The user reviewed the summary and pressed Đăng")
+
+
+class UploadOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    project_id: uuid.UUID
+    render_job_id: uuid.UUID
+    version: int
+    status: Literal["draft", "queued", "uploading", "uploaded", "failed"]
+    draft: UploadDraft
+    drafted_by: str
+    approved_at: datetime | None
+    job_id: uuid.UUID | None
+    video_id: str | None
+    warnings: list[str]
+    error: str | None
+    problems: list[str] = Field(default_factory=list, description="What is missing before upload")
+    render_duration_ms: int | None = None
+    created_at: datetime
+    updated_at: datetime

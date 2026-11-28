@@ -970,6 +970,143 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/youtube/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Youtube Status */
+        get: operations["youtube_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/youtube/client": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Client
+         * @description Store the OAuth client file (client_secret_….json of a 'Desktop app' client).
+         */
+        post: operations["upload_client"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/youtube/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Login
+         * @description Start signing in: open the returned Google URL; the app catches the redirect itself.
+         */
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/youtube/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disconnect */
+        post: operations["disconnect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/youtube/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Uploads */
+        get: operations["list_uploads"];
+        put?: never;
+        /**
+         * Create Upload
+         * @description A draft for one finished render (nothing is sent; see /publish).
+         */
+        post: operations["create_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/youtube/uploads/{upload_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Draft
+         * @description Discard a draft (only in the app; never deletes anything on YouTube).
+         */
+        delete: operations["delete_draft"];
+        options?: never;
+        head?: never;
+        /** Update Upload */
+        patch: operations["update_upload"];
+        trace?: never;
+    };
+    "/api/youtube/uploads/{upload_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish Upload
+         * @description Send the draft to YouTube: the user's approval (proposal §2). Only from the app's own
+         *     page (X-EasyVideo header); the assistant has no tool that reaches this.
+         */
+        post: operations["publish_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -3084,6 +3221,145 @@ export interface components {
             /** Base Version */
             base_version?: number | null;
         };
+        /** UploadCreate */
+        UploadCreate: {
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /**
+             * Render Job Id
+             * Format: uuid
+             */
+            render_job_id: string;
+            draft?: components["schemas"]["UploadDraft"] | null;
+        };
+        /**
+         * UploadDraft
+         * @description What will be sent to YouTube (checked like YouTube does: no < >, length limits).
+         */
+        UploadDraft: {
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Tags */
+            tags?: string[];
+            /**
+             * Category Id
+             * @description 26 = Howto & Style
+             * @default 26
+             */
+            category_id: string;
+            /**
+             * Privacy
+             * @default private
+             * @enum {string}
+             */
+            privacy: "private" | "unlisted" | "public";
+            /**
+             * Publish At
+             * @description Scheduled: stays private until then (needs privacy=private)
+             */
+            publish_at?: string | null;
+            /**
+             * Made For Kids
+             * @description Must be answered before upload
+             */
+            made_for_kids?: boolean | null;
+            /**
+             * Synthetic Media
+             * @description Realistic altered or synthetic content (e.g. a cloned voice)
+             * @default false
+             */
+            synthetic_media: boolean;
+            /**
+             * Captions
+             * @description Also upload the version's captions (SRT)
+             * @default true
+             */
+            captions: boolean;
+            /**
+             * Thumbnail Ms
+             * @description Frame of the render
+             */
+            thumbnail_ms?: number | null;
+        };
+        /** UploadOut */
+        UploadOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /**
+             * Render Job Id
+             * Format: uuid
+             */
+            render_job_id: string;
+            /** Version */
+            version: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "queued" | "uploading" | "uploaded" | "failed";
+            draft: components["schemas"]["UploadDraft"];
+            /** Drafted By */
+            drafted_by: string;
+            /** Approved At */
+            approved_at: string | null;
+            /** Job Id */
+            job_id: string | null;
+            /** Video Id */
+            video_id: string | null;
+            /** Warnings */
+            warnings: string[];
+            /** Error */
+            error: string | null;
+            /**
+             * Problems
+             * @description What is missing before upload
+             */
+            problems?: string[];
+            /** Render Duration Ms */
+            render_duration_ms?: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** UploadPublish */
+        UploadPublish: {
+            /**
+             * Confirm
+             * @description The user reviewed the summary and pressed Đăng
+             * @constant
+             */
+            confirm: true;
+        };
+        /** UploadUpdate */
+        UploadUpdate: {
+            draft: components["schemas"]["UploadDraft"];
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -3179,6 +3455,28 @@ export interface components {
             job: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** YouTubeStatusOut */
+        YouTubeStatusOut: {
+            /**
+             * Has Client
+             * @description data/youtube/client_secret.json is there
+             */
+            has_client: boolean;
+            /** Project Id */
+            project_id: string | null;
+            /** Connected */
+            connected: boolean;
+            /** Channel Id */
+            channel_id: string | null;
+            /** Channel Title */
+            channel_title: string | null;
+            /** Login Pending */
+            login_pending: boolean;
+            /** Login Error */
+            login_error: string | null;
+            /** Error */
+            error: string | null;
         };
     };
     responses: never;
@@ -5013,6 +5311,292 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LogOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    youtube_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YouTubeStatusOut"];
+                };
+            };
+        };
+    };
+    upload_client: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-easyvideo"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YouTubeStatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    login: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-easyvideo"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disconnect: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-easyvideo"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YouTubeStatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_uploads: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_upload: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `agent` from the agent's MCP server */
+                "x-actor"?: "user" | "agent";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_upload: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `agent` from the agent's MCP server */
+                "x-actor"?: "user" | "agent";
+            };
+            path: {
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_upload: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-easyvideo"?: string | null;
+            };
+            path: {
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadPublish"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadOut"];
                 };
             };
             /** @description Validation Error */

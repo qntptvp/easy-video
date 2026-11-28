@@ -2076,3 +2076,85 @@ button svg {
   gap: var(--sp-3);
   padding: var(--sp-3);
 }
+
+/* ---------- modal (approval of something leaving the app, e.g. a YouTube upload) ---------- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 40px 16px;
+  z-index: 100;
+  overflow-y: auto;
+}
+
+.modal {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--sp-4);
+  width: min(720px, 100%);
+}
+
+.modal-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+}
+
+.modal-head h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+
+.yt-form,
+.yt-review,
+.yt-sent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.yt-form p,
+.yt-review p,
+.yt-sent p {
+  margin: 0;
+}
+
+.yt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.yt-field input,
+.yt-field textarea,
+.yt-field select {
+  width: 100%;
+}
+
+.yt-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-2);
+}
+
+.yt-kids {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--sp-2) var(--sp-3);
+  display: flex;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+}
+
+.yt-desc {
+  margin: 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+  max-height: 160px;
+  overflow: auto;
+}

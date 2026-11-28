@@ -35,6 +35,7 @@ import FillerCutBar from "./FillerCutBar";
 import MultiClipPanel from "./MultiClipPanel";
 import NarrateBar, { type Narration, type TTSStatus, type Voice } from "./NarrateBar";
 import AgentChat from "@/components/AgentChat";
+import YouTubeUploadDialog from "@/components/YouTubeUploadDialog";
 import { systemHealthy } from "@/components/SystemPanel";
 import Inspector, { type Selection } from "./Inspector";
 import OverlayLayer from "./OverlayLayer";
@@ -153,6 +154,7 @@ export default function Editor({ projectId }: { projectId: string }) {
   const [fillerOpen, setFillerOpen] = useState(false);
   const [narrateOpen, setNarrateOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false); // the right panel shows the assistant chat
+  const [ytRender, setYtRender] = useState<string | null>(null); // render job whose upload draft is open
   const [orderLocked, setOrderLocked] = useState(true);
   const [tts, setTts] = useState<TTSStatus | null>(null);
   const [voices, setVoices] = useState<Voice[]>([]);
@@ -1139,6 +1141,7 @@ export default function Editor({ projectId }: { projectId: string }) {
               captions={timeline?.captions?.items?.length ?? 0}
               captionsMuted={!!timeline?.captions?.muted}
               run={run}
+              onYouTube={setYtRender}
             />
           )}
           {state && (
@@ -1654,6 +1657,15 @@ export default function Editor({ projectId }: { projectId: string }) {
         />
       </section>
 
+      {ytRender && (
+        <YouTubeUploadDialog
+          projectId={projectId}
+          renderJobId={ytRender}
+          hasNarration={(timeline?.tracks ?? []).some((t) => t.name === "Lời đọc" && t.items.length > 0)}
+          onClose={() => setYtRender(null)}
+          onError={notify}
+        />
+      )}
       {toast && (
         <div
           className={`toast ${toast.kind === "info" ? "info" : ""}`}

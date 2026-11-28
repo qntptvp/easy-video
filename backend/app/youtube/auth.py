@@ -1,0 +1,229 @@
+"""Sign in to YouTube (Google OAuth for desktop apps): loopback redirect + PKCE.
+
+docs/youtube-proposal.md §4.1. The user's own Google Cloud project supplies the client
+(data/youtube/client_secret.json, a "Desktop app" client). `start_login` opens a one-shot HTTP
+server on 127.0.0.1:<random port> in a thread; Google redirects the browser there with a code,
+which is exchanged for tokens. Only the refresh token is kept, encrypted with DPAPI
+(app.youtube.secure); access tokens live in memory. Nothing here is ever logged.
+"""
+
+import base64
+import contextlib
+import hashlib
+import json
+import secrets
+import socket
+import threading
+import time
+import urllib.parse
+from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from app.config import Settings
+from app.youtube import secure
+
+SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl"
+AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+TOKEN_URL = "https://oauth2.googleapis.com/token"
+REVOKE_URL = "https://oauth2.googleapis.com/revoke"
+LOGIN_TIMEOUT_S = 300
+
+
+class YouTubeAuthError(Exception):
+    """Not connected, or Google refused (revoked, expired, wrong client)."""
+
+
+def ydir(s: Settings) -> Path:
+    return s.data_dir / "youtube"
+
+
+def client_path(s: Settings) -> Path:
+    return ydir(s) / "client_secret.json"
+
+
+def token_path(s: Settings) -> Path:
+    return ydir(s) / "token.bin"
+
+
+@dataclass(frozen=True)
+class Client:
+    client_id: str
+    client_secret: str
+    project_id: str | None
+
+
+def load_client(s: Settings) -> Client | None:
+    p = client_path(s)
+    if not p.is_file():
+        return None
+    d = json.loads(p.read_text("utf-8"))
+    c = d.get("installed") or d.get("web") or {}
+    if not c.get("client_id") or not c.get("client_secret"):
+        raise YouTubeAuthError(
+            "client_secret.json không hợp lệ (cần OAuth client loại Desktop app)"
+        )
+    return Client(c["client_id"], c["client_secret"], c.get("project_id"))
+
+
+def save_client(s: Settings, raw: bytes) -> Client:
+    """Store an uploaded client_secret.json after checking it is a Desktop app client."""
+    try:
+        d = json.loads(raw)
+    except ValueError as e:
+        raise YouTubeAuthError("không phải file JSON") from e
+    if "installed" not in d:
+        raise YouTubeAuthError("cần OAuth client loại 'Desktop app' (file có mục 'installed')")
+    p = client_path(s)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(raw)
+    c = load_client(s)
+    assert c is not None
+    return c
+
+
+def _pkce() -> tuple[str, str]:
+    verifier = secrets.token_urlsafe(64)[:96]
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=")
+    return verifier, challenge.decode()
+
+
+@dataclass
+class LoginState:
+    url: str
+    port: int
+    started: float
+    done: bool = False
+    error: str | None = None
+
+
+_login: LoginState | None = None
+_lock = threading.Lock()
+
+
+def login_state() -> LoginState | None:
+    return _login
+
+
+def _store_refresh_token(s: Settings, tok: dict[str, Any]) -> None:
+    if not tok.get("refresh_token"):
+        raise YouTubeAuthError("Google không trả refresh token")
+    data = {"refresh_token": tok["refresh_token"], "scope": tok.get("scope", SCOPE),
+            "saved_at": time.time()}  # fmt: skip
+    secure.write_secret(token_path(s), json.dumps(data).encode())
+    _access.clear()
+
+
+def start_login(s: Settings) -> LoginState:
+    """Begin a sign-in: returns the Google URL to open; a thread waits for the redirect."""
+    global _login
+    client = load_client(s)
+    if client is None:
+        raise YouTubeAuthError("chưa có client_secret.json (xem docs/youtube-setup.md)")
+    with _lock:
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        sock.close()
+        verifier, challenge = _pkce()
+        state = secrets.token_urlsafe(24)
+        redirect = f"http://127.0.0.1:{port}/"
+        url = AUTH_URL + "?" + urllib.parse.urlencode({
+            "client_id": client.client_id, "redirect_uri": redirect, "response_type": "code",
+            "scope": SCOPE, "code_challenge": challenge, "code_challenge_method": "S256",
+            "state": state, "access_type": "offline", "prompt": "consent",
+        })  # fmt: skip
+        st = LoginState(url=url, port=port, started=time.time())
+        _login = st
+
+    def finish(code: str) -> None:
+        r = httpx.post(TOKEN_URL, data={
+            "code": code, "client_id": client.client_id, "client_secret": client.client_secret,
+            "redirect_uri": redirect, "grant_type": "authorization_code",
+            "code_verifier": verifier,
+        }, timeout=30)  # fmt: skip
+        if r.status_code != 200:
+            raise YouTubeAuthError(f"đổi mã đăng nhập thất bại: {r.status_code}")
+        _store_refresh_token(s, r.json())
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *a: Any) -> None:  # never log the code
+            return
+
+        def do_GET(self) -> None:
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            msg = "Đã kết nối YouTube. Có thể đóng tab này và quay lại easy-video."
+            ok = True
+            try:
+                if q.get("state", [""])[0] != state:
+                    raise YouTubeAuthError("state không khớp")
+                if "error" in q:
+                    raise YouTubeAuthError(f"Google báo: {q['error'][0]}")
+                finish(q.get("code", [""])[0])
+            except (YouTubeAuthError, httpx.HTTPError) as e:
+                ok, msg = False, f"Không kết nối được: {e}"
+                st.error = msg
+            st.done = True
+            body = (f"<!doctype html><meta charset=utf-8><title>easy-video</title>"
+                    f"<body style='font-family:sans-serif;padding:40px'><h2>"
+                    f"{'✓' if ok else '✗'} {msg}</h2>").encode()  # fmt: skip
+            self.send_response(200 if ok else 400)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(body)
+
+    def serve() -> None:
+        server = HTTPServer(("127.0.0.1", port), Handler)
+        server.timeout = 1
+        while not st.done and time.time() - st.started < LOGIN_TIMEOUT_S:
+            server.handle_request()
+        server.server_close()
+        if not st.done:
+            st.error, st.done = "hết thời gian chờ đăng nhập (5 phút)", True
+
+    threading.Thread(target=serve, daemon=True).start()
+    return st
+
+
+# ------------------------------------------------------------------ access tokens
+
+_access: dict[str, tuple[str, float]] = {}
+
+
+def connected(s: Settings) -> bool:
+    return token_path(s).is_file()
+
+
+def access_token(s: Settings) -> str:
+    """A valid access token (refreshed when needed). Raises YouTubeAuthError if not connected."""
+    cached = _access.get("t")
+    if cached and cached[1] - 60 > time.time():
+        return cached[0]
+    client = load_client(s)
+    raw = secure.read_secret(token_path(s))
+    if client is None or raw is None:
+        raise YouTubeAuthError("chưa kết nối YouTube")
+    refresh = json.loads(raw)["refresh_token"]
+    r = httpx.post(TOKEN_URL, data={
+        "client_id": client.client_id, "client_secret": client.client_secret,
+        "refresh_token": refresh, "grant_type": "refresh_token",
+    }, timeout=30)  # fmt: skip
+    if r.status_code != 200:
+        err = r.json().get("error", r.status_code) if r.content else r.status_code
+        raise YouTubeAuthError(f"cần đăng nhập YouTube lại ({err})")
+    tok = r.json()
+    _access["t"] = (tok["access_token"], time.time() + float(tok.get("expires_in", 3600)))
+    return str(tok["access_token"])
+
+
+def disconnect(s: Settings) -> None:
+    """Revoke the token at Google (best effort) and delete it here."""
+    raw = secure.read_secret(token_path(s))
+    if raw is not None:
+        with contextlib.suppress(httpx.HTTPError):
+            httpx.post(REVOKE_URL, data={"token": json.loads(raw)["refresh_token"]}, timeout=15)
+    token_path(s).unlink(missing_ok=True)
+    _access.clear()
