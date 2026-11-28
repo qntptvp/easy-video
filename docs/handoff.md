@@ -37,6 +37,7 @@ Cần có (cài một lần, mở terminal mới sau khi cài):
 | FFmpeg ≥ 7 | `winget install Gyan.FFmpeg` | phải nằm trong PATH; bản "full" có `h264_nvenc` |
 | Docker Desktop | `winget install Docker.DockerDesktop` | chỉ để chạy Postgres 17 |
 | Driver NVIDIA mới | | để NVENC chạy; không có thì render tự lùi về x264. **FFmpeg 9.x cần driver ≥ 610** (NVENC API 13.1); driver cũ hơn thì `h264_nvenc` vẫn hiện trong `ffmpeg -encoders` nhưng mở encoder bị lỗi. Kiểm tra: `ffmpeg -f lavfi -i testsrc2 -t 1 -c:v h264_nvenc -f null -`. Máy chính (RTX 1000 Ada Laptop): đã cài driver RTX Enterprise 610.88 từ trang NVIDIA, NVENC và transcribe GPU chạy đúng |
+| Giọng đọc (TTS, tuỳ chọn) | `cd tts; uv sync` | PyTorch + OmniVoice trong môi trường riêng (~4,8GB); model ~3,1GB tự tải vào `data\models\tts` lần đọc đầu. Không cài thì chỉ thiếu nút "Đọc phụ đề" |
 | CUDA cho transcribe | (tự động) | `uv sync` cài cuBLAS (`nvidia-cublas-cu12`), không cần CUDA Toolkit. Model Whisper tự tải vào `data\models` lần đầu (~1,6 GB) |
 
 Rồi:
@@ -62,7 +63,7 @@ psql -U postgres -c "CREATE ROLE easyvideo LOGIN PASSWORD 'easyvideo';" -c "CREA
 
 ```powershell
 cd backend
-uv run pytest            # 242 test (2026-11-28); dùng DB easyvideo_test (TEST_DATABASE_URL, bị xoá sạch mỗi lần chạy)
+uv run pytest            # 254 test (2026-11-28); dùng DB easyvideo_test (TEST_DATABASE_URL, bị xoá sạch mỗi lần chạy)
 cd ..\frontend
 pnpm test; pnpm lint; pnpm typecheck
 ```

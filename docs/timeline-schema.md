@@ -284,6 +284,8 @@ Thêm vào v1, không đổi ý nghĩa của bất kỳ trường hay operation 
   Khi chồng, item bắt đầu sau che item trước.
 - Operation mới: `set_clip_volume`, `add_track`, `remove_track`, `set_track`, `add_item`,
   `move_item`, `trim_item`, `delete_item`, `set_item_audio`.
+- (2026-11-28, không đổi schema) `add_track.track_id` và `add_item.item_id` tuỳ chọn: id do bên gọi
+  chọn (phải chưa dùng, lỗi `id_in_use`), để một lô thao tác vừa tạo track vừa thêm item vào nó.
 - Migration v1 → v2 (`backend/app/services/migrations.py`): thêm `"tracks": []` và
   `volume_db: 0` cho mỗi clip; chạy khi load như mục 6.
 

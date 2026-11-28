@@ -264,3 +264,60 @@ class TimelineHeadEvent(BaseModel):
     version: int
     actor: Literal["user", "agent", "system"]
     summary: str | None = Field(description="The agent's own summary, for its versions")
+
+
+# ---------------------------------------------------------------- narration (TTS)
+
+
+class VoiceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    name: str
+    sample_text: str
+    duration_ms: int
+    created_at: datetime
+
+
+class VoiceCreate(BaseModel):
+    """A voice from a stretch of speech: a project's timeline range (current version), or a
+    source range of an asset. 3-15 s of one person speaking clearly, no music."""
+
+    name: str = Field(min_length=1, max_length=100)
+    project_id: uuid.UUID | None = None
+    asset_id: str | None = None
+    start_ms: int = Field(ge=0)
+    end_ms: int = Field(gt=0)
+    sample_text: str | None = Field(
+        default=None, max_length=1000, description="What is said; default: from the transcript"
+    )
+
+
+class TTSStatusOut(BaseModel):
+    installed: bool
+    model: str
+    steps: int
+    hint: str | None = Field(description="What to do when not installed")
+
+
+class NarrateIn(BaseModel):
+    voice_id: str | None = Field(default=None, description="None = the model's own voice")
+    caption_ids: list[str] | None = Field(default=None, description="None = all captions")
+    only_stale: bool = Field(
+        default=False, description="Only captions never read, edited since, or too long"
+    )
+    steps: int | None = Field(default=None, ge=4, le=64, description="None = TTS_STEPS (32)")
+
+
+class NarrationLineOut(BaseModel):
+    caption_id: str
+    status: Literal["none", "ok", "stale", "too_long"]
+    item_id: str | None
+    audio_ms: int | None
+    over_ms: int
+
+
+class NarrationOut(BaseModel):
+    """Which captions have a reading on the narration track ("Lời đọc")."""
+
+    track_id: str | None
+    lines: list[NarrationLineOut]

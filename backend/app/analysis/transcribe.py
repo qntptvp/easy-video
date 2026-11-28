@@ -140,6 +140,19 @@ def _load_model_sync(rt: Runtime, models_dir: Path) -> WhisperLike:
         return m
 
 
+def unload_models() -> bool:
+    """Free the cached Whisper model (its VRAM), e.g. before TTS needs the GPU. True if one was
+    loaded."""
+    with _models_lock:
+        had = bool(_models)
+        _models.clear()
+    if had:
+        import gc
+
+        gc.collect()
+    return had
+
+
 async def load_model(rt: Runtime, models_dir: Path) -> WhisperLike:
     return await asyncio.to_thread(_load_model_sync, rt, models_dir)
 

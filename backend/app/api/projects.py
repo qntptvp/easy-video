@@ -9,9 +9,18 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.actor import Actor
+from app.config import get_settings
 from app.db import get_session, get_sessionmaker
 from app.jobs.queue import new_job
-from app.models import AgentAction, AssetAnalysis, Job, Project, TimelineVersion
+from app.models import (
+    AgentAction,
+    AssetAnalysis,
+    Job,
+    NarrationLine,
+    Project,
+    TimelineVersion,
+    Voice,
+)
 from app.operations import OperationError
 from app.operations.planners import timeline_scenes, timeline_transcript
 from app.schemas.analysis import SceneAnalysis
@@ -22,6 +31,9 @@ from app.schemas.api import (
     ConflictOut,
     FillerCutIn,
     JobOut,
+    NarrateIn,
+    NarrationLineOut,
+    NarrationOut,
     OperationErrorOut,
     ProjectCreate,
     ProjectOut,
@@ -41,6 +53,7 @@ from app.schemas.api import (
 from app.schemas.operations import OperationBatch
 from app.schemas.timeline import Timeline
 from app.services import captions, filler_cut, frames, shorts, silence_cut
+from app.services import narration as nar
 from app.services import timeline_service as ts
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -331,6 +344,58 @@ async def create_render(
     await session.commit()
     await session.refresh(job)
     return job
+
+
+# ---------------------------------------------------------------- narration (TTS)
+
+
+@router.post("/{project_id}/narrate", response_model=JobOut, status_code=202)
+async def narrate(
+    project_id: uuid.UUID, session: Session, actor: Actor, body: NarrateIn | None = None
+) -> Job:
+    """Read captions aloud with text-to-speech (a gpu job) and put each reading on the
+    "Lời đọc" track at its caption, all in one new version. The job's result lists readings
+    that were too long for their place (not placed: shorten the caption text)."""
+    body = body or NarrateIn()
+    await _project(session, project_id)
+    s = get_settings()
+    if not s.tts_installed:
+        raise HTTPException(422, "Chưa cài giọng đọc: chạy `cd tts; uv sync` (~5GB).")
+    if body.voice_id is not None and await session.get(Voice, body.voice_id) is None:
+        raise HTTPException(404, "voice not found")
+    st = await ts.get_state(session, project_id)
+    if not st.timeline.captions.items:
+        raise HTTPException(422, "no captions to read")
+    if body.caption_ids is not None:
+        known = {c.id for c in st.timeline.captions.items}
+        if missing := [c for c in body.caption_ids if c not in known]:
+            raise HTTPException(422, f"captions not found: {missing[:5]}")
+    job = new_job("narrate", {"project_id": str(project_id), **body.model_dump(), "actor": actor},
+                  project_id=project_id, max_attempts=1)  # fmt: skip
+    session.add(job)
+    await session.commit()
+    await session.refresh(job)
+    return job
+
+
+@router.get("/{project_id}/narration", response_model=NarrationOut)
+async def narration_status(project_id: uuid.UUID, session: Session) -> NarrationOut:
+    """Per caption of the current version: is there a reading, is it outdated, too long?"""
+    await _project(session, project_id)
+    tl = (await ts.get_state(session, project_id)).timeline
+    rows = {r.caption_id: r for r in await session.scalars(
+        select(NarrationLine).where(NarrationLine.project_id == project_id))}  # fmt: skip
+    st = nar.statuses(tl, {k: nar.Recorded(r.text, r.item_id, r.over_ms) for k, r in rows.items()})
+    track = nar.narration_track(tl)
+    return NarrationOut(
+        track_id=track.id if track else None,
+        lines=[NarrationLineOut(
+            caption_id=cid, status=v,
+            item_id=rows[cid].item_id if cid in rows and v == "ok" else None,
+            audio_ms=rows[cid].audio_ms if cid in rows else None,
+            over_ms=rows[cid].over_ms if cid in rows and v == "too_long" else 0,
+        ) for cid, v in st.items()],
+    )  # fmt: skip
 
 
 # ---------------------------------------------------------------- automatic edits

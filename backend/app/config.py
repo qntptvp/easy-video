@@ -35,6 +35,11 @@ class Settings(BaseSettings):
     whisper_language: str | None = None  # None/empty = auto-detect, e.g. "vi", "en"
     whisper_beam_size: int = Field(default=5, ge=1, le=10)
 
+    # --- text-to-speech (OmniVoice, its own environment in tts/, docs/narration-proposal.md) ---
+    tts_dir: Path = REPO_ROOT / "tts"
+    tts_model: str = "kjanh/KhanhTTS-OmniVoice"
+    tts_steps: int = Field(default=32, ge=4, le=64)
+
     worker_poll_interval_s: float = 1.0
     job_heartbeat_s: float = 10.0
     job_stale_after_s: float = 120.0
@@ -74,6 +79,16 @@ class Settings(BaseSettings):
     def glossary_path(self) -> Path:
         """Channel glossary (user data, edited in the UI; not removed by `clean`)."""
         return self.data_dir / "glossary.txt"
+
+    @property
+    def voices_dir(self) -> Path:
+        """Voice samples for TTS (user data: kept by `clean`)."""
+        return self.data_dir / "tts" / "voices"
+
+    @property
+    def tts_installed(self) -> bool:
+        """The TTS environment exists (`cd tts; uv sync`)."""
+        return (self.tts_dir / ".venv").is_dir() and (self.tts_dir / "narrate.py").is_file()
 
     @property
     def models_dir(self) -> Path:

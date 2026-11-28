@@ -133,6 +133,10 @@ class AddTrack(_Op):
     op: Literal["add_track"] = "add_track"
     name: str = Field(default="", max_length=100)
     kind: Literal["audio", "video"] = "audio"
+    track_id: TrackId | None = Field(
+        default=None, description="Id for the new track (unused); default: a new random id. Lets "
+        "later ops in the same batch refer to it",
+    )  # fmt: skip
 
 
 class RemoveTrack(_Op):
@@ -184,6 +188,9 @@ class AddItem(_Op):
     placement: Literal["anchored", "absolute"] | None = None
     transform: Transform | None = Field(
         default=None, description="Video tracks: place as an overlay (picture-in-picture)"
+    )
+    item_id: ItemId | None = Field(
+        default=None, description="Id for the new item (unused); default: a new random id"
     )
 
 

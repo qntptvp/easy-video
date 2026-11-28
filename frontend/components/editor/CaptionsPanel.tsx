@@ -51,6 +51,15 @@ type Props = {
   run: (ops: Operation[]) => Promise<boolean>;
   onState: (st: TimelineState) => void;
   onError: (msg: string, kind?: "error" | "info") => void;
+  narration?: Schemas["NarrationOut"] | null; // which captions have a reading (TTS)
+  narrating?: boolean; // a narrate job is running
+  onNarrate?: (captionIds: string[]) => void; // read these captions aloud; absent = TTS not installed
+};
+
+const NARRATION_BADGE: Record<string, { text: string; title: string; className: string } | undefined> = {
+  ok: { text: "đã đọc", title: "Câu này đã có lời đọc ở track Lời đọc", className: "nar-ok" },
+  stale: { text: "đọc cũ", title: "Chữ đã sửa sau khi đọc: bấm 🔊 để đọc lại", className: "nar-stale" },
+  too_long: { text: "dài quá", title: "", className: "nar-long" },
 };
 
 export default function CaptionsPanel(p: Props) {
@@ -61,6 +70,7 @@ export default function CaptionsPanel(p: Props) {
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const current = captionAt(p.captions, p.playheadMs);
+  const narr = new Map((p.narration?.lines ?? []).map((ln) => [ln.caption_id, ln]));
 
   useEffect(() => {
     if (!p.playing || !current) return;
@@ -256,9 +266,33 @@ export default function CaptionsPanel(p: Props) {
               ) : (
                 <span style={{ flex: 1 }} onDoubleClick={() => setEditing({ id, text: c.caption.text })}>
                   {c.caption.text}
+                  {(() => {
+                    const ln = narr.get(id);
+                    const b = ln && NARRATION_BADGE[ln.status];
+                    if (!ln || !b) return null;
+                    const title =
+                      ln.status === "too_long"
+                        ? `Lời đọc dài hơn chỗ trống ${formatMs(ln.over_ms)}: rút gọn chữ rồi đọc lại`
+                        : b.title;
+                    return (
+                      <span className={`badge nar ${b.className}`} title={title}>
+                        {b.text}
+                      </span>
+                    );
+                  })()}
                 </span>
               )}
               <span className="caption-actions" onClick={(e) => e.stopPropagation()}>
+                {p.onNarrate && (
+                  <button
+                    title="Đọc câu này bằng giọng đã chọn (Tự động → Đọc phụ đề)"
+                    aria-label="Đọc câu này"
+                    disabled={p.busy || p.narrating}
+                    onClick={() => p.onNarrate?.([id])}
+                  >
+                    🔊
+                  </button>
+                )}
                 <button
                   title="Tách câu tại playhead"
                   disabled={p.busy || !canSplit}

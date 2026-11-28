@@ -60,7 +60,8 @@ export default function GlossaryEditor({
         <div className="glossary">
           <div className="muted" style={{ fontSize: 12 }}>
             Mỗi dòng một từ để Whisper nghe đúng (tên riêng, món ăn…), hoặc một luật sửa <code>sai =&gt; đúng</code>{" "}
-            (cùng số từ hai bên). Dòng bắt đầu bằng # là ghi chú.
+            (cùng số từ hai bên), hoặc cách đọc cho giọng đọc <code>chữ ~&gt; cách đọc</code> (chỉ đổi lời đọc, phụ đề
+            giữ nguyên). Dòng bắt đầu bằng # là ghi chú.
             {!data.saved && " Đây là gợi ý, chưa được dùng cho tới khi bấm Lưu."}
           </div>
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={10} spellCheck={false} />

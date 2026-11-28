@@ -450,6 +450,64 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
         return await logged("create_short", params, run, project_id=project_id,
                             summary=f"Tạo Short {_ms(start_ms)}–{_ms(end_ms)}")  # fmt: skip
 
+    # ------------------------------------------------------------------ narration (TTS)
+
+    @server.tool()
+    async def list_voices() -> dict[str, Any]:
+        """Voices for reading captions aloud, and whether text-to-speech is installed."""
+
+        async def run() -> dict[str, Any]:
+            st = await api.call("GET", "/api/tts/status")
+            vs = await api.call("GET", "/api/voices")
+            voices = [{k: v[k] for k in ("id", "name", "duration_ms")} for v in vs]
+            return {"installed": st["installed"], "hint": st["hint"], "voices": voices}
+
+        return await logged("list_voices", {}, run)
+
+    @server.tool()
+    async def narrate_captions(
+        project_id: str,
+        summary: str,
+        voice_id: str | None = None,
+        caption_ids: list[str] | None = None,
+        only_stale: bool = False,
+    ) -> dict[str, Any]:
+        """Read captions aloud (local TTS) onto the "Lời đọc" track, one undoable version when
+        done. Starts a background job (about 2 s per line): follow it with get_narration.
+        caption_ids None = all; only_stale = only those never read or edited since."""
+        params = {"project_id": project_id, "voice_id": voice_id, "caption_ids": caption_ids,
+                  "only_stale": only_stale}  # fmt: skip
+
+        async def run() -> dict[str, Any]:
+            body = {k: v for k, v in params.items() if k != "project_id"}
+            job = await api.call("POST", f"/api/projects/{project_id}/narrate", json=body)
+            return {"job_id": job["id"], "status": job["status"]}
+
+        return await logged("narrate_captions", params, run, project_id=project_id,
+                            summary=summary)  # fmt: skip
+
+    @server.tool()
+    async def get_narration(project_id: str, job_id: str | None = None) -> dict[str, Any]:
+        """Which captions have a reading: counts per status (ok / none / stale = text edited
+        since / too_long = did not fit, shorten the text). With job_id: that job's progress and
+        result too."""
+
+        async def run() -> dict[str, Any]:
+            n = await api.call("GET", f"/api/projects/{project_id}/narration")
+            counts: dict[str, int] = {}
+            for ln in n["lines"]:
+                counts[ln["status"]] = counts.get(ln["status"], 0) + 1
+            out: dict[str, Any] = {"counts": counts, "too_long": [
+                {"caption_id": ln["caption_id"], "over_ms": ln["over_ms"]}
+                for ln in n["lines"] if ln["status"] == "too_long"]}  # fmt: skip
+            if job_id:
+                j = await api.call("GET", f"/api/jobs/{job_id}")
+                out["job"] = {k: j[k] for k in ("status", "progress", "message", "error", "result")}
+            return out
+
+        return await logged("get_narration", {"project_id": project_id, "job_id": job_id}, run,
+                            project_id=project_id)  # fmt: skip
+
     # ------------------------------------------------------------------ glossary
 
     @server.tool()

@@ -70,3 +70,13 @@ Dùng khi video không có lời nói (`get_transcript` trống, hoặc người
 5. Giọng văn của kênh: thân mật, xưng "mình", câu ngắn, nói việc đang làm và mẹo ("Mình đánh vẩy từ đuôi lên đầu cho nhanh nhé").
 6. Thêm bằng `add_caption {at_ms, duration_ms, text}`, mỗi lần `apply_ops` tối đa 50 câu. Nếu project **đã có phụ đề** thì hỏi trước: thay hết (`clear_captions`) hay chỉ thêm vào chỗ trống.
 7. Tóm tắt: số câu, tổng thời lượng có lời, các chỗ bạn không chắc. Người dùng xem trong editor và sửa chữ như phụ đề thường.
+
+### N2. Đọc phụ đề thành giọng nói
+
+Sau N1 (hoặc khi người dùng muốn có lời đọc cho phụ đề sẵn có):
+
+1. `list_voices`. Nếu `installed` là false thì báo người dùng câu trong `hint`, dừng lại. Hỏi người dùng muốn dùng giọng nào nếu có nhiều giọng; chỉ dùng giọng của chính người dùng hoặc người đã đồng ý.
+2. `narrate_captions` (mặc định tất cả câu; `only_stale=true` để chỉ đọc câu mới hoặc đã sửa). Job chạy nền, khoảng 2 giây mỗi câu.
+3. Theo dõi bằng `get_narration(project_id, job_id)` cho đến khi `job.status` là `succeeded` hoặc `failed` (đừng gọi liên tục: mỗi lần cách nhau vài câu trả lời là đủ, hoặc báo người dùng rằng job đang chạy).
+4. Câu `too_long`: lời đọc dài hơn chỗ trống tới câu sau. Rút gọn chữ bằng `set_caption` (hoặc dời câu sau ra xa hơn), rồi `narrate_captions(only_stale=true)`.
+5. Từ tiếng Nhật hay tên riêng đọc sai: đề xuất thêm luật đọc vào từ điển kênh dạng `chữ ~> cách đọc` (ví dụ `sake ~> xa kê`); chỉ đổi giọng đọc, phụ đề giữ nguyên. Chỉ gọi `add_glossary_lines` khi người dùng đồng ý.

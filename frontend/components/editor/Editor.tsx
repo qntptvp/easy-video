@@ -30,6 +30,7 @@ import AssetPanel from "./AssetPanel";
 import CaptionOverlay from "./CaptionOverlay";
 import CaptionsPanel from "./CaptionsPanel";
 import FillerCutBar from "./FillerCutBar";
+import NarrateBar, { type Narration, type TTSStatus, type Voice } from "./NarrateBar";
 import Inspector, { type Selection } from "./Inspector";
 import OverlayLayer from "./OverlayLayer";
 import PreviewFrame from "./PreviewFrame";
@@ -50,6 +51,7 @@ import {
   type Job,
   type Operation,
   type Project,
+  type Schemas,
   type TimelineState,
 } from "@/lib/api";
 import { AudioTracksPlayer } from "@/lib/audio-tracks-player";
@@ -121,6 +123,8 @@ type Toast = { kind: "error" | "info"; text: string; action?: ToastAction } | nu
 const OVERLAY_TRACK = "Lớp phủ";
 type AssetTranscript = { segments: TranscriptSegmentLike[]; language: string | null; model: string };
 
+const VOICE_KEY = "easyvideo.voice"; // the chosen TTS voice (per browser)
+
 export default function Editor({ projectId }: { projectId: string }) {
   const [project, setProject] = useState<Project | null>(null);
   const [state, setState] = useState<TimelineState | null>(null);
@@ -138,6 +142,11 @@ export default function Editor({ projectId }: { projectId: string }) {
   const [analyses, setAnalyses] = useState<Map<string, ClipAnalysis>>(new Map());
   const [silenceOpen, setSilenceOpen] = useState(false);
   const [fillerOpen, setFillerOpen] = useState(false);
+  const [narrateOpen, setNarrateOpen] = useState(false);
+  const [tts, setTts] = useState<TTSStatus | null>(null);
+  const [voices, setVoices] = useState<Voice[]>([]);
+  const [voiceId, setVoiceIdState] = useState<string | null>(null);
+  const [narration, setNarration] = useState<Narration | null>(null);
   const [previewCuts, setPreviewCuts] = useState<{ start_ms: number; end_ms: number }[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [transcripts, setTranscripts] = useState<Map<string, AssetTranscript | null>>(new Map());
@@ -243,12 +252,17 @@ export default function Editor({ projectId }: { projectId: string }) {
         api.GET("/api/jobs", { params: { query: { kind: "ingest_asset", limit: 100 } } }),
         api.GET("/api/jobs", { params: { query: { kind: "analyze_asset", limit: 100 } } }),
         api.GET("/api/jobs", { params: { query: { kind: "transcribe_asset", limit: 100 } } }),
+        api.GET("/api/jobs", { params: { query: { project_id: projectId, kind: "narrate", limit: 5 } } }),
       ]).then(
-        ([mine, ingest, analyze, transcribe]) =>
+        ([mine, ingest, analyze, transcribe, narrate]) =>
           new Map(
-            [...(ingest.data ?? []), ...(analyze.data ?? []), ...(transcribe.data ?? []), ...(mine.data ?? [])].map(
-              (j) => [j.id, j],
-            ),
+            [
+              ...(ingest.data ?? []),
+              ...(analyze.data ?? []),
+              ...(transcribe.data ?? []),
+              ...(mine.data ?? []),
+              ...(narrate.data ?? []),
+            ].map((j) => [j.id, j]),
           ),
       ),
     [projectId],
@@ -296,6 +310,36 @@ export default function Editor({ projectId }: { projectId: string }) {
     [],
   );
   const loadJobs = useCallback(() => fetchJobs().then(setJobs), [fetchJobs]);
+  const loadNarration = useCallback(
+    () =>
+      api
+        .GET("/api/projects/{project_id}/narration", { params: { path: { project_id: projectId } } })
+        .then(({ data }) => data && setNarration(data)),
+    [projectId],
+  );
+  const loadVoices = useCallback(() => api.GET("/api/voices").then(({ data }) => data && setVoices(data)), []);
+  const setVoiceId = useCallback((id: string | null) => {
+    setVoiceIdState(id);
+    try {
+      if (id) window.localStorage.setItem(VOICE_KEY, id);
+      else window.localStorage.removeItem(VOICE_KEY);
+    } catch {
+      // storage unavailable: the choice is just not remembered
+    }
+  }, []);
+  useEffect(() => {
+    let saved: string | null = null;
+    try {
+      saved = window.localStorage.getItem(VOICE_KEY);
+    } catch {
+      // ignore
+    }
+    // read after mount: localStorage does not exist during server rendering
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setVoiceIdState(saved);
+    void api.GET("/api/tts/status").then(({ data }) => data && setTts(data));
+    void loadVoices();
+  }, [loadVoices]);
 
   useEffect(() => {
     const fail = (e: unknown) => setLoadError(`Không kết nối được API: ${String(e)}`);
@@ -312,19 +356,34 @@ export default function Editor({ projectId }: { projectId: string }) {
   useJobEvents(
     useCallback(
       (job: Job) => {
-        if (job.kind === "render" && job.project_id !== projectId) return;
+        if ((job.kind === "render" || job.kind === "narrate") && job.project_id !== projectId) return;
         setJobs((m) => new Map(m).set(job.id, job));
         if (job.kind === "ingest_asset" && isTerminal(job)) void loadAssets();
         if (job.kind === "analyze_asset" && job.status === "succeeded" && job.asset_id) {
           void loadAssets(); // poster now available
           void fetchAnalysis(job.asset_id).then((r) => r && setAnalyses((m) => new Map(m).set(r[0], r[1])));
         }
+        if (job.kind === "narrate" && isTerminal(job)) {
+          void loadNarration();
+          if (job.status === "succeeded" && job.result) {
+            const r = job.result as { placed: number; squeezed: number; too_long: unknown[]; skipped: unknown[] };
+            const extra = [
+              r.squeezed ? `${r.squeezed} câu đọc nhanh hơn chút cho vừa` : "",
+              r.too_long.length ? `${r.too_long.length} câu dài quá, chưa đặt (rút gọn chữ rồi đọc lại)` : "",
+              r.skipped.length ? `${r.skipped.length} câu bị sửa trong lúc đọc` : "",
+            ].filter(Boolean);
+            notify(
+              `Đã đọc ${r.placed} câu vào track Lời đọc${extra.length ? ": " + extra.join(", ") : ""}. Ctrl+Z để bỏ cả lượt.`,
+              r.too_long.length ? "error" : "info",
+            );
+          } else if (job.status === "failed") notify(`Đọc phụ đề lỗi: ${job.error ?? ""}`);
+        }
         if (job.kind === "transcribe_asset" && job.status === "succeeded" && job.asset_id) {
           void loadAssets();
           void fetchTranscript(job.asset_id).then(([id, t]) => setTranscripts((m) => new Map(m).set(id, t)));
         }
       },
-      [projectId, loadAssets, fetchAnalysis, fetchTranscript],
+      [projectId, loadAssets, fetchAnalysis, fetchTranscript, loadNarration, notify],
     ),
   );
 
@@ -410,6 +469,29 @@ export default function Editor({ projectId }: { projectId: string }) {
         })
         .then(({ error }) => (error ? notify(errorMessage(error)) : void loadJobs())),
     [notify, loadJobs],
+  );
+  const version = state?.version;
+  useEffect(() => {
+    if (version !== undefined) void loadNarration();
+  }, [version, loadNarration]);
+  const narrateJob = useMemo(
+    () =>
+      [...jobs.values()]
+        .filter((j) => j.kind === "narrate" && j.project_id === projectId)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))[0],
+    [jobs, projectId],
+  );
+  const startNarrate = useCallback(
+    async (body: Schemas["NarrateIn"]) => {
+      const { data, error } = await api.POST("/api/projects/{project_id}/narrate", {
+        params: { path: { project_id: projectId } },
+        body,
+      });
+      if (!data) return notify(errorMessage(error));
+      setJobs((m) => new Map(m).set(data.id, data));
+      notify("Đang đọc phụ đề… (chạy trên máy; editor vẫn dùng được)", "info");
+    },
+    [projectId, notify],
   );
   const renderJobs = useMemo(
     () =>
@@ -1201,6 +1283,13 @@ export default function Editor({ projectId }: { projectId: string }) {
               run={run}
               onState={setState}
               onError={notify}
+              narration={narration}
+              narrating={!!narrateJob && (narrateJob.status === "queued" || narrateJob.status === "running")}
+              onNarrate={
+                tts?.installed
+                  ? (ids) => void startNarrate({ voice_id: voiceId, caption_ids: ids, only_stale: false })
+                  : undefined
+              }
             />
           )}
         </aside>
@@ -1287,6 +1376,9 @@ export default function Editor({ projectId }: { projectId: string }) {
                 <MenuItem close={close} onSelect={() => updateLayout({ leftTab: "captions", libOpen: true })}>
                   Tạo phụ đề từ lời thoại…
                 </MenuItem>
+                <MenuItem close={close} onSelect={() => setNarrateOpen(true)}>
+                  Đọc phụ đề (giọng đọc)…
+                </MenuItem>
               </>
             )}
           </Menu>
@@ -1328,6 +1420,22 @@ export default function Editor({ projectId }: { projectId: string }) {
             }}
             onError={notify}
             onClose={() => setSilenceOpen(false)}
+          />
+        )}
+        {narrateOpen && state && (
+          <NarrateBar
+            projectId={projectId}
+            tts={tts}
+            voices={voices}
+            voiceId={voiceId}
+            onVoice={setVoiceId}
+            onVoicesChanged={() => void loadVoices()}
+            narration={narration}
+            job={narrateJob}
+            mark={hasMark ? { start: Math.min(markIn!, markOut!), end: Math.max(markIn!, markOut!) } : null}
+            onStart={startNarrate}
+            onError={notify}
+            onClose={() => setNarrateOpen(false)}
           />
         )}
         {fillerOpen && state && (

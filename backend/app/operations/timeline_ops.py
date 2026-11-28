@@ -585,7 +585,11 @@ def add_track(tl: Timeline, op: AddTrack, ctx: OpContext) -> Timeline:
     if len(tl.tracks) >= MAX_TRACKS:
         raise OperationError("too_many_tracks", f"at most {MAX_TRACKS} tracks are allowed")
     # b-roll is a picture cutaway: its own sound is off unless the track is unmuted
-    track = Track(id=ctx.new_id("trk"), name=op.name, kind=op.kind, muted=op.kind == "video")
+    if op.track_id is not None and any(t.id == op.track_id for t in tl.tracks):
+        raise OperationError("id_in_use", f"track id {op.track_id} is already used",
+                             details={"track_id": op.track_id})  # fmt: skip
+    tid = op.track_id or ctx.new_id("trk")
+    track = Track(id=tid, name=op.name, kind=op.kind, muted=op.kind == "video")
     return _rebuild(tl, tl.main.clips, tracks=[*tl.tracks, track])
 
 
@@ -640,9 +644,12 @@ def add_item(tl: Timeline, op: AddItem, ctx: OpContext) -> Timeline:
     out_ms = op.out_ms if op.out_ms is not None else in_ms + full
     _check_item_source(track, op.asset_id, asset, in_ms, out_ms, tl.output.fps.min_clip_ms)
     placement = op.placement or ("anchored" if track.kind == "video" else "absolute")
+    if op.item_id is not None and any(i.id == op.item_id for t in tl.tracks for i in t.items):
+        raise OperationError("id_in_use", f"item id {op.item_id} is already used",
+                             details={"item_id": op.item_id})  # fmt: skip
     item = TrackItem.model_validate(
         {
-            "id": ctx.new_id("itm"),
+            "id": op.item_id or ctx.new_id("itm"),
             "asset_id": op.asset_id,
             "in_ms": in_ms,
             "out_ms": out_ms,

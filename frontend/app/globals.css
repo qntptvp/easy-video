@@ -698,16 +698,44 @@ select {
 .caption-row {
   cursor: pointer;
   align-items: center;
+  position: relative;
 }
 
 .caption-row.selected {
   outline: 1px solid var(--accent);
 }
 
+/* actions float over the end of the row, so the text keeps the full width; shown on hover,
+   on the selected row and when a button has keyboard focus */
 .caption-actions {
   display: flex;
   gap: 2px;
-  flex: none;
+  position: absolute;
+  right: var(--sp-1);
+  top: 50%;
+  translate: 0 -50%;
+  padding: 2px;
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.caption-row:hover .caption-actions,
+.caption-row.selected .caption-actions,
+.caption-actions:focus-within {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caption-actions {
+    transition: none;
+  }
+}
+
+.badge.nar {
+  margin-left: var(--sp-1);
+  white-space: nowrap;
 }
 
 .caption-actions button {
@@ -1694,4 +1722,17 @@ button svg {
   padding: var(--sp-2) var(--sp-3);
   font-size: var(--fs-sm);
   border-bottom: 1px solid var(--border);
+}
+
+/* narration status of a caption (TTS readings on the "Lời đọc" track) */
+.badge.nar-ok {
+  background: color-mix(in srgb, var(--ok) 25%, transparent);
+}
+
+.badge.nar-stale {
+  background: var(--mark);
+}
+
+.badge.nar-long {
+  background: color-mix(in srgb, var(--danger) 35%, transparent);
 }

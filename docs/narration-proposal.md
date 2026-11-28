@@ -1,6 +1,6 @@
 # Lời đọc cho video không tiếng: AI xem hình → phụ đề → TTS — để người dùng duyệt
 
-> Trạng thái: **ĐÃ DUYỆT** (2026-11-28): N1 và N2a. **N1 xong**, **N2a xong** (kết quả ở mục 9). Giọng mặc định: giọng của người dùng, lấy từ video Kinmedai. N2b, N3 chờ quyết.
+> Trạng thái: **ĐÃ DUYỆT** (2026-11-28): N1 và N2a. **N1, N2a, N2b xong** (kết quả ở mục 9, quyết định ở `docs/decisions/0012-narration-tts.md`). Giọng mặc định: giọng của người dùng, lấy từ video Kinmedai. N3 chờ quyết.
 > Bối cảnh: giai đoạn 3 (agent A1–A4) xong, `docs/decisions/0011-agent-via-claude-code.md`. Người dùng chọn TTS là **OmniVoice**.
 
 ## 1. Mục tiêu
@@ -161,3 +161,17 @@ Giọng mẫu: 6,75 giây trong video Kinmedai (phút 16:54, "Cá này thực ra
 - Mặc định 32 bước (đọc vẫn nhanh gấp ~2 lần thời gian thực).
 - **Cách đọc cho TTS:** thêm vào từ điển kênh loại luật "đọc là" (ví dụ `sake ~> xa kê`), chỉ áp lên chữ đưa vào TTS, không đổi phụ đề.
 - Khi ép độ dài thì tính cả 0,2 giây đệm.
+
+### N2b (xong 2026-11-28)
+
+Thiết kế cuối ở `docs/decisions/0012-narration-tts.md`. So với mục 4:
+- Chỗ trống của một câu tính **tới câu sau** (không phải tới hết câu phụ đề đó), vì lời đọc được phép kéo qua khoảng nghỉ.
+- Câu tràn hơn 15% thì **không đặt**: track không cho item chồng nhau.
+
+Thử thật (DB test, 60 giây cắt từ video Kinmedai, giọng của bạn, 4 câu):
+- Lần đọc đầu: 22 giây cho cả 4 câu, tính cả lúc nạp model. 3 câu được đặt đúng vị trí. Câu cố tình viết dài được báo "dài quá", tràn 0,64 giây.
+- Bấm lại với "câu chưa đọc hoặc đã sửa": 2 giây, vì dùng lại audio đã có.
+- Render ra MP4: có tiếng đúng ở 1,2–3,0 / 6,1–8,4 / 10,1–12,0 giây, im lặng ở các chỗ khác (clip gốc để −60 dB).
+- Whisper chép lại bản render: "Hôm nay mình làm cá Kim Medai hấp rượu Sake nhé, đầu tiên mình đánh vẩy từ đuôi lên đầu, cá này ngon nhất vào mùa đông." Nhờ luật `sake ~> xa kê`, "sake" đã được đọc đúng.
+- File để nghe: `data/tts/trial/e2e_render.mp4`.
+- Giao diện ở 1366×768: thanh "Đọc phụ đề" nằm gọn trên một dòng. Ở tab Phụ đề, các nút của mỗi câu chỉ hiện khi rê chuột, khi câu đang chọn hoặc khi bấm Tab tới, để chữ đủ rộng.

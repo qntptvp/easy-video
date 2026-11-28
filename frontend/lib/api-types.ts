@@ -231,6 +231,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/narrate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Narrate
+         * @description Read captions aloud with text-to-speech (a gpu job) and put each reading on the
+         *     "Lời đọc" track at its caption, all in one new version. The job's result lists readings
+         *     that were too long for their place (not placed: shorten the caption text).
+         */
+        post: operations["narrate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/narration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Narration Status
+         * @description Per caption of the current version: is there a reading, is it outdated, too long?
+         */
+        get: operations["narration_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/timeline/silence-cut": {
         parameters: {
             query?: never;
@@ -770,6 +812,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tts/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tts Status */
+        get: operations["tts_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Voices */
+        get: operations["list_voices"];
+        put?: never;
+        /**
+         * Create Voice
+         * @description Cut a voice sample (mono WAV) from a range of speech. Use only your own voice, or a voice
+         *     whose owner agreed.
+         */
+        post: operations["create_voice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/voices/{voice_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Voice
+         * @description Delete a voice and its sample. Readings already made with it stay.
+         */
+        delete: operations["delete_voice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -844,6 +945,11 @@ export interface components {
             placement?: ("anchored" | "absolute") | null;
             /** @description Video tracks: place as an overlay (picture-in-picture) */
             transform?: components["schemas"]["Transform"] | null;
+            /**
+             * Item Id
+             * @description Id for the new item (unused); default: a new random id
+             */
+            item_id?: string | null;
         };
         /**
          * AddTitle
@@ -914,6 +1020,11 @@ export interface components {
              * @enum {string}
              */
             kind: "audio" | "video";
+            /**
+             * Track Id
+             * @description Id for the new track (unused); default: a new random id. Lets later ops in the same batch refer to it
+             */
+            track_id?: string | null;
         };
         /**
          * AgentActionIn
@@ -1693,6 +1804,56 @@ export interface components {
             /** At Ms */
             at_ms: number;
         };
+        /** NarrateIn */
+        NarrateIn: {
+            /**
+             * Voice Id
+             * @description None = the model's own voice
+             */
+            voice_id?: string | null;
+            /**
+             * Caption Ids
+             * @description None = all captions
+             */
+            caption_ids?: string[] | null;
+            /**
+             * Only Stale
+             * @description Only captions never read, edited since, or too long
+             * @default false
+             */
+            only_stale: boolean;
+            /**
+             * Steps
+             * @description None = TTS_STEPS (32)
+             */
+            steps?: number | null;
+        };
+        /** NarrationLineOut */
+        NarrationLineOut: {
+            /** Caption Id */
+            caption_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "none" | "ok" | "stale" | "too_long";
+            /** Item Id */
+            item_id: string | null;
+            /** Audio Ms */
+            audio_ms: number | null;
+            /** Over Ms */
+            over_ms: number;
+        };
+        /**
+         * NarrationOut
+         * @description Which captions have a reading on the narration track ("Lời đọc").
+         */
+        NarrationOut: {
+            /** Track Id */
+            track_id: string | null;
+            /** Lines */
+            lines: components["schemas"]["NarrationLineOut"][];
+        };
         /**
          * OperationBatch
          * @description Apply `ops` in order, atomically, on top of `base_version`. Produces one new version.
@@ -2081,6 +2242,20 @@ export interface components {
             op: "split_clip";
             /** At Ms */
             at_ms: number;
+        };
+        /** TTSStatusOut */
+        TTSStatusOut: {
+            /** Installed */
+            installed: boolean;
+            /** Model */
+            model: string;
+            /** Steps */
+            steps: number;
+            /**
+             * Hint
+             * @description What to do when not installed
+             */
+            hint: string | null;
         };
         /**
          * ThumbnailSheet
@@ -2701,6 +2876,44 @@ export interface components {
              */
             created_at: string;
         };
+        /**
+         * VoiceCreate
+         * @description A voice from a stretch of speech: a project's timeline range (current version), or a
+         *     source range of an asset. 3-15 s of one person speaking clearly, no music.
+         */
+        VoiceCreate: {
+            /** Name */
+            name: string;
+            /** Project Id */
+            project_id?: string | null;
+            /** Asset Id */
+            asset_id?: string | null;
+            /** Start Ms */
+            start_ms: number;
+            /** End Ms */
+            end_ms: number;
+            /**
+             * Sample Text
+             * @description What is said; default: from the transcript
+             */
+            sample_text?: string | null;
+        };
+        /** VoiceOut */
+        VoiceOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Sample Text */
+            sample_text: string;
+            /** Duration Ms */
+            duration_ms: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -3217,6 +3430,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    narrate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `agent` from the agent's MCP server */
+                "x-actor"?: "user" | "agent";
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["NarrateIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    narration_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NarrationOut"];
                 };
             };
             /** @description Validation Error */
@@ -4211,6 +4493,108 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AgentActionOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tts_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TTSStatusOut"];
+                };
+            };
+        };
+    };
+    list_voices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceOut"][];
+                };
+            };
+        };
+    };
+    create_voice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoiceCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_voice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                voice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -18,6 +18,7 @@ KIND_QUEUE: dict[str, Queue] = {
     "analyze_asset": "cpu",
     "render": "gpu",
     "transcribe_asset": "gpu",
+    "narrate": "gpu",
 }
 
 

@@ -23,6 +23,7 @@ ErrorCode = Literal[
     "no_next_caption",
     "no_op",
     "invalid_result",
+    "id_in_use",
 ]
 
 

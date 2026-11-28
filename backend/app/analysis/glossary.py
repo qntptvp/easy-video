@@ -5,6 +5,8 @@ Plain text, one entry per line (decision 0009):
     Kinmedai            a term: passed to faster-whisper as `hotwords`
     thịa => thìa        a fix: applied to the transcript afterwards (word by word, same
                         number of words on both sides); the right side is also a hotword
+    sake ~> xa kê       how to SAY it: only the text given to text-to-speech changes
+                        (captions keep "sake"); any number of words on each side
     # comment
 
 Pure functions; the file lives in DATA_DIR/glossary.txt (see app.api.glossary).
@@ -15,6 +17,7 @@ from dataclasses import dataclass, field
 from app.schemas.analysis import TranscriptSegment
 
 ARROW = "=>"
+SAY = "~>"
 MAX_LINES = 500
 PUNCT = ".,!?…;:\"'()-–—"
 
@@ -35,6 +38,8 @@ cá trích
 ướp muối
 tảo bẹ
 thịa => thìa
+# Cách đọc cho giọng đọc (TTS): "chữ ~> cách đọc", chỉ đổi lời đọc, phụ đề giữ nguyên.
+sake ~> xa kê
 """
 
 
@@ -43,6 +48,7 @@ class Glossary:
     terms: tuple[str, ...] = ()
     fixes: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = ()  # (wrong words, right words)
     errors: tuple[str, ...] = field(default=())
+    say: tuple[tuple[tuple[str, ...], str], ...] = ()  # (written words, how to say them)
 
     @property
     def hotwords(self) -> str | None:
@@ -64,12 +70,20 @@ def _norm(word: str) -> str:
 def parse_glossary(text: str) -> Glossary:
     terms: list[str] = []
     fixes: list[tuple[tuple[str, ...], tuple[str, ...]]] = []
+    say: list[tuple[tuple[str, ...], str]] = []
     errors: list[str] = []
     for n, raw in enumerate(text.splitlines()[:MAX_LINES], start=1):
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
-        if ARROW in line:
+        if SAY in line:
+            left, _, right = line.partition(SAY)
+            written = tuple(_norm(w) for w in left.split() if _norm(w))
+            if not written or not right.strip():
+                errors.append(f"dòng {n}: luật đọc cần chữ ở cả hai bên '~>'")
+            else:
+                say.append((written, " ".join(right.split())))
+        elif ARROW in line:
             left, _, right = line.partition(ARROW)
             wrong, good = tuple(left.split()), tuple(right.split())
             if not wrong or not good:
@@ -82,7 +96,7 @@ def parse_glossary(text: str) -> Glossary:
                 fixes.append((wrong, good))
         else:
             terms.append(" ".join(line.split()))
-    return Glossary(tuple(terms), tuple(fixes), tuple(errors))
+    return Glossary(tuple(terms), tuple(fixes), tuple(errors), tuple(say))
 
 
 def _apply_case(src: str, new: str) -> str:
@@ -138,3 +152,28 @@ def apply_fixes(
             )
         out.append(seg)
     return out, count
+
+
+def speak_text(text: str, say: tuple[tuple[tuple[str, ...], str], ...]) -> str:
+    """The text as text-to-speech should read it: "say" rules applied word by word
+    (case-insensitive, punctuation around a word kept, longer rules first)."""
+    if not say:
+        return text
+    rules = sorted(say, key=lambda r: -len(r[0]))
+    words = text.split()
+    out: list[str] = []
+    i = 0
+    while i < len(words):
+        for written, spoken in rules:
+            n = len(written)
+            if tuple(_norm(w) for w in words[i : i + n]) == written:
+                first, last = words[i], words[i + n - 1]
+                lead = first[: len(first) - len(first.lstrip(PUNCT))]
+                trail = last[len(last.rstrip(PUNCT)) :]
+                out.append(lead + spoken + trail)
+                i += n
+                break
+        else:
+            out.append(words[i])
+            i += 1
+    return " ".join(out)

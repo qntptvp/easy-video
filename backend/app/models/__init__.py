@@ -168,3 +168,43 @@ class AgentAction(Base):
     version_before: Mapped[int | None] = mapped_column(Integer)
     version_after: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Voice(Base):
+    """A voice for text-to-speech: a short sample of someone speaking (their own voice)."""
+
+    __tablename__ = "voices"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    sample_path: Mapped[str] = mapped_column(String(1000))  # relative to DATA_DIR, POSIX style
+    sample_text: Mapped[str] = mapped_column(Text)  # what is said in the sample
+    duration_ms: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class NarrationLine(Base):
+    """Which spoken audio belongs to which caption (docs/narration-proposal.md N2b).
+
+    Not part of the timeline: the item on the narration track is an ordinary track item. This
+    only remembers what text was read, so an edited caption shows as "read again".
+    `item_id` None with `over_ms` > 0: the reading was too long for its place, not placed.
+    """
+
+    __tablename__ = "narration_lines"
+
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True
+    )
+    caption_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    text: Mapped[str] = mapped_column(Text)
+    item_id: Mapped[str | None] = mapped_column(String(40))
+    asset_id: Mapped[str | None] = mapped_column(String(40))
+    voice_id: Mapped[str | None] = mapped_column(
+        String(40), ForeignKey("voices.id", ondelete="SET NULL")
+    )
+    audio_ms: Mapped[int] = mapped_column(Integer)
+    over_ms: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

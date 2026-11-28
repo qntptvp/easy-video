@@ -814,6 +814,127 @@
         }
       }
     },
+    "/api/projects/{project_id}/narrate": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Narrate",
+        "description": "Read captions aloud with text-to-speech (a gpu job) and put each reading on the\n\"Lời đọc\" track at its caption, all in one new version. The job's result lists readings\nthat were too long for their place (not placed: shorten the caption text).",
+        "operationId": "narrate",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "enum": [
+                "user",
+                "agent"
+              ],
+              "type": "string",
+              "description": "`agent` from the agent's MCP server",
+              "default": "user",
+              "title": "X-Actor"
+            },
+            "description": "`agent` from the agent's MCP server"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/NarrateIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/narration": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Narration Status",
+        "description": "Per caption of the current version: is there a reading, is it outdated, too long?",
+        "operationId": "narration_status",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NarrationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{project_id}/timeline/silence-cut": {
       "post": {
         "tags": [
@@ -2299,6 +2420,128 @@
         }
       }
     },
+    "/api/tts/status": {
+      "get": {
+        "tags": [
+          "voices"
+        ],
+        "summary": "Tts Status",
+        "operationId": "tts_status",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TTSStatusOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/voices": {
+      "get": {
+        "tags": [
+          "voices"
+        ],
+        "summary": "List Voices",
+        "operationId": "list_voices",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VoiceOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Voices"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "voices"
+        ],
+        "summary": "Create Voice",
+        "description": "Cut a voice sample (mono WAV) from a range of speech. Use only your own voice, or a voice\nwhose owner agreed.",
+        "operationId": "create_voice",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/voices/{voice_id}": {
+      "delete": {
+        "tags": [
+          "voices"
+        ],
+        "summary": "Delete Voice",
+        "description": "Delete a voice and its sample. Readings already made with it stay.",
+        "operationId": "delete_voice",
+        "parameters": [
+          {
+            "name": "voice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Voice Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -2445,6 +2688,19 @@
               }
             ],
             "description": "Video tracks: place as an overlay (picture-in-picture)"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^itm_[A-Za-z0-9]{4,32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id",
+            "description": "Id for the new item (unused); default: a new random id"
           }
         },
         "additionalProperties": false,
@@ -2596,6 +2852,19 @@
             ],
             "title": "Kind",
             "default": "audio"
+          },
+          "track_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^trk_[A-Za-z0-9]{4,32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Id",
+            "description": "Id for the new track (unused); default: a new random id. Lets later ops in the same batch refer to it"
           }
         },
         "additionalProperties": false,
@@ -4189,6 +4458,141 @@
         "title": "MoveTitle",
         "description": "Move a text element to timeline time `at_ms` (re-anchored to the clip under it)."
       },
+      "NarrateIn": {
+        "properties": {
+          "voice_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice Id",
+            "description": "None = the model's own voice"
+          },
+          "caption_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caption Ids",
+            "description": "None = all captions"
+          },
+          "only_stale": {
+            "type": "boolean",
+            "title": "Only Stale",
+            "description": "Only captions never read, edited since, or too long",
+            "default": false
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 64.0,
+                "minimum": 4.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps",
+            "description": "None = TTS_STEPS (32)"
+          }
+        },
+        "type": "object",
+        "title": "NarrateIn"
+      },
+      "NarrationLineOut": {
+        "properties": {
+          "caption_id": {
+            "type": "string",
+            "title": "Caption Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "none",
+              "ok",
+              "stale",
+              "too_long"
+            ],
+            "title": "Status"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "audio_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Ms"
+          },
+          "over_ms": {
+            "type": "integer",
+            "title": "Over Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "caption_id",
+          "status",
+          "item_id",
+          "audio_ms",
+          "over_ms"
+        ],
+        "title": "NarrationLineOut"
+      },
+      "NarrationOut": {
+        "properties": {
+          "track_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Id"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/NarrationLineOut"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "track_id",
+          "lines"
+        ],
+        "title": "NarrationOut",
+        "description": "Which captions have a reading on the narration track (\"Lời đọc\")."
+      },
       "OperationBatch": {
         "properties": {
           "base_version": {
@@ -5319,6 +5723,42 @@
         ],
         "title": "SplitClip",
         "description": "Split the clip under timeline time `at_ms` into two clips."
+      },
+      "TTSStatusOut": {
+        "properties": {
+          "installed": {
+            "type": "boolean",
+            "title": "Installed"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "steps": {
+            "type": "integer",
+            "title": "Steps"
+          },
+          "hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hint",
+            "description": "What to do when not installed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "installed",
+          "model",
+          "steps",
+          "hint"
+        ],
+        "title": "TTSStatusOut"
       },
       "ThumbnailSheet": {
         "properties": {
@@ -6618,6 +7058,104 @@
           "created_at"
         ],
         "title": "VersionOut"
+      },
+      "VoiceCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
+          "start_ms": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Start Ms"
+          },
+          "end_ms": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "End Ms"
+          },
+          "sample_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Text",
+            "description": "What is said; default: from the transcript"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "start_ms",
+          "end_ms"
+        ],
+        "title": "VoiceCreate",
+        "description": "A voice from a stretch of speech: a project's timeline range (current version), or a\nsource range of an asset. 3-15 s of one person speaking clearly, no music."
+      },
+      "VoiceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "sample_text": {
+            "type": "string",
+            "title": "Sample Text"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "title": "Duration Ms"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "sample_text",
+          "duration_ms",
+          "created_at"
+        ],
+        "title": "VoiceOut"
       }
     }
   }
