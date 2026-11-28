@@ -492,3 +492,43 @@ class UploadOut(BaseModel):
     render_duration_ms: int | None = None
     created_at: datetime
     updated_at: datetime
+
+
+class CommentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    video_id: str
+    video_title: str | None
+    author: str
+    text: str
+    published_at: datetime
+    owner_replied: bool
+    status: Literal["new", "queued", "auto_replied", "replied", "skipped"]
+    draft_reply: str | None
+    reason: str | None
+    evidence: str | None
+    reply_text: str | None
+    replied_by: str | None
+    replied_at: datetime | None
+
+
+class CommentsOut(BaseModel):
+    auto_reply: bool
+    auto_today: int
+    daily_cap: int
+    max_age_days: int
+    comments: list[CommentOut]
+
+
+class CommentSettingsIn(BaseModel):
+    auto_reply: bool
+
+
+class CommentReplyIn(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+    evidence: str | None = Field(default=None, max_length=300)
+
+
+class CommentQueueIn(BaseModel):
+    draft: str = Field(default="", max_length=500)
+    reason: str = Field(min_length=1, max_length=300)

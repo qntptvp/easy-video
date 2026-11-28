@@ -20,6 +20,7 @@ KIND_QUEUE: dict[str, Queue] = {
     "transcribe_asset": "gpu",
     "narrate": "gpu",
     "youtube_upload": "cpu",
+    "youtube_comments": "cpu",
 }
 
 

@@ -246,3 +246,40 @@ class YouTubeUpload(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+COMMENT_STATUSES = ("new", "queued", "auto_replied", "replied", "skipped")
+
+
+class YouTubeComment(Base):
+    """A top-level comment on one of the channel's videos (Y4, docs/youtube-comment-rules.md).
+
+    new → the assistant decides: auto_replied (within the rules and the app's limits) or
+    queued (a draft for the owner); the owner sends (replied) or skips it.
+    """
+
+    __tablename__ = "youtube_comments"
+    __table_args__ = (
+        CheckConstraint(_in("status", COMMENT_STATUSES), name="ck_youtube_comments_status"),
+        Index("ix_youtube_comments_status", "status", "published_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # the thread / top comment id
+    video_id: Mapped[str] = mapped_column(String(32))
+    video_title: Mapped[str | None] = mapped_column(Text)
+    author: Mapped[str] = mapped_column(String(200))
+    author_channel_id: Mapped[str | None] = mapped_column(String(64))
+    text: Mapped[str] = mapped_column(Text)
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    owner_replied: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(16), default="new")
+    draft_reply: Mapped[str | None] = mapped_column(Text)
+    reason: Mapped[str | None] = mapped_column(Text)  # why it waits for the owner
+    evidence: Mapped[str | None] = mapped_column(Text)  # where in the video the answer is
+    reply_text: Mapped[str | None] = mapped_column(Text)
+    reply_id: Mapped[str | None] = mapped_column(String(128))
+    replied_by: Mapped[str | None] = mapped_column(String(16))  # agent | user
+    replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

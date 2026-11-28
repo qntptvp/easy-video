@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { api, type Project } from "@/lib/api";
+
+import YouTubeComments from "./YouTubeComments";
 import {
   errorText,
   PRIVACY_VI,
@@ -115,10 +117,12 @@ export default function YouTubePanel() {
         {st?.login_error && !st.connected && <p className="error">{st.login_error}</p>}
         {note && <p className="muted">{note}</p>}
         <p className="muted">
-          App chỉ gửi lên YouTube khi bạn bấm Đăng sau màn Xem lại; trợ lý chỉ soạn bản nháp. App không xoá gì trên
-          YouTube.
+          Video: app chỉ đăng khi bạn bấm Đăng sau màn Xem lại (trợ lý chỉ soạn nháp). Bình luận: trợ lý chỉ tự trả lời
+          khi bạn bật Tự trả lời, theo bộ quy tắc. App không xoá gì trên YouTube.
         </p>
       </section>
+
+      {st?.connected && <YouTubeComments />}
 
       <section className="card" aria-labelledby="yt-list">
         <h2 id="yt-list">Video từ app</h2>

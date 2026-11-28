@@ -136,7 +136,7 @@ docker-compose.yml
 | 2e. Chỉnh sửa nâng cao | Panel đổi kích thước, preset nền tảng + video Short, lớp phủ ảnh/video/chữ (schema v4), trim item — `docs/editing-v4-proposal.md` | Xong 2026-11-27 (E1–E4) |
 | 2f. Giao diện & kiểu chữ | Bố cục U1–U4 (`docs/ui-design-proposal.md`, skill `editor-ui`); kiểu chữ + 9 mẫu (schema v5, `docs/decisions/0010-text-styles.md`) | Xong 2026-11-27 |
 | 3. Agent | A1–A4 bằng Claude Code của người dùng qua MCP server (`docs/agent-scope-proposal.md` mục 7, `docs/decisions/0011-agent-via-claude-code.md`) | Xong 2026-11-28 (bước 1–4; người dùng thử trên Kinmedai) |
-| 4. YouTube | Upload, hẹn lịch, bình luận, có bước duyệt — `docs/youtube-proposal.md`, `docs/decisions/0014-youtube.md`, cài đặt `docs/youtube-setup.md` | **Đang làm** (2026-11-29): Y1–Y3 xong (kết nối, đăng có duyệt, trợ lý soạn nháp); Y4 bình luận chờ quyết |
+| 4. YouTube | Upload, hẹn lịch, bình luận, có bước duyệt — `docs/youtube-proposal.md`, `docs/decisions/0014-youtube.md`, cài đặt `docs/youtube-setup.md` | **Đang làm** (2026-11-29): Y1–Y4 xong (kết nối, đăng có duyệt, trợ lý soạn nháp, bình luận tự trả lời theo `docs/youtube-comment-rules.md`); chờ dùng thật |
 
 Lời đọc cho video không tiếng (AI xem hình → phụ đề → TTS OmniVoice): `docs/narration-proposal.md`, `docs/decisions/0012-narration-tts.md` (N1, N2a, N2b xong 2026-11-28; N3 chờ quyết).
 
@@ -196,4 +196,4 @@ powershell -ExecutionPolicy Bypass -File scripts\install-shortcut.ps1   [-NoDock
 - Không thêm xác thực nhiều người dùng, phân quyền, hay multi-tenant.
 - Không gọi LLM trong giai đoạn 1 và 2.
 - Không đưa API key hay thông tin đăng nhập Claude vào code hoặc repo.
-- Không tự động đăng, xóa, hay trả lời bình luận trên YouTube khi chưa có bước duyệt của người dùng.
+- Không tự động đăng hay xóa gì trên YouTube khi chưa có bước duyệt của người dùng. Riêng **trả lời bình luận**: trợ lý chỉ được tự trả lời theo `docs/youtube-comment-rules.md`, khi công tắc "Tự trả lời" đang bật, trong giới hạn app áp dụng (người dùng duyệt 2026-11-29); mọi trường hợp khác vẫn soạn nháp để người dùng duyệt.

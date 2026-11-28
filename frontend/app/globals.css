@@ -2158,3 +2158,36 @@ button svg {
   max-height: 160px;
   overflow: auto;
 }
+
+/* ---------- YouTube comments (Y4) ---------- */
+.cm-switch {
+  align-items: flex-start;
+  margin: var(--sp-2) 0;
+}
+
+.cm-title {
+  font-size: var(--fs);
+  margin: var(--sp-3) 0 var(--sp-1);
+  color: var(--muted);
+}
+
+.cm-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--border);
+}
+
+.cm-item textarea {
+  width: 100%;
+}
+
+.cm-text {
+  white-space: pre-wrap;
+}
+
+.cm-reply {
+  white-space: pre-wrap;
+  color: var(--ok);
+}

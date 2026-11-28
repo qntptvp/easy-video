@@ -16,6 +16,7 @@ import json
 import os
 import uuid
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from typing import Any, TypeVar, get_args
 
 import httpx
@@ -553,6 +554,68 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
 
         return await logged("prepare_upload", params, run, project_id=project_id,
                             summary=summary)  # fmt: skip
+
+    # ------------------------------------------------------------------ YouTube comments (Y4)
+
+    @server.tool()
+    async def list_new_comments(limit: int = 50) -> dict[str, Any]:
+        """Comments not handled yet (status new), newest first: id, video, author, text, age.
+        Follow docs/youtube-comment-rules.md: reply only when the video itself answers it."""
+
+        async def run() -> dict[str, Any]:
+            q = {"status": "new", "limit": limit}
+            r = await api.call("GET", "/api/youtube/comments", params=q)
+            now = datetime.now(UTC)
+            out = []
+            for c in r["comments"]:
+                at = datetime.fromisoformat(c["published_at"])
+                out.append({"comment_id": c["id"], "video_id": c["video_id"],
+                            "video_title": c["video_title"], "author": c["author"],
+                            "text": c["text"], "age_days": round((now - at).days, 1)})  # fmt: skip
+            return {"auto_reply_on": r["auto_reply"], "auto_today": r["auto_today"],
+                    "daily_cap": r["daily_cap"], "comments": out}  # fmt: skip
+
+        return await logged("list_new_comments", {"limit": limit}, run)
+
+    @server.tool()
+    async def get_video_context(video_id: str) -> dict[str, Any]:
+        """What a video says: title, description (chapters), and for videos made in the app the
+        spoken lines "mm:ss text". The only ground an automatic answer may use."""
+
+        async def run() -> dict[str, Any]:
+            ctx: dict[str, Any] = await api.call("GET", f"/api/youtube/videos/{video_id}/context")
+            return ctx
+
+        return await logged("get_video_context", {"video_id": video_id}, run)
+
+    @server.tool()
+    async def reply_comment(comment_id: str, text: str, evidence: str) -> dict[str, Any]:
+        """Reply automatically (sent at once, public). Only for comments the rules allow, with
+        `evidence` = where the video says it ("02:10 ướp muối 15 phút") or "cảm ơn". The app
+        refuses (and queues it for the owner) when the switch is off, the daily cap is reached,
+        the comment is too old or already answered, or the text has a link/phone/e-mail."""
+        params = {"comment_id": comment_id, "text": text, "evidence": evidence}
+
+        async def run() -> dict[str, Any]:
+            c = await api.call("POST", f"/api/youtube/comments/{comment_id}/agent-reply",
+                               json={"text": text, "evidence": evidence})  # fmt: skip
+            return {"status": c["status"], "reply": c["reply_text"]}
+
+        summary = f"Trả lời bình luận: {text[:80]}"
+        return await logged("reply_comment", params, run, summary=summary)
+
+    @server.tool()
+    async def queue_for_owner(comment_id: str, reason: str, draft: str = "") -> dict[str, Any]:
+        """Leave a comment to the channel owner: `reason` (why not automatic), optional `draft`
+        reply they can edit and send."""
+        params = {"comment_id": comment_id, "reason": reason, "draft": draft}
+
+        async def run() -> dict[str, Any]:
+            c = await api.call("POST", f"/api/youtube/comments/{comment_id}/queue",
+                               json={"draft": draft, "reason": reason})  # fmt: skip
+            return {"status": c["status"]}
+
+        return await logged("queue_for_owner", params, run)
 
     # ------------------------------------------------------------------ glossary
 

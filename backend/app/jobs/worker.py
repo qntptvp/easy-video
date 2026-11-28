@@ -10,6 +10,7 @@ import contextlib
 import logging
 import os
 import socket
+import time
 import traceback
 import uuid
 from datetime import timedelta
@@ -27,6 +28,7 @@ from app.media.ffmpeg import FFmpegCancelled
 from app.media.tts import TTSCancelled
 from app.models import Job
 from app.services import system
+from app.youtube import comment_job as _youtube_comments
 from app.youtube import upload as _youtube_upload  # noqa: F401 (registers its job kind)
 
 logger = logging.getLogger("worker")
@@ -164,8 +166,14 @@ async def run_worker(queue: q.Queue, *, once: bool = False) -> None:
             await asyncio.sleep(system.HEARTBEAT_S)
 
     beat = None if once else asyncio.create_task(heartbeat())
+    next_comments = 0.0  # cpu worker: when to check the "Tự trả lời" schedule (Y4)
     try:
         while True:
+            if queue == "cpu" and not once and time.monotonic() >= next_comments:
+                next_comments = time.monotonic() + _youtube_comments.SCHEDULE_S
+                with contextlib.suppress(Exception):  # never let the schedule stop the worker
+                    async with sm() as session:
+                        await _youtube_comments.maybe_schedule(session, settings)
             async with sm() as session:
                 for row in await q.requeue_stale(session, queue, settings.job_stale_after_s):
                     logger.warning("job %s lost its worker → %s", row[0], row[1])

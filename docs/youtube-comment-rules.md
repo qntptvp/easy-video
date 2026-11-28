@@ -1,7 +1,7 @@
-# Bộ quy tắc trả lời bình luận (Y4): BẢN NHÁP chờ duyệt
+# Bộ quy tắc trả lời bình luận (Y4)
 
-> Trạng thái: **NHÁP** (2026-11-29). Người dùng muốn trợ lý **tự trả lời** bình luận. Việc này đổi quy tắc ở CLAUDE.md §12 ("Không tự động đăng, xóa, hay trả lời bình luận trên YouTube khi chưa có bước duyệt của người dùng"), nên phải được người dùng xác nhận trước khi làm.
-> Khi đã duyệt, file này là "luật" trợ lý phải theo, và được chép vào `agent/CLAUDE.md`. Người dùng sửa file này để đổi cách trợ lý trả lời.
+> Trạng thái: **ĐÃ DUYỆT** (2026-11-29, "làm theo đề xuất"): CLAUDE.md §12 đã đổi; 30 câu/ngày, bình luận không cũ hơn 14 ngày, không ký tên. Công tắc "Tự trả lời" ở trang YouTube, mặc định **tắt**.
+> File này là "luật" trợ lý phải theo: job tự trả lời đọc mục 1–4 của file này mỗi lần chạy. Sửa file này là đổi cách trợ lý trả lời. Mục 5 do app tự áp dụng, không phụ thuộc trợ lý (`app/youtube/comments.py`).
 
 ## 1. Giọng của kênh
 
@@ -53,9 +53,3 @@ Mỗi câu trả lời phải dựa đúng một chỗ trong video. Trợ lý gh
 - Mỗi câu đã gửi đều ghi nhật ký: bình luận gốc, câu trả lời, căn cứ trong video, lúc gửi. Trang YouTube có danh sách "trợ lý đã trả lời".
 - Câu trong hàng chờ: trợ lý **soạn nháp**, chủ kênh sửa và bấm gửi, như phương án trong đề xuất.
 - Chủ kênh tắt công tắc thì trợ lý dừng ngay. Các câu đã gửi vẫn giữ nguyên, app không xoá.
-
-## 6. Cần chủ kênh quyết
-
-1. Đồng ý đổi CLAUDE.md §12 thành: "Chỉ tự trả lời bình luận theo `docs/youtube-comment-rules.md`, khi công tắc đang bật; mọi thứ khác vẫn cần duyệt"?
-2. Các con số: 30 câu mỗi ngày, bình luận không cũ hơn 14 ngày. Giữ hay đổi?
-3. Có muốn ký tên cuối câu trả lời không (ví dụ "— Quý")? Mặc định là không ký.

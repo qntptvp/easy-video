@@ -1,6 +1,6 @@
-# 0014. YouTube: đăng video có bước duyệt, trợ lý chỉ soạn nháp
+# 0014. YouTube: đăng video có bước duyệt; bình luận tự trả lời theo bộ quy tắc
 
-Ngày: 2026-11-29. Trạng thái: Y1–Y3 xong; Y4 (bình luận) chờ người dùng quyết.
+Ngày: 2026-11-29. Trạng thái: Y1–Y4 xong. Y4 (tự trả lời bình luận) được người dùng duyệt, kèm đổi CLAUDE.md §12.
 Đề xuất: `docs/youtube-proposal.md`. Cài đặt: `docs/youtube-setup.md`.
 
 ## Quyết định
@@ -36,3 +36,23 @@ Ngày: 2026-11-29. Trạng thái: Y1–Y3 xong; Y4 (bình luận) chờ người
   - **bước 1, sửa:** tiêu đề, mô tả có chapter, thẻ, chế độ, giờ hẹn; "dành cho trẻ em" bắt buộc chọn; nội dung tổng hợp; phụ đề; khung hình làm ảnh thu nhỏ.
   - **bước 2, Xem lại:** tóm tắt những gì sẽ gửi, rồi bấm **Đăng lên YouTube**.
 - Trang ngoài có thêm tab **YouTube** (`/youtube`): kết nối hoặc ngắt kết nối kênh, danh sách video đã đăng từ app, kèm link xem và link mở YouTube Studio.
+
+## Bình luận (Y4)
+
+- **Quy tắc trả lời** nằm trong `docs/youtube-comment-rules.md`. Job đọc mục 1–4 mỗi lần chạy, nên người dùng sửa file này là đổi cách trợ lý trả lời.
+- **Giới hạn do app tự áp dụng** (`app/youtube/comments.py`, không phụ thuộc trợ lý):
+  - công tắc "Tự trả lời", mặc định tắt, chỉ người dùng bật được từ app;
+  - tối đa 30 câu tự trả lời mỗi ngày;
+  - chỉ bình luận không cũ hơn 14 ngày;
+  - mỗi luồng chỉ trả lời một lần;
+  - không có link, email hay số điện thoại;
+  - tối đa 500 ký tự.
+- Câu nào bị chặn thì tự sang **hàng chờ** cho người dùng, kèm bản nháp.
+- **Job `youtube_comments`** (hàng đợi `cpu`):
+  - `commentThreads.list` theo cả kênh (1 đơn vị mỗi trang); bình luận người dùng đã trả lời trong Studio được đánh dấu;
+  - nếu công tắc bật thì chạy Claude Code của người dùng (`app.agent.chat`, `sonnet`, mức suy nghĩ `low`) với bộ quy tắc. Trợ lý chỉ có các tool của app: `list_new_comments`, `get_video_context`, `reply_comment`, `queue_for_owner`;
+  - worker CPU tự xếp một lượt mỗi 30 phút khi công tắc bật;
+  - hết hạn mức hay mất mạng thì bình luận giữ trạng thái "new", chờ lượt sau.
+- `get_video_context` trả về tiêu đề, mô tả, và với video làm từ app thì có cả lời thoại kèm mốc thời gian của đúng phiên bản đã đăng. Đây là căn cứ duy nhất trợ lý được dùng để trả lời.
+- **Trang YouTube** có các phần: công tắc, số câu hôm nay, "Chờ bạn" (sửa nháp, Gửi, Bỏ qua), "Mới", "Trợ lý đã trả lời" (kèm căn cứ).
+- Đã gọi thật `commentThreads.list` trên kênh (0 bình luận, vì kênh mới). Lần trả lời thật đầu tiên sẽ diễn ra khi kênh có bình luận.

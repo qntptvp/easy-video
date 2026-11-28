@@ -9,9 +9,9 @@ import json
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,8 +19,14 @@ from app.api.actor import Actor
 from app.config import get_settings
 from app.db import get_session
 from app.jobs.queue import new_job
-from app.models import Job, Project, YouTubeUpload
+from app.models import Job, Project, YouTubeComment, YouTubeUpload
 from app.schemas.api import (
+    CommentOut,
+    CommentQueueIn,
+    CommentReplyIn,
+    CommentSettingsIn,
+    CommentsOut,
+    JobOut,
     UploadCreate,
     UploadDraft,
     UploadOut,
@@ -29,7 +35,7 @@ from app.schemas.api import (
     YouTubeStatusOut,
     upload_problems,
 )
-from app.youtube import auth, client
+from app.youtube import auth, client, comments
 
 router = APIRouter(prefix="/api/youtube", tags=["youtube"])
 Session = Annotated[AsyncSession, Depends(get_session)]
@@ -227,3 +233,139 @@ async def publish_upload(
     await session.commit()
     await session.refresh(up)
     return await _out(session, up)
+
+
+# ------------------------------------------------------------------ comments (Y4)
+
+
+async def _comment(session: AsyncSession, comment_id: str) -> YouTubeComment:
+    c = await session.get(YouTubeComment, comment_id)
+    if c is None:
+        raise HTTPException(404, "comment not found")
+    return c
+
+
+@router.get("/comments", response_model=CommentsOut)
+async def list_comments(
+    session: Session, status: str | None = None, limit: Annotated[int, Query(le=500)] = 200
+) -> CommentsOut:
+    q = select(YouTubeComment).order_by(YouTubeComment.published_at.desc()).limit(limit)
+    if status:
+        q = q.where(YouTubeComment.status.in_(status.split(",")))
+    s = get_settings()
+    return CommentsOut(
+        auto_reply=comments.auto_reply_on(s),
+        auto_today=await comments.auto_replies_today(session, datetime.now(UTC)),
+        daily_cap=comments.DAILY_CAP, max_age_days=comments.MAX_AGE_DAYS,
+        comments=[CommentOut.model_validate(c) for c in await session.scalars(q)],
+    )  # fmt: skip
+
+
+@router.put("/comments/settings", response_model=CommentsOut)
+async def comment_settings(
+    body: CommentSettingsIn,
+    request: Request,
+    session: Session,
+    x_easyvideo: Annotated[str | None, Header()] = None,
+) -> CommentsOut:
+    """The "Tự trả lời" switch: only the owner turns it on, from the app."""
+    require_user_click(request, x_easyvideo)
+    comments.set_auto_reply(get_settings(), body.auto_reply)
+    return await list_comments(session, None, 1)
+
+
+@router.post("/comments/sync", response_model=JobOut, status_code=202)
+async def sync_comments(
+    request: Request,
+    session: Session,
+    assistant: bool = False,
+    x_easyvideo: Annotated[str | None, Header()] = None,
+) -> Job:
+    """Fetch new comments (and, with assistant=true and the switch on, let the assistant
+    handle them by the rules)."""
+    require_user_click(request, x_easyvideo)
+    if not auth.connected(get_settings()):
+        raise HTTPException(422, "chưa kết nối YouTube")
+    job = new_job("youtube_comments", {"assistant": assistant}, max_attempts=1)
+    session.add(job)
+    await session.commit()
+    await session.refresh(job)
+    return job
+
+
+@router.patch("/comments/{comment_id}", response_model=CommentOut)
+async def edit_draft(comment_id: str, body: CommentQueueIn, session: Session) -> YouTubeComment:
+    c = await _comment(session, comment_id)
+    c.draft_reply, c.reason = body.draft, body.reason
+    await session.commit()
+    return c
+
+
+@router.post("/comments/{comment_id}/reply", response_model=CommentOut)
+async def owner_reply(
+    comment_id: str,
+    body: CommentReplyIn,
+    request: Request,
+    session: Session,
+    x_easyvideo: Annotated[str | None, Header()] = None,
+) -> YouTubeComment:
+    """The owner sends a reply (often the assistant's draft, edited)."""
+    require_user_click(request, x_easyvideo)
+    c = await _comment(session, comment_id)
+    try:
+        return await comments.send(get_settings(), session, c, body.text, "user", body.evidence)
+    except comments.ReplyRefused as e:
+        raise HTTPException(422, str(e)) from e
+    except (auth.YouTubeAuthError, client.YouTubeApiError) as e:
+        raise HTTPException(502, str(e)) from e
+
+
+@router.post("/comments/{comment_id}/skip", response_model=CommentOut)
+async def skip_comment(comment_id: str, session: Session) -> YouTubeComment:
+    """Leave it unanswered (only in the app)."""
+    c = await _comment(session, comment_id)
+    if c.status in ("new", "queued"):
+        c.status = "skipped"
+        await session.commit()
+    return c
+
+
+@router.post("/comments/{comment_id}/agent-reply", response_model=CommentOut)
+async def agent_reply(
+    comment_id: str, body: CommentReplyIn, session: Session, actor: Actor
+) -> YouTubeComment:
+    """The assistant's automatic reply: every limit of the rules §5 applies (switch, daily cap,
+    age, one per thread, no links/phones/e-mails); refused → it goes to the owner's queue."""
+    c = await _comment(session, comment_id)
+    if actor != "agent":
+        raise HTTPException(403, "only for the assistant; the owner uses /reply")
+    try:
+        return await comments.send(get_settings(), session, c, body.text, "agent", body.evidence)
+    except comments.ReplyRefused as e:
+        c.status, c.draft_reply = "queued", body.text
+        c.reason = f"app không cho tự gửi: {e}"
+        await session.commit()
+        raise HTTPException(422, f"không tự gửi: {e} (đã chuyển sang hàng chờ)") from e
+    except (auth.YouTubeAuthError, client.YouTubeApiError) as e:
+        raise HTTPException(502, str(e)) from e
+
+
+@router.post("/comments/{comment_id}/queue", response_model=CommentOut)
+async def queue_for_owner(
+    comment_id: str, body: CommentQueueIn, session: Session
+) -> YouTubeComment:
+    """Leave the comment to the owner, with a draft and why."""
+    c = await _comment(session, comment_id)
+    if c.status in ("new", "queued"):
+        c.status, c.draft_reply, c.reason = "queued", body.draft or None, body.reason
+        await session.commit()
+    return c
+
+
+@router.get("/videos/{video_id}/context")
+async def video_context(video_id: str, session: Session) -> dict[str, Any]:
+    """What the video says (title, description, spoken lines with times)."""
+    try:
+        return await comments.video_context(get_settings(), session, video_id)
+    except (auth.YouTubeAuthError, client.YouTubeApiError) as e:
+        raise HTTPException(502, str(e)) from e

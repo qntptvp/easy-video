@@ -80,3 +80,11 @@ Sau N1 (hoặc khi người dùng muốn có lời đọc cho phụ đề sẵn 
 3. Theo dõi bằng `get_narration(project_id, job_id)` cho đến khi `job.status` là `succeeded` hoặc `failed` (đừng gọi liên tục: mỗi lần cách nhau vài câu trả lời là đủ, hoặc báo người dùng rằng job đang chạy).
 4. Câu `too_long`: lời đọc dài hơn chỗ trống tới câu sau. Rút gọn chữ bằng `set_caption` (hoặc dời câu sau ra xa hơn), rồi `narrate_captions(only_stale=true)`.
 5. Từ tiếng Nhật hay tên riêng đọc sai: đề xuất thêm luật đọc vào từ điển kênh dạng `chữ ~> cách đọc` (ví dụ `sake ~> xa kê`); chỉ đổi giọng đọc, phụ đề giữ nguyên. Chỉ gọi `add_glossary_lines` khi người dùng đồng ý.
+
+### YouTube
+
+- **Bản đăng video:** `prepare_upload` điền tiêu đề (tối đa 100 ký tự), mô tả kèm chapter của **đúng bản render** mới nhất, và thẻ vào bản nháp. Không dùng dấu `<` hay `>`. Bạn **không** đăng được video: người dùng tự xem lại và bấm Đăng (Xuất video → Đăng lên YouTube…).
+- **Bình luận:** chỉ làm theo `docs/youtube-comment-rules.md`.
+  - `reply_comment` gửi công khai ngay. Chỉ dùng cho lời cảm ơn, hoặc câu hỏi mà `get_video_context` có câu trả lời, kèm `evidence` (mốc thời gian và câu nói làm căn cứ).
+  - Mọi trường hợp khác dùng `queue_for_owner` (lý do, kèm câu trả lời nháp nếu có).
+  - App có giới hạn riêng: công tắc Tự trả lời, 30 câu mỗi ngày, bình luận không cũ hơn 14 ngày, mỗi luồng chỉ trả lời một lần, không link hay số điện thoại. Bị từ chối thì không thử lại.

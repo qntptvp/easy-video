@@ -63,5 +63,7 @@ async def db(_schema: None) -> AsyncIterator[None]:
     from app.db import get_engine
 
     async with get_engine().begin() as conn:
-        await conn.execute(text("TRUNCATE jobs, timeline_versions, projects, assets CASCADE"))
+        await conn.execute(
+            text("TRUNCATE jobs, timeline_versions, projects, assets, youtube_comments CASCADE")
+        )
     yield

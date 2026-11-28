@@ -165,3 +165,42 @@ async def video_status(s: Settings, video_id: str) -> dict[str, Any] | None:
         raise _error(r)
     items = r.json().get("items") or []
     return items[0] if items else None
+
+
+async def comment_threads(
+    s: Settings, channel_id: str, page_token: str | None = None
+) -> dict[str, Any]:
+    """Newest comment threads on all videos of the channel, with replies (1 unit a page)."""
+    params = {"part": "snippet,replies", "allThreadsRelatedToChannelId": channel_id,
+              "order": "time", "maxResults": "100", "textFormat": "plainText"}  # fmt: skip
+    if page_token:
+        params["pageToken"] = page_token
+    async with httpx.AsyncClient(timeout=30) as c:
+        r = await c.get(f"{API}/commentThreads", params=params, headers=await _headers(s))
+    if r.status_code != 200:
+        raise _error(r)
+    data: dict[str, Any] = r.json()
+    return data
+
+
+async def reply_to(s: Settings, parent_id: str, text: str) -> str:
+    """Reply under a top-level comment (comments.insert, 50 units); returns the reply id."""
+    body = {"snippet": {"parentId": parent_id, "textOriginal": text}}
+    async with httpx.AsyncClient(timeout=30) as c:
+        r = await c.post(f"{API}/comments", params={"part": "snippet"}, json=body,
+                         headers=await _headers(s))  # fmt: skip
+    if r.status_code != 200:
+        raise _error(r)
+    return str(r.json()["id"])
+
+
+async def video_snippets(s: Settings, ids: list[str]) -> dict[str, dict[str, Any]]:
+    """Title and description of up to 50 videos (1 unit)."""
+    if not ids:
+        return {}
+    async with httpx.AsyncClient(timeout=30) as c:
+        r = await c.get(f"{API}/videos", params={"part": "snippet", "id": ",".join(ids[:50])},
+                        headers=await _headers(s))  # fmt: skip
+    if r.status_code != 200:
+        raise _error(r)
+    return {v["id"]: v["snippet"] for v in r.json().get("items", [])}
