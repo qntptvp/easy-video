@@ -67,9 +67,11 @@ class FakeRun:
     last: "FakeRun | None" = None
 
     def __init__(self, message: str, resume: str | None, api_url: str, model: str = "sonnet",
-                 effort: str = "medium") -> None:  # fmt: skip
+                 effort: str = "medium", role_extra: str = "",
+                 role_key: str = "default") -> None:  # fmt: skip
         self.message, self.resume, self.stopped = message, resume, False
         self.model, self.effort = model, effort
+        self.role_extra, self.role_key = role_extra, role_key
         FakeRun.last = self
 
     def events(self) -> Iterator[dict[str, Any]]:
@@ -134,6 +136,7 @@ async def test_chat_endpoint_streams_and_guards(
     run = FakeRun.last
     assert run is not None and run.stopped and run.resume == "abc-1"
     assert (run.model, run.effort) == ("haiku", "low")
+    assert "Hồ sơ kênh" in run.role_extra and run.role_key  # the project's profile (P2)
     assert run.message.startswith('[Editor đang mở project "Kinmedai"')
     assert run.message.endswith("a & b")
 

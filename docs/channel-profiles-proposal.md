@@ -1,6 +1,6 @@
 # Hồ sơ kênh và wizard thiết lập: để người dùng duyệt
 
-> Trạng thái: **CHỜ DUYỆT** (2026-11-29). Chưa viết code.
+> Trạng thái: **ĐÃ LÀM** P1–P5 (2026-11-29). Người dùng duyệt: mỗi hồ sơ chỉ một kênh, làm lần lượt P1 → P5, trợ lý theo hồ sơ. Quyết định: `docs/decisions/0015-channel-profiles.md`.
 > Mục tiêu: app không gắn với một chủ đề hay một kênh duy nhất. Mỗi kênh (hoặc mỗi dòng nội dung) có một **hồ sơ** riêng. Lần đầu mở app sẽ có wizard để tạo hồ sơ đầu tiên.
 
 ## 1. Hiện đang ghi cứng những gì

@@ -383,6 +383,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/profiles/meta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Meta */
+        get: operations["meta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Profiles */
+        get: operations["list_profiles"];
+        put?: never;
+        /**
+         * Create Profile
+         * @description A new profile. Topic defaults (YouTube category) are filled in when not given.
+         */
+        post: operations["create_profile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/profiles/{profile_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Profile */
+        get: operations["get_profile"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Profile
+         * @description Only an unused, non-default profile without a connected channel.
+         */
+        delete: operations["delete_profile"];
+        options?: never;
+        head?: never;
+        /** Update Profile */
+        patch: operations["update_profile"];
+        trace?: never;
+    };
+    "/api/profiles/{profile_id}/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make Default
+         * @description The profile new projects get when none is chosen.
+         */
+        post: operations["make_default"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/profiles/{profile_id}/prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Profile Prompt
+         * @description The channel part of the assistant's role for this profile (P2).
+         */
+        get: operations["profile_prompt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assets": {
         parameters: {
             query?: never;
@@ -980,6 +1080,7 @@ export interface paths {
         /**
          * Youtube Status
          * @description refresh=true reads the channel again (e.g. after verifying it): 1 quota unit.
+         *     project_id instead of profile_id: the channel that project would be published to.
          */
         get: operations["youtube_status"];
         put?: never;
@@ -1001,7 +1102,8 @@ export interface paths {
         put?: never;
         /**
          * Upload Client
-         * @description Store the OAuth client file (client_secret_….json of a 'Desktop app' client).
+         * @description Store the OAuth client file (client_secret_….json of a 'Desktop app' client); shared by
+         *     every profile.
          */
         post: operations["upload_client"];
         delete?: never;
@@ -1021,7 +1123,8 @@ export interface paths {
         put?: never;
         /**
          * Login
-         * @description Start signing in: open the returned Google URL; the app catches the redirect itself.
+         * @description Start signing in the profile's channel: open the returned Google URL; the app catches the
+         *     redirect itself.
          */
         post: operations["login"];
         delete?: never;
@@ -1117,7 +1220,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Comments */
+        /**
+         * List Comments
+         * @description The comments of one profile's channel (the default profile when none is given).
+         */
         get: operations["list_comments"];
         put?: never;
         post?: never;
@@ -1137,7 +1243,7 @@ export interface paths {
         get?: never;
         /**
          * Comment Settings
-         * @description The "Tự trả lời" switch: only the owner turns it on, from the app.
+         * @description The "Tự trả lời" switch of one profile: only the owner turns it on, from the app.
          */
         put: operations["comment_settings"];
         post?: never;
@@ -1275,7 +1381,8 @@ export interface paths {
         };
         /**
          * Video Context
-         * @description What the video says (title, description, spoken lines with times).
+         * @description What the video says (title, description, spoken lines with times). `profile_id`: whose
+         *     channel to ask (default: the profile its comments belong to, else the default one).
          */
         get: operations["video_context"];
         put?: never;
@@ -2030,6 +2137,11 @@ export interface components {
         };
         /** CommentsOut */
         CommentsOut: {
+            /**
+             * Profile Id
+             * Format: uuid
+             */
+            profile_id: string;
             /** Auto Reply */
             auto_reply: boolean;
             /** Auto Today */
@@ -2203,6 +2315,11 @@ export interface components {
         };
         /** GlossaryOut */
         GlossaryOut: {
+            /**
+             * Profile Id
+             * Format: uuid
+             */
+            profile_id: string;
             /** Text */
             text: string;
             /**
@@ -2512,11 +2629,120 @@ export interface components {
              */
             fit: "contain" | "cover" | "blur";
         };
+        /**
+         * ProfileIn
+         * @description Create (all fields) or update (only the fields sent) a channel profile.
+         */
+        ProfileIn: {
+            /** Name */
+            name?: string | null;
+            /** Topic */
+            topic?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Language */
+            language?: string | null;
+            /** Extra Languages */
+            extra_languages?: string[] | null;
+            /** Address Self */
+            address_self?: string | null;
+            /** Address Viewer */
+            address_viewer?: string | null;
+            /** Style */
+            style?: string | null;
+            /** Avoid */
+            avoid?: string | null;
+            /** Default Voice Id */
+            default_voice_id?: string | null;
+            youtube_defaults?: components["schemas"]["YouTubeDefaults"] | null;
+            /** Comment Rules */
+            comment_rules?: string | null;
+            /** Setup Done */
+            setup_done?: boolean | null;
+        };
+        /** ProfileOut */
+        ProfileOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Topic */
+            topic: string;
+            /** Description */
+            description: string;
+            /** Language */
+            language: string;
+            /** Extra Languages */
+            extra_languages: string[];
+            /** Address Self */
+            address_self: string;
+            /** Address Viewer */
+            address_viewer: string;
+            /** Style */
+            style: string;
+            /** Avoid */
+            avoid: string;
+            /** Default Voice Id */
+            default_voice_id: string | null;
+            /** Youtube Defaults */
+            youtube_defaults: {
+                [key: string]: unknown;
+            };
+            /**
+             * Comment Rules
+             * @description The rules in use (the default ones if never edited)
+             */
+            comment_rules: string;
+            /** Auto Reply */
+            auto_reply: boolean;
+            /** Youtube Channel Id */
+            youtube_channel_id: string | null;
+            /** Is Default */
+            is_default: boolean;
+            /** Setup Done */
+            setup_done: boolean;
+            /**
+             * Projects
+             * @default 0
+             */
+            projects: number;
+        };
+        /** ProfilesMetaOut */
+        ProfilesMetaOut: {
+            /** Topics */
+            topics: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /** Languages */
+            languages: {
+                [key: string]: string;
+            };
+            /**
+             * Setup Needed
+             * @description Show the setup wizard (no profile set up yet)
+             */
+            setup_needed: boolean;
+            /**
+             * Default Profile Id
+             * Format: uuid
+             */
+            default_profile_id: string;
+        };
         /** ProjectCreate */
         ProjectCreate: {
             /** Name */
             name: string;
             output?: components["schemas"]["OutputSettings"] | null;
+            /**
+             * Profile Id
+             * @description Default: the default profile
+             */
+            profile_id?: string | null;
         };
         /** ProjectOut */
         ProjectOut: {
@@ -2529,6 +2755,8 @@ export interface components {
             name: string;
             /** Head Version */
             head_version: number;
+            /** Profile Id */
+            profile_id: string | null;
             /**
              * Created At
              * Format: date-time
@@ -2543,7 +2771,9 @@ export interface components {
         /** ProjectUpdate */
         ProjectUpdate: {
             /** Name */
-            name: string;
+            name?: string | null;
+            /** Profile Id */
+            profile_id?: string | null;
         };
         /**
          * Rational
@@ -3296,6 +3526,11 @@ export interface components {
         /** TranscribeIn */
         TranscribeIn: {
             /**
+             * Project Id
+             * @description Use this project's profile (language, glossary)
+             */
+            project_id?: string | null;
+            /**
              * Language
              * @description Force a language (e.g. 'vi'); null = auto-detect. Omit: WHISPER_LANGUAGE.
              */
@@ -3735,8 +3970,32 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** YouTubeDefaults */
+        YouTubeDefaults: {
+            /**
+             * Privacy
+             * @default private
+             * @enum {string}
+             */
+            privacy: "private" | "unlisted" | "public";
+            /**
+             * Category Id
+             * @default 22
+             */
+            category_id: string;
+            /** Tags */
+            tags?: string[];
+            /** Made For Kids */
+            made_for_kids?: boolean | null;
+        };
         /** YouTubeStatusOut */
         YouTubeStatusOut: {
+            /**
+             * Profile Id
+             * Format: uuid
+             * @description the channel profile this connection belongs to
+             */
+            profile_id: string;
             /**
              * Has Client
              * @description data/youtube/client_secret.json is there
@@ -4570,6 +4829,238 @@ export interface operations {
             };
         };
     };
+    meta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfilesMetaOut"];
+                };
+            };
+        };
+    };
+    list_profiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileOut"][];
+                };
+            };
+        };
+    };
+    create_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    make_default: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    profile_prompt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_assets: {
         parameters: {
             query?: {
@@ -5197,7 +5688,9 @@ export interface operations {
     };
     get_glossary: {
         parameters: {
-            query?: never;
+            query?: {
+                profile_id?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5213,11 +5706,22 @@ export interface operations {
                     "application/json": components["schemas"]["GlossaryOut"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     put_glossary: {
         parameters: {
-            query?: never;
+            query?: {
+                profile_id?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5611,7 +6115,10 @@ export interface operations {
     youtube_status: {
         parameters: {
             query?: {
+                /** @description channel profile (default if empty) */
+                profile_id?: string | null;
                 refresh?: boolean;
+                project_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -5641,7 +6148,10 @@ export interface operations {
     };
     upload_client: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description channel profile (default if empty) */
+                profile_id?: string | null;
+            };
             header?: {
                 "x-easyvideo"?: string | null;
             };
@@ -5672,7 +6182,10 @@ export interface operations {
     };
     login: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description channel profile (default if empty) */
+                profile_id?: string | null;
+            };
             header?: {
                 "x-easyvideo"?: string | null;
             };
@@ -5705,7 +6218,10 @@ export interface operations {
     };
     disconnect: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description channel profile (default if empty) */
+                profile_id?: string | null;
+            };
             header?: {
                 "x-easyvideo"?: string | null;
             };
@@ -5910,6 +6426,8 @@ export interface operations {
             query?: {
                 status?: string | null;
                 limit?: number;
+                /** @description channel profile (default if empty) */
+                profile_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -5939,7 +6457,10 @@ export interface operations {
     };
     comment_settings: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description channel profile (default if empty) */
+                profile_id?: string | null;
+            };
             header?: {
                 "x-easyvideo"?: string | null;
             };
@@ -5976,6 +6497,8 @@ export interface operations {
         parameters: {
             query?: {
                 assistant?: boolean;
+                /** @description channel profile (default if empty) */
+                profile_id?: string | null;
             };
             header?: {
                 "x-easyvideo"?: string | null;
@@ -6183,7 +6706,10 @@ export interface operations {
     };
     video_context: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description channel profile (default if empty) */
+                profile_id?: string | null;
+            };
             header?: never;
             path: {
                 video_id: string;

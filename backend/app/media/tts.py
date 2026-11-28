@@ -59,6 +59,7 @@ async def synthesize(
     voice: tuple[Path, str] | None,
     work: Path,
     steps: int | None = None,
+    language: str = "vi",
     on_progress: ProgressFn | None = None,
     should_cancel: CancelFn | None = None,
 ) -> dict[str, int]:
@@ -71,7 +72,7 @@ async def synthesize(
     request.write_text(json.dumps({
         "model": s.tts_model,
         "voice": {"audio": str(voice[0]), "text": voice[1]} if voice else None,
-        "language": "vi",
+        "language": language,
         "steps": steps or s.tts_steps,
         "items": [{"key": i.key, "text": i.text, "out": str(i.out),
                    "duration_s": i.duration_ms / 1000 if i.duration_ms else None} for i in items],

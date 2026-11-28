@@ -13,6 +13,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.actor import Actor
@@ -20,7 +21,7 @@ from app.config import get_settings
 from app.db import get_session
 from app.jobs.handlers import from_data
 from app.jobs.queue import new_job
-from app.models import Job, Project, YouTubeComment, YouTubeUpload
+from app.models import ChannelProfile, Job, Project, YouTubeComment, YouTubeUpload
 from app.schemas.api import (
     CommentOut,
     CommentQueueIn,
@@ -37,6 +38,7 @@ from app.schemas.api import (
     YouTubeStatusOut,
     upload_problems,
 )
+from app.services import profiles
 from app.youtube import auth, client, comments, upload
 
 router = APIRouter(prefix="/api/youtube", tags=["youtube"])
@@ -51,45 +53,95 @@ def require_user_click(request: Request, x_easyvideo: str | None) -> None:
         raise HTTPException(403, "missing X-EasyVideo: youtube header")
 
 
-def _channel_file() -> Path:
-    return auth.ydir(get_settings()) / "channel.json"
+ProfileQ = Annotated[uuid.UUID | None, Query(description="channel profile (default if empty)")]
 
 
-async def _channel(refresh: bool = False) -> dict[str, str] | None:
-    """The connected channel, cached in data/youtube/channel.json (not a secret)."""
-    s = get_settings()
-    f = _channel_file()
+async def _account(session: AsyncSession, profile_id: uuid.UUID | None) -> auth.Account:
+    if profile_id is not None and await session.get(ChannelProfile, profile_id) is None:
+        raise HTTPException(404, "profile not found")
+    p = await profiles.get(session, get_settings(), profile_id)
+    return auth.Account(get_settings(), p.id)
+
+
+def _channel_file(a: auth.Account) -> Path:
+    return a.dir / "channel.json"
+
+
+async def _channel(a: auth.Account, refresh: bool = False) -> dict[str, str] | None:
+    """The profile's connected channel, cached in data/youtube/<profile>/channel.json."""
+    f = _channel_file(a)
     if not refresh and f.is_file():
         cached: dict[str, str] = json.loads(f.read_text("utf-8"))
         return cached
-    if not auth.connected(s):
+    if not auth.connected(a):
         return None
-    ch = await client.my_channel(s)
+    ch = await client.my_channel(a)
     if ch:
+        f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(json.dumps(ch, ensure_ascii=False), "utf-8")
     return ch
 
 
+def _after_login(a: auth.Account) -> None:
+    """Runs in the login thread once Google gave the token: read the channel and refuse one
+    that another profile already has (one channel per profile, P5)."""
+    ch = asyncio.run(client.my_channel(a))
+    if not ch:
+        raise auth.YouTubeAuthError("tài khoản này chưa có kênh YouTube")
+    for other in auth.ydir(a.settings).glob("*/channel.json"):
+        if other.parent == a.dir:
+            continue
+        try:
+            if json.loads(other.read_text("utf-8")).get("id") == ch["id"]:
+                raise auth.YouTubeAuthError(
+                    f'kênh "{ch.get("title")}" đã gắn với một hồ sơ khác; mỗi hồ sơ một kênh'
+                )
+        except (OSError, ValueError):
+            continue
+    _channel_file(a).write_text(json.dumps(ch, ensure_ascii=False), "utf-8")
+
+
 @router.get("/status", response_model=YouTubeStatusOut)
-async def youtube_status(refresh: bool = False) -> YouTubeStatusOut:
-    """refresh=true reads the channel again (e.g. after verifying it): 1 quota unit."""
+async def youtube_status(
+    session: Session,
+    profile_id: ProfileQ = None,
+    refresh: bool = False,
+    project_id: uuid.UUID | None = None,
+) -> YouTubeStatusOut:
+    """refresh=true reads the channel again (e.g. after verifying it): 1 quota unit.
+    project_id instead of profile_id: the channel that project would be published to."""
+    if profile_id is None and project_id is not None:
+        profile_id = (await profiles.for_project(session, get_settings(), project_id)).id
+    acct = await _account(session, profile_id)
     s = get_settings()
     try:
         c = auth.load_client(s)
         client_error = None
     except auth.YouTubeAuthError as e:
         c, client_error = None, str(e)
-    login = auth.login_state()
+    login = auth.login_state(acct.profile_id)
     channel, error = None, client_error
-    if auth.connected(s):
+    if auth.connected(acct):
         try:
-            channel = await _channel(refresh)
+            channel = await _channel(acct, refresh)
         except (auth.YouTubeAuthError, client.YouTubeApiError) as e:
             error = str(e)
+    # keep the profile's channel id in step with the token (set after login, cleared after
+    # disconnect); a unique column, so two profiles can never hold the same channel
+    prof = await session.get(ChannelProfile, acct.profile_id)
+    want = channel["id"] if channel else None
+    if prof is not None and prof.youtube_channel_id != want:
+        prof.youtube_channel_id = want
+        try:
+            await session.commit()
+        except IntegrityError:
+            await session.rollback()
+            error = "kênh này đã gắn với một hồ sơ khác"
     return YouTubeStatusOut(
+        profile_id=acct.profile_id,
         has_client=c is not None,
         project_id=c.project_id if c else None,
-        connected=auth.connected(s),
+        connected=auth.connected(acct),
         channel_id=channel["id"] if channel else None,
         channel_title=channel["title"] if channel else None,
         verified=(channel.get("long_uploads") == "allowed")
@@ -103,9 +155,13 @@ async def youtube_status(refresh: bool = False) -> YouTubeStatusOut:
 
 @router.post("/client", response_model=YouTubeStatusOut)
 async def upload_client(
-    request: Request, x_easyvideo: Annotated[str | None, Header()] = None
+    request: Request,
+    session: Session,
+    profile_id: ProfileQ = None,
+    x_easyvideo: Annotated[str | None, Header()] = None,
 ) -> YouTubeStatusOut:
-    """Store the OAuth client file (client_secret_….json of a 'Desktop app' client)."""
+    """Store the OAuth client file (client_secret_….json of a 'Desktop app' client); shared by
+    every profile."""
     require_user_click(request, x_easyvideo)
     raw = await request.body()
     if len(raw) > 20_000:
@@ -114,18 +170,23 @@ async def upload_client(
         auth.save_client(get_settings(), raw)
     except auth.YouTubeAuthError as e:
         raise HTTPException(422, str(e)) from e
-    return await youtube_status()
+    return await youtube_status(session, profile_id)
 
 
 @router.post("/login")
 async def login(
-    request: Request, x_easyvideo: Annotated[str | None, Header()] = None
+    request: Request,
+    session: Session,
+    profile_id: ProfileQ = None,
+    x_easyvideo: Annotated[str | None, Header()] = None,
 ) -> dict[str, str]:
-    """Start signing in: open the returned Google URL; the app catches the redirect itself."""
+    """Start signing in the profile's channel: open the returned Google URL; the app catches the
+    redirect itself."""
     require_user_click(request, x_easyvideo)
-    _channel_file().unlink(missing_ok=True)
+    acct = await _account(session, profile_id)
+    _channel_file(acct).unlink(missing_ok=True)
     try:
-        st = await asyncio.to_thread(auth.start_login, get_settings())
+        st = await asyncio.to_thread(auth.start_login, acct, _after_login)
     except auth.YouTubeAuthError as e:
         raise HTTPException(422, str(e)) from e
     return {"url": st.url}
@@ -133,12 +194,15 @@ async def login(
 
 @router.post("/disconnect", response_model=YouTubeStatusOut)
 async def disconnect(
-    request: Request, x_easyvideo: Annotated[str | None, Header()] = None
+    request: Request,
+    session: Session,
+    profile_id: ProfileQ = None,
+    x_easyvideo: Annotated[str | None, Header()] = None,
 ) -> YouTubeStatusOut:
     require_user_click(request, x_easyvideo)
-    await asyncio.to_thread(auth.disconnect, get_settings())
-    _channel_file().unlink(missing_ok=True)
-    return await youtube_status()
+    acct = await _account(session, profile_id)
+    await asyncio.to_thread(auth.disconnect, acct)
+    return await youtube_status(session, acct.profile_id)
 
 
 # ------------------------------------------------------------------ uploads (Y2)
@@ -154,8 +218,13 @@ async def _out(session: AsyncSession, up: YouTubeUpload) -> UploadOut:
     return o
 
 
-def _default_draft(project: Project) -> UploadDraft:
-    return UploadDraft(title=project.name[:100].replace("<", "").replace(">", ""))
+async def _default_draft(session: AsyncSession, project: Project) -> UploadDraft:
+    """A new draft: the project's name, the profile's publishing defaults."""
+    p = await profiles.for_project(session, get_settings(), project.id)
+    d = {k: v for k, v in (p.youtube_defaults or {}).items() if k in UploadDraft.model_fields}
+    return UploadDraft.model_validate(
+        {**d, "title": project.name[:100].replace("<", "").replace(">", "")}
+    )
 
 
 @router.get("/uploads", response_model=list[UploadOut])
@@ -176,9 +245,10 @@ async def create_upload(body: UploadCreate, session: Session, actor: Actor) -> U
     if (render is None or render.kind != "render" or render.status != "succeeded"
             or render.project_id != project.id or not render.result):  # fmt: skip
         raise HTTPException(422, "pick a finished render of this project")
+    draft = body.draft or await _default_draft(session, project)
     up = YouTubeUpload(project_id=project.id, render_job_id=render.id,
                        version=int(render.result["version"]), status="draft",
-                       draft=(body.draft or _default_draft(project)).model_dump(mode="json"),
+                       draft=draft.model_dump(mode="json"),
                        drafted_by=actor, warnings=[])  # fmt: skip
     session.add(up)
     await session.commit()
@@ -229,8 +299,9 @@ async def publish_upload(
     draft = UploadDraft.model_validate(up.draft)
     if problems := upload_problems(draft, datetime.now(UTC)):
         raise HTTPException(422, "; ".join(problems))
-    if not auth.connected(get_settings()):
-        raise HTTPException(422, "chưa kết nối YouTube")
+    prof = await profiles.for_project(session, get_settings(), up.project_id)
+    if not auth.connected(auth.Account(get_settings(), prof.id)):
+        raise HTTPException(422, f'hồ sơ "{prof.name}" chưa kết nối kênh YouTube')
     job = new_job("youtube_upload", {"upload_id": str(up.id)}, project_id=up.project_id,
                   max_attempts=3)  # fmt: skip
     session.add(job)
@@ -253,15 +324,26 @@ async def _comment(session: AsyncSession, comment_id: str) -> YouTubeComment:
 
 @router.get("/comments", response_model=CommentsOut)
 async def list_comments(
-    session: Session, status: str | None = None, limit: Annotated[int, Query(le=500)] = 200
+    session: Session,
+    status: str | None = None,
+    limit: Annotated[int, Query(le=500)] = 200,
+    profile_id: ProfileQ = None,
 ) -> CommentsOut:
-    q = select(YouTubeComment).order_by(YouTubeComment.published_at.desc()).limit(limit)
+    """The comments of one profile's channel (the default profile when none is given)."""
+    acct = await _account(session, profile_id)
+    prof = await profiles.get(session, get_settings(), acct.profile_id)
+    q = (
+        select(YouTubeComment)
+        .where(YouTubeComment.profile_id == prof.id)
+        .order_by(YouTubeComment.published_at.desc())
+        .limit(limit)
+    )
     if status:
         q = q.where(YouTubeComment.status.in_(status.split(",")))
-    s = get_settings()
     return CommentsOut(
-        auto_reply=comments.auto_reply_on(s),
-        auto_today=await comments.auto_replies_today(session, datetime.now(UTC)),
+        profile_id=prof.id,
+        auto_reply=prof.auto_reply,
+        auto_today=await comments.auto_replies_today(session, datetime.now(UTC), prof.id),
         daily_cap=comments.DAILY_CAP, max_age_days=comments.MAX_AGE_DAYS,
         comments=[CommentOut.model_validate(c) for c in await session.scalars(q)],
     )  # fmt: skip
@@ -272,12 +354,16 @@ async def comment_settings(
     body: CommentSettingsIn,
     request: Request,
     session: Session,
+    profile_id: ProfileQ = None,
     x_easyvideo: Annotated[str | None, Header()] = None,
 ) -> CommentsOut:
-    """The "Tự trả lời" switch: only the owner turns it on, from the app."""
+    """The "Tự trả lời" switch of one profile: only the owner turns it on, from the app."""
     require_user_click(request, x_easyvideo)
-    comments.set_auto_reply(get_settings(), body.auto_reply)
-    return await list_comments(session, None, 1)
+    acct = await _account(session, profile_id)
+    prof = await profiles.get(session, get_settings(), acct.profile_id)
+    prof.auto_reply = body.auto_reply
+    await session.commit()
+    return await list_comments(session, None, 1, prof.id)
 
 
 @router.post("/comments/sync", response_model=JobOut, status_code=202)
@@ -285,14 +371,17 @@ async def sync_comments(
     request: Request,
     session: Session,
     assistant: bool = False,
+    profile_id: ProfileQ = None,
     x_easyvideo: Annotated[str | None, Header()] = None,
 ) -> Job:
     """Fetch new comments (and, with assistant=true and the switch on, let the assistant
     handle them by the rules)."""
     require_user_click(request, x_easyvideo)
-    if not auth.connected(get_settings()):
-        raise HTTPException(422, "chưa kết nối YouTube")
-    job = new_job("youtube_comments", {"assistant": assistant}, max_attempts=1)
+    acct = await _account(session, profile_id)
+    if not auth.connected(acct):
+        raise HTTPException(422, "hồ sơ này chưa kết nối kênh YouTube")
+    payload = {"assistant": assistant, "profile_id": str(acct.profile_id)}
+    job = new_job("youtube_comments", payload, max_attempts=1)
     session.add(job)
     await session.commit()
     await session.refresh(job)
@@ -369,10 +458,18 @@ async def queue_for_owner(
 
 
 @router.get("/videos/{video_id}/context")
-async def video_context(video_id: str, session: Session) -> dict[str, Any]:
-    """What the video says (title, description, spoken lines with times)."""
+async def video_context(
+    video_id: str, session: Session, profile_id: ProfileQ = None
+) -> dict[str, Any]:
+    """What the video says (title, description, spoken lines with times). `profile_id`: whose
+    channel to ask (default: the profile its comments belong to, else the default one)."""
+    if profile_id is None:
+        profile_id = await session.scalar(
+            select(YouTubeComment.profile_id).where(YouTubeComment.video_id == video_id).limit(1)
+        )
+    acct = await _account(session, profile_id)
     try:
-        return await comments.video_context(get_settings(), session, video_id)
+        return await comments.video_context(acct, session, video_id)
     except (auth.YouTubeAuthError, client.YouTubeApiError) as e:
         raise HTTPException(502, str(e)) from e
 
@@ -399,7 +496,8 @@ async def set_upload_thumbnail(
         raise HTTPException(404, "render file missing")
     try:
         jpeg = await asyncio.to_thread(upload._frame, s, str(path), body.at_ms)
-        await client.set_thumbnail(s, up.video_id, jpeg)
+        prof = await profiles.for_project(session, s, up.project_id)
+        await client.set_thumbnail(auth.Account(s, prof.id), up.video_id, jpeg)
     except (RuntimeError, client.YouTubeApiError, auth.YouTubeAuthError) as e:
         raise HTTPException(422, upload.thumbnail_problem(e)) from e
     up.warnings = [w for w in up.warnings if not w.startswith("ảnh thu nhỏ")]

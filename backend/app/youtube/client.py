@@ -13,7 +13,6 @@ from typing import Any
 
 import httpx
 
-from app.config import Settings
 from app.youtube import auth
 
 API = "https://www.googleapis.com/youtube/v3"
@@ -43,12 +42,12 @@ def _error(r: httpx.Response) -> YouTubeApiError:
         return YouTubeApiError(r.status_code, "", r.text[:300])
 
 
-async def _headers(s: Settings) -> dict[str, str]:
+async def _headers(s: auth.Account) -> dict[str, str]:
     token = await asyncio.to_thread(auth.access_token, s)
     return {"Authorization": f"Bearer {token}"}
 
 
-async def my_channel(s: Settings) -> dict[str, str] | None:
+async def my_channel(s: auth.Account) -> dict[str, str] | None:
     """The connected channel (id, title, verification), 1 quota unit.
 
     `long_uploads` "allowed" means the account is verified (phone): it can then upload videos
@@ -67,7 +66,7 @@ async def my_channel(s: Settings) -> dict[str, str] | None:
             "long_uploads": str(status.get("longUploadsStatus", ""))}  # fmt: skip
 
 
-async def start_upload(s: Settings, resource: dict[str, Any], size: int) -> str:
+async def start_upload(s: auth.Account, resource: dict[str, Any], size: int) -> str:
     """Open a resumable upload session (videos.insert); returns its URL."""
     h = {**await _headers(s), "X-Upload-Content-Type": "video/mp4",
          "X-Upload-Content-Length": str(size)}  # fmt: skip
@@ -80,7 +79,7 @@ async def start_upload(s: Settings, resource: dict[str, Any], size: int) -> str:
     return r.headers["location"]
 
 
-async def uploaded_bytes(s: Settings, session: str, size: int) -> int | dict[str, Any]:
+async def uploaded_bytes(s: auth.Account, session: str, size: int) -> int | dict[str, Any]:
     """How far an upload session got: next byte to send, or the video if it is complete."""
     h = {**await _headers(s), "Content-Range": f"bytes */{size}", "Content-Length": "0"}
     async with httpx.AsyncClient(timeout=60) as c:
@@ -95,7 +94,7 @@ async def uploaded_bytes(s: Settings, session: str, size: int) -> int | dict[str
 
 
 async def send_file(
-    s: Settings,
+    s: auth.Account,
     session: str,
     path: Path,
     start: int = 0,
@@ -130,7 +129,7 @@ async def send_file(
                     await on_progress(pos / size)
 
 
-async def set_thumbnail(s: Settings, video_id: str, jpeg: bytes) -> None:
+async def set_thumbnail(s: auth.Account, video_id: str, jpeg: bytes) -> None:
     h = {**await _headers(s), "Content-Type": "image/jpeg"}
     async with httpx.AsyncClient(timeout=60) as c:
         r = await c.post(f"{UPLOAD}/thumbnails/set", params={"videoId": video_id},
@@ -140,7 +139,7 @@ async def set_thumbnail(s: Settings, video_id: str, jpeg: bytes) -> None:
 
 
 async def insert_caption(
-    s: Settings, video_id: str, srt: bytes, language: str = "vi", name: str = ""
+    s: auth.Account, video_id: str, srt: bytes, language: str = "vi", name: str = ""
 ) -> str:
     """Upload a caption track (captions.insert, 400 units); returns its id."""
     import json
@@ -161,7 +160,7 @@ async def insert_caption(
     return str(r.json()["id"])
 
 
-async def video_status(s: Settings, video_id: str) -> dict[str, Any] | None:
+async def video_status(s: auth.Account, video_id: str) -> dict[str, Any] | None:
     """status + processing details of one of the user's videos (1 unit)."""
     async with httpx.AsyncClient(timeout=30) as c:
         r = await c.get(f"{API}/videos", params={"part": "status,processingDetails,snippet",
@@ -174,7 +173,7 @@ async def video_status(s: Settings, video_id: str) -> dict[str, Any] | None:
 
 
 async def comment_threads(
-    s: Settings, channel_id: str, page_token: str | None = None
+    s: auth.Account, channel_id: str, page_token: str | None = None
 ) -> dict[str, Any]:
     """Newest comment threads on all videos of the channel, with replies (1 unit a page)."""
     params = {"part": "snippet,replies", "allThreadsRelatedToChannelId": channel_id,
@@ -189,7 +188,7 @@ async def comment_threads(
     return data
 
 
-async def reply_to(s: Settings, parent_id: str, text: str) -> str:
+async def reply_to(s: auth.Account, parent_id: str, text: str) -> str:
     """Reply under a top-level comment (comments.insert, 50 units); returns the reply id."""
     body = {"snippet": {"parentId": parent_id, "textOriginal": text}}
     async with httpx.AsyncClient(timeout=30) as c:
@@ -200,7 +199,7 @@ async def reply_to(s: Settings, parent_id: str, text: str) -> str:
     return str(r.json()["id"])
 
 
-async def video_snippets(s: Settings, ids: list[str]) -> dict[str, dict[str, Any]]:
+async def video_snippets(s: auth.Account, ids: list[str]) -> dict[str, dict[str, Any]]:
     """Title and description of up to 50 videos (1 unit)."""
     if not ids:
         return {}

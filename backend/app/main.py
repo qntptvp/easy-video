@@ -10,6 +10,7 @@ from app.api import (
     assets,
     glossary,
     jobs,
+    profiles,
     projects,
     system,
     title_presets,
@@ -38,6 +39,7 @@ def create_app() -> FastAPI:
         expose_headers=["Content-Range", "Accept-Ranges", "Content-Length"],
     )
     app.include_router(projects.router)
+    app.include_router(profiles.router)
     app.include_router(assets.router)
     app.include_router(jobs.router)
     app.include_router(glossary.router)

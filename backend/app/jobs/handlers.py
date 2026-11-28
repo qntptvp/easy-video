@@ -12,7 +12,6 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.analysis.glossary import Glossary, parse_glossary
 from app.analysis.probe import ProbeError, ProbeResult, probe_file
 from app.analysis.proxy import build_proxy_args
 from app.analysis.scenes import detect_scenes
@@ -30,7 +29,7 @@ from app.config import Settings
 from app.jobs.queue import new_job
 from app.media import tts
 from app.media.ffmpeg import CancelFn, FFmpegError, ProgressFn, run_ffmpeg
-from app.models import Asset, AssetAnalysis, Job, NarrationLine, Voice
+from app.models import Asset, AssetAnalysis, ChannelProfile, Job, NarrationLine, Voice
 from app.operations import random_id
 from app.render.plan import RenderSource
 from app.render.runner import render_timeline
@@ -43,6 +42,7 @@ from app.schemas.analysis import (
     TranscriptParams,
 )
 from app.services import narration as nar
+from app.services import profiles
 from app.services import timeline_service as ts
 from app.services.timeline_service import get_version
 
@@ -301,22 +301,34 @@ async def needs_transcript(session: AsyncSession, asset_id: str) -> bool:
 # ------------------------------------------------------------------ transcribe_asset
 
 
-def load_glossary(s: Settings) -> Glossary:
-    """The channel glossary (DATA_DIR/glossary.txt); empty if not saved yet."""
-    path = s.glossary_path
-    if not path.is_file():
-        return Glossary()
-    return parse_glossary(path.read_text(encoding="utf-8"))
+async def load_profile(
+    ctx: JobContext, *, project_id: uuid.UUID | None = None, profile_id: str | None = None
+) -> ChannelProfile:
+    """The channel profile a job works for (its glossary, language…): the given one, the
+    project's, or the default."""
+    async with ctx.sessionmaker() as session:
+        if profile_id:
+            return await profiles.get(session, ctx.settings, uuid.UUID(profile_id))
+        return await profiles.for_project(session, ctx.settings, project_id)
 
 
 async def transcribe_asset(ctx: JobContext) -> dict[str, Any]:
     """Speech-to-text (faster-whisper) of one asset. Re-running replaces the transcript.
 
-    payload: asset_id, language? (overrides WHISPER_LANGUAGE; absent = use the setting).
+    payload: asset_id, language? (forced; absent = the profile's language when a project or
+    profile is given, else WHISPER_LANGUAGE), project_id? / profile_id? (whose glossary).
     """
     s = ctx.settings
     asset_id: str = ctx.payload["asset_id"]
-    language: str | None = ctx.payload.get("language", s.whisper_language) or None
+    pid = ctx.payload.get("project_id")
+    profile = await load_profile(ctx, project_id=uuid.UUID(pid) if pid else None,
+                                 profile_id=ctx.payload.get("profile_id"))  # fmt: skip
+    if "language" in ctx.payload:
+        language: str | None = ctx.payload["language"] or None
+    elif pid or ctx.payload.get("profile_id"):
+        language = profile.language or None
+    else:
+        language = s.whisper_language or None
     async with ctx.sessionmaker() as session:
         asset = await session.get(Asset, asset_id)
         if asset is None or asset.status != "ready" or not asset.probe:
@@ -333,7 +345,7 @@ async def transcribe_asset(ctx: JobContext) -> dict[str, Any]:
         )
     except TranscriptionUnavailable as e:
         raise PermanentJobError(str(e)) from e
-    gl = load_glossary(s)
+    gl = profiles.glossary(profile)
     params = TranscriptParams(
         model=rt.model, device=rt.device, compute_type=rt.compute_type,
         language=language, beam_size=s.whisper_beam_size,
@@ -423,7 +435,8 @@ async def narrate(ctx: JobContext) -> dict[str, Any]:
     voice_id: str | None = ctx.payload.get("voice_id")
     steps = int(ctx.payload.get("steps") or s.tts_steps)
     actor = ctx.payload.get("actor", "user")
-    gl = load_glossary(s)
+    profile = await load_profile(ctx, project_id=pid)
+    gl = profiles.glossary(profile)
     async with ctx.sessionmaker() as session:
         st = await ts.get_state(session, pid)
         rows = {
@@ -473,6 +486,7 @@ async def narrate(ctx: JobContext) -> dict[str, Any]:
         await ctx.progress(lo, f"reading {len(need)} lines aloud (loading the voice model)")
         try:
             await tts.synthesize(s, [it for _, it in need], voice=voice, work=work, steps=steps,
+                                 language=profile.language,
                                  on_progress=ctx.progress_fn(lo, hi, "reading aloud"),
                                  should_cancel=ctx.is_cancelled)  # fmt: skip
         except tts.TTSUnavailable as e:

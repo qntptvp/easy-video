@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { api, type Project } from "@/lib/api";
+import type { Profile } from "@/lib/profiles";
 
 import ThumbnailSetter from "./ThumbnailSetter";
 import YouTubeComments from "./YouTubeComments";
@@ -18,25 +19,35 @@ import {
   type YouTubeStatus,
 } from "@/lib/youtube";
 
-/** "YouTube" page: connect the channel (Y1) and see what was sent from the app (Y2). */
+/** "YouTube" page: connect each profile's channel (Y1, P5: one channel per profile) and see
+ * what was sent from the app (Y2) and the comments (Y4) of that channel. */
 export default function YouTubePanel() {
   const [st, setSt] = useState<YouTubeStatus | null>(null);
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const [confirmOff, setConfirmOff] = useState(false);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [profileId, setProfileId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [s, u] = await Promise.all([api.GET("/api/youtube/status"), api.GET("/api/youtube/uploads")]);
-    if (s.data) setSt(s.data);
+    const q = { params: { query: { profile_id: profileId ?? undefined } } };
+    const [s, u] = await Promise.all([api.GET("/api/youtube/status", q), api.GET("/api/youtube/uploads")]);
+    if (s.data) {
+      setSt(s.data);
+      setProfileId((v) => v ?? s.data.profile_id);
+    }
     if (u.data) setUploads(u.data);
-  }, []);
+  }, [profileId]);
   useEffect(() => {
     // loads from the API after mount (setState happens when the answer arrives)
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
-    void api.GET("/api/projects").then(({ data }) => data && setProjects(data));
   }, [load]);
+  useEffect(() => {
+    void api.GET("/api/projects").then(({ data }) => data && setProjects(data));
+    void api.GET("/api/profiles").then(({ data }) => data && setProfiles(data));
+  }, []);
   // while signing in or uploading: refresh
   const busy = !!st?.login_pending || uploads.some((u) => u.status === "queued" || u.status === "uploading");
   useEffect(() => {
@@ -46,7 +57,7 @@ export default function YouTubePanel() {
   }, [busy, load]);
 
   async function connect() {
-    const r = await youtubePost("/api/youtube/login");
+    const r = await youtubePost(`/api/youtube/login?profile_id=${profileId}`);
     if (!r.ok) return setNote(await errorText(r));
     const { url } = (await r.json()) as { url: string };
     window.open(url, "_blank", "noopener");
@@ -56,17 +67,44 @@ export default function YouTubePanel() {
 
   async function uploadClient(file: File | undefined) {
     if (!file) return;
-    const r = await youtubePost("/api/youtube/client", undefined, await file.arrayBuffer());
+    const r = await youtubePost(`/api/youtube/client?profile_id=${profileId}`, undefined, await file.arrayBuffer());
     setNote(r.ok ? "Đã lưu file client. Giờ bấm Kết nối kênh." : await errorText(r));
     void load();
   }
 
   const names = new Map(projects.map((p) => [p.id, p.name]));
+  const ofProfile = new Set(projects.filter((p) => p.profile_id === profileId).map((p) => p.id));
+  const shown = uploads.filter((u) => ofProfile.has(u.project_id));
 
   return (
     <div className="list">
       <section className="card" aria-labelledby="yt-conn">
-        <h2 id="yt-conn">Kênh YouTube</h2>
+        <div className="row">
+          <h2 id="yt-conn" style={{ marginRight: "auto" }}>
+            Kênh YouTube
+          </h2>
+          {profiles.length > 1 && (
+            <label className="row">
+              Hồ sơ
+              <select
+                value={profileId ?? ""}
+                onChange={(e) => {
+                  setProfileId(e.target.value);
+                  setSt(null);
+                  setConfirmOff(false);
+                  setNote(null);
+                }}
+              >
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+        <p className="muted">Mỗi hồ sơ gắn một kênh; video của project đăng lên kênh của hồ sơ project đó.</p>
         {!st ? (
           <p className="muted">…</p>
         ) : st.connected ? (
@@ -82,7 +120,7 @@ export default function YouTubePanel() {
                 <span className="muted">Ngắt kết nối và thu hồi quyền của app?</span>
                 <button
                   className="danger"
-                  onClick={() => void youtubePost("/api/youtube/disconnect").then(() => load())}
+                  onClick={() => void youtubePost(`/api/youtube/disconnect?profile_id=${profileId}`).then(() => load())}
                 >
                   Ngắt kết nối
                 </button>
@@ -128,7 +166,9 @@ export default function YouTubePanel() {
             <button
               onClick={() =>
                 void api
-                  .GET("/api/youtube/status", { params: { query: { refresh: true } } })
+                  .GET("/api/youtube/status", {
+                    params: { query: { refresh: true, profile_id: profileId ?? undefined } },
+                  })
                   .then(({ data }) => data && setSt(data))
               }
             >
@@ -145,14 +185,14 @@ export default function YouTubePanel() {
         </p>
       </section>
 
-      {st?.connected && <YouTubeComments />}
+      {st?.connected && profileId && <YouTubeComments key={profileId} profileId={profileId} />}
 
       <section className="card" aria-labelledby="yt-list">
         <h2 id="yt-list">Video từ app</h2>
-        {!uploads.length && (
+        {!shown.length && (
           <p className="muted">Chưa có. Trong editor: Xuất video → bản render đã xong → Đăng lên YouTube…</p>
         )}
-        {uploads.length > 0 && (
+        {shown.length > 0 && (
           <table className="agent-table">
             <thead>
               <tr>
@@ -164,7 +204,7 @@ export default function YouTubePanel() {
               </tr>
             </thead>
             <tbody>
-              {uploads.map((u) => (
+              {shown.map((u) => (
                 <tr key={u.id}>
                   <td>
                     <Link href={`/projects/${u.project_id}`}>{names.get(u.project_id) ?? "project"}</Link>

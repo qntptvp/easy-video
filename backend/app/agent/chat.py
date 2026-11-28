@@ -14,6 +14,7 @@ are reduced to the few events the chat UI shows (see `simplify`).
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -93,11 +94,17 @@ def open_login_window() -> None:
     _auth_cache = (0.0, {})  # read it again next time
 
 
-def prepare_workspace(api_url: str) -> Path:
-    """Role, permissions and MCP config, rewritten each run so edits in agent/ apply."""
+def prepare_workspace(api_url: str, role_extra: str = "", role_key: str = "default") -> Path:
+    """Role, permissions and MCP config, rewritten each run so edits in agent/ apply.
+
+    `role_extra`: the channel profile's part of the role (P2), appended to agent/CLAUDE.md;
+    one role file per profile (`role_key`), so runs for different channels do not mix."""
     ws = workspace()
     (ws / ".claude").mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(REPO_ROOT / "agent" / "CLAUDE.md", ws / "role.md")
+    role = (REPO_ROOT / "agent" / "CLAUDE.md").read_text("utf-8")
+    if role_extra:
+        role = role.rstrip("\n") + "\n\n" + role_extra
+    (ws / f"role-{role_key}.md").write_text(role, "utf-8")
     shutil.copyfile(REPO_ROOT / "agent" / "settings.json", ws / ".claude" / "settings.json")
     mcp = {"mcpServers": {"easyvideo": {
         "type": "stdio", "command": shutil.which("uv") or "uv",
@@ -114,13 +121,17 @@ EFFORTS = ("low", "medium", "high")
 
 
 def command(
-    ws: Path, resume: str | None, model: str = "sonnet", effort: str = "medium"
+    ws: Path,
+    resume: str | None,
+    model: str = "sonnet",
+    effort: str = "medium",
+    role_key: str = "default",
 ) -> list[str]:
     if model not in MODELS or effort not in EFFORTS:  # they go on a command line: only known words
         raise ValueError(f"unknown model/effort: {model}/{effort}")
     cmd = [claude_binary(), "--tools=", "--strict-mcp-config", "--mcp-config",
            str(ws / "mcp-chat.json"), "--allowedTools", "mcp__easyvideo",
-           "--append-system-prompt-file", str(ws / "role.md"),
+           "--append-system-prompt-file", str(ws / f"role-{role_key}.md"),
            "--model", model, "--effort", effort,
            "-p", "--output-format", "stream-json", "--verbose"]  # fmt: skip
     if resume:
@@ -184,12 +195,16 @@ class Run:
         api_url: str,
         model: str = "sonnet",
         effort: str = "medium",
+        role_extra: str = "",
+        role_key: str = "default",
     ) -> None:
-        ws = prepare_workspace(api_url)
+        if not re.fullmatch(r"[\w-]{1,64}", role_key):
+            raise ValueError("bad role key")
+        ws = prepare_workspace(api_url, role_extra, role_key)
         env = {**os.environ, "ENABLE_CLAUDEAI_MCP_SERVERS": "false"}
         env.pop("VIRTUAL_ENV", None)
         self.proc = subprocess.Popen(
-            command(ws, resume, model, effort), cwd=ws, env=env, stdin=subprocess.PIPE,
+            command(ws, resume, model, effort, role_key), cwd=ws, env=env, stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )  # fmt: skip

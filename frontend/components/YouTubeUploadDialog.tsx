@@ -54,7 +54,7 @@ export default function YouTubeUploadDialog(p: Props) {
 
   const load = useCallback(async () => {
     const [st, list] = await Promise.all([
-      api.GET("/api/youtube/status"),
+      api.GET("/api/youtube/status", { params: { query: { project_id: p.projectId } } }),
       api.GET("/api/youtube/uploads", { params: { query: { project_id: p.projectId } } }),
     ]);
     if (st.data) setYt(st.data);

@@ -1,7 +1,7 @@
 # Bộ quy tắc trả lời bình luận (Y4)
 
 > Trạng thái: **ĐÃ DUYỆT** (2026-11-29, "làm theo đề xuất"): CLAUDE.md §12 đã đổi; 30 câu/ngày, bình luận không cũ hơn 14 ngày, không ký tên. Công tắc "Tự trả lời" ở trang YouTube, mặc định **tắt**.
-> File này là "luật" trợ lý phải theo: job tự trả lời đọc mục 1–4 của file này mỗi lần chạy. Sửa file này là đổi cách trợ lý trả lời. Mục 5 do app tự áp dụng, không phụ thuộc trợ lý (`app/youtube/comments.py`).
+> Từ 2026-11-29 (hồ sơ kênh): mục 1–4 là **bộ quy tắc mặc định** của mỗi hồ sơ. Mỗi hồ sơ sửa được bộ quy tắc của mình ở trang Hồ sơ; hồ sơ chưa sửa thì dùng mục 1–4 của file này. Công tắc "Tự trả lời" và giới hạn 30 câu/ngày tính riêng cho từng hồ sơ (từng kênh). Mục 5 do app tự áp dụng, không phụ thuộc trợ lý (`app/youtube/comments.py`).
 
 ## 1. Giọng của kênh
 

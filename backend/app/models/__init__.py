@@ -42,6 +42,10 @@ class Project(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(200))
     head_version: Mapped[int] = mapped_column(Integer)
+    # the channel profile (docs/channel-profiles-proposal.md): language, voice, defaults…
+    profile_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("channel_profiles.id", ondelete="SET NULL")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -265,6 +269,9 @@ class YouTubeComment(Base):
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)  # the thread / top comment id
+    profile_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("channel_profiles.id", ondelete="CASCADE")
+    )
     video_id: Mapped[str] = mapped_column(String(32))
     video_title: Mapped[str | None] = mapped_column(Text)
     author: Mapped[str] = mapped_column(String(200))
@@ -280,6 +287,39 @@ class YouTubeComment(Base):
     reply_id: Mapped[str | None] = mapped_column(String(128))
     replied_by: Mapped[str | None] = mapped_column(String(16))  # agent | user
     replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ChannelProfile(Base):
+    """A channel (or line of content): everything that used to be hard-coded for one cooking
+    channel (docs/channel-profiles-proposal.md). Each project belongs to one profile; each
+    profile is connected to at most one YouTube channel (its token: data/youtube/<id>/)."""
+
+    __tablename__ = "channel_profiles"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(100))
+    topic: Mapped[str] = mapped_column(String(50), default="other")
+    description: Mapped[str] = mapped_column(Text, default="")
+    language: Mapped[str] = mapped_column(String(10), default="vi")
+    extra_languages: Mapped[list[Any]] = mapped_column(default=list)
+    address_self: Mapped[str] = mapped_column(String(30), default="mình")
+    address_viewer: Mapped[str] = mapped_column(String(30), default="bạn")
+    style: Mapped[str] = mapped_column(Text, default="")
+    avoid: Mapped[str] = mapped_column(Text, default="")
+    glossary_text: Mapped[str | None] = mapped_column(Text)  # None: not saved yet
+    default_voice_id: Mapped[str | None] = mapped_column(
+        String(40), ForeignKey("voices.id", ondelete="SET NULL")
+    )
+    youtube_defaults: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    comment_rules: Mapped[str | None] = mapped_column(Text)  # None: the default rules
+    auto_reply: Mapped[bool] = mapped_column(Boolean, default=False)
+    youtube_channel_id: Mapped[str | None] = mapped_column(String(64), unique=True)
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    setup_done: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )

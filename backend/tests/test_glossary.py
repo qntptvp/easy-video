@@ -73,12 +73,10 @@ async def test_glossary_api_and_job(client: httpx.AsyncClient, tmp_path: Path,
                                     fake_whisper: Any) -> None:  # fmt: skip
     r = (await client.get("/api/glossary")).json()
     assert r["saved"] is False and "Kinmedai" in r["text"]  # a suggestion, not applied yet
-    from app.jobs.handlers import load_glossary
-
-    assert load_glossary(get_settings()).hotwords is None
+    assert r["profile_id"]  # the default profile's glossary (channel profiles)
     bad = await client.put("/api/glossary", json={"text": "a b => c"})
     assert bad.status_code == 422 and bad.json()["errors"]
-    assert not get_settings().glossary_path.exists()  # nothing written
+    assert (await client.get("/api/glossary")).json()["saved"] is False  # nothing saved
     ok = await client.put("/api/glossary", json={"text": "Kinmedai\ncâu0 => dòng0"})
     assert ok.status_code == 200 and ok.json()["saved"] is True
     assert ok.json()["fixes"] == [["câu0", "dòng0"]]
@@ -99,3 +97,14 @@ async def test_glossary_api_and_job(client: httpx.AsyncClient, tmp_path: Path,
     assert fake_whisper.calls[-1]["hotwords"] == "Kinmedai, dòng0"
     assert body["params"]["fixes"] == [["câu0", "dòng0"]]
     assert [s["text"] for s in body["transcript"]["segments"]] == ["dòng0", "câu 1"]
+
+
+@pytest.mark.db
+async def test_each_profile_has_its_own_glossary(client: httpx.AsyncClient) -> None:
+    other = (await client.post("/api/profiles", json={"name": "Du lịch", "topic": "travel"})).json()
+    await client.put("/api/glossary", json={"text": "Kinmedai"})
+    await client.put("/api/glossary", params={"profile_id": other["id"]},
+                     json={"text": "Hội An"})  # fmt: skip
+    assert (await client.get("/api/glossary")).json()["terms"] == ["Kinmedai"]
+    got = (await client.get("/api/glossary", params={"profile_id": other["id"]})).json()
+    assert got["terms"] == ["Hội An"]

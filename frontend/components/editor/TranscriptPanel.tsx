@@ -17,6 +17,7 @@ export type TranscriptSource = {
 };
 
 type Props = {
+  profileId?: string | null; // the project's channel profile (its glossary)
   lines: TranscriptLine[];
   sources: TranscriptSource[];
   playheadMs: number;
@@ -98,7 +99,7 @@ export default function TranscriptPanel(p: Props) {
         Bấm một chữ để nhảy tới đó. Giữ Shift và bấm chữ thứ hai để chọn cả đoạn, rồi cắt bỏ hoặc tạo Short.
       </p>
       <div className="transcript-sources">
-        <GlossaryEditor onSaved={() => undefined} onError={p.onError} />
+        <GlossaryEditor profileId={p.profileId} onSaved={() => undefined} onError={p.onError} />
         {p.sources.map((s) => (
           <SourceStatus key={s.assetId} s={s} onTranscribe={p.onTranscribe} />
         ))}

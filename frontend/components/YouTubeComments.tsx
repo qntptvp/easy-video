@@ -24,16 +24,18 @@ function Head({ c }: { c: Comment }) {
 
 /** Y4: comments of the channel. The switch lets the assistant answer by docs/youtube-comment-rules.md;
  * everything else waits here for the owner (draft, edit, send). */
-export default function YouTubeComments() {
+export default function YouTubeComments({ profileId }: { profileId: string }) {
   const [data, setData] = useState<Comments | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [note, setNote] = useState<string | null>(null);
   const [job, setJob] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const { data: d } = await api.GET("/api/youtube/comments", { params: { query: { limit: 300 } } });
+    const { data: d } = await api.GET("/api/youtube/comments", {
+      params: { query: { limit: 300, profile_id: profileId } },
+    });
     if (d) setData(d);
-  }, []);
+  }, [profileId]);
   useEffect(() => {
     // loads from the API after mount (setState happens when the answer arrives)
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -59,14 +61,14 @@ export default function YouTubeComments() {
   }, [job, load]);
 
   async function run(assistant: boolean) {
-    const r = await youtubePost(`/api/youtube/comments/sync?assistant=${assistant}`);
+    const r = await youtubePost(`/api/youtube/comments/sync?assistant=${assistant}&profile_id=${profileId}`);
     if (!r.ok) return setNote(await errorText(r));
     setJob(((await r.json()) as { id: string }).id);
     setNote(assistant ? "Đang lấy bình luận và để trợ lý xử lý…" : "Đang lấy bình luận…");
   }
 
   async function toggle(on: boolean) {
-    const r = await fetch(`${API_URL}/api/youtube/comments/settings`, {
+    const r = await fetch(`${API_URL}/api/youtube/comments/settings?profile_id=${profileId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json", "X-EasyVideo": "youtube" },
       body: JSON.stringify({ auto_reply: on }),

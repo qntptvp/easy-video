@@ -1314,6 +1314,313 @@
         }
       }
     },
+    "/api/profiles/meta": {
+      "get": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Meta",
+        "operationId": "meta",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfilesMetaOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/profiles": {
+      "get": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "List Profiles",
+        "operationId": "list_profiles",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProfileOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Profiles"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Create Profile",
+        "description": "A new profile. Topic defaults (YouTube category) are filled in when not given.",
+        "operationId": "create_profile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/profiles/{profile_id}": {
+      "get": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Get Profile",
+        "operationId": "get_profile",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Update Profile",
+        "operationId": "update_profile",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Delete Profile",
+        "description": "Only an unused, non-default profile without a connected channel.",
+        "operationId": "delete_profile",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/profiles/{profile_id}/default": {
+      "post": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Make Default",
+        "description": "The profile new projects get when none is chosen.",
+        "operationId": "make_default",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/profiles/{profile_id}/prompt": {
+      "get": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Profile Prompt",
+        "description": "The channel part of the assistant's role for this profile (P2).",
+        "operationId": "profile_prompt",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Profile Prompt"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/assets": {
       "get": {
         "tags": [
@@ -2209,6 +2516,25 @@
         ],
         "summary": "Get Glossary",
         "operationId": "get_glossary",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Profile Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2216,6 +2542,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GlossaryOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -2229,15 +2565,34 @@
         "summary": "Put Glossary",
         "description": "Save the glossary. Refused (422, nothing written) when a line is invalid.\nApplies to transcriptions run from now on (re-transcribe to update old ones).",
         "operationId": "put_glossary",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Profile Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/GlossaryIn"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -2251,14 +2606,14 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GlossaryOut"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Entity"
           }
         }
       }
@@ -2784,9 +3139,28 @@
           "youtube"
         ],
         "summary": "Youtube Status",
-        "description": "refresh=true reads the channel again (e.g. after verifying it): 1 quota unit.",
+        "description": "refresh=true reads the channel again (e.g. after verifying it): 1 quota unit.\nproject_id instead of profile_id: the channel that project would be published to.",
         "operationId": "youtube_status",
         "parameters": [
+          {
+            "name": "profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "channel profile (default if empty)",
+              "title": "Profile Id"
+            },
+            "description": "channel profile (default if empty)"
+          },
           {
             "name": "refresh",
             "in": "query",
@@ -2795,6 +3169,23 @@
               "type": "boolean",
               "default": false,
               "title": "Refresh"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
             }
           }
         ],
@@ -2828,9 +3219,28 @@
           "youtube"
         ],
         "summary": "Upload Client",
-        "description": "Store the OAuth client file (client_secret_….json of a 'Desktop app' client).",
+        "description": "Store the OAuth client file (client_secret_….json of a 'Desktop app' client); shared by\nevery profile.",
         "operationId": "upload_client",
         "parameters": [
+          {
+            "name": "profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "channel profile (default if empty)",
+              "title": "Profile Id"
+            },
+            "description": "channel profile (default if empty)"
+          },
           {
             "name": "x-easyvideo",
             "in": "header",
@@ -2878,9 +3288,28 @@
           "youtube"
         ],
         "summary": "Login",
-        "description": "Start signing in: open the returned Google URL; the app catches the redirect itself.",
+        "description": "Start signing in the profile's channel: open the returned Google URL; the app catches the\nredirect itself.",
         "operationId": "login",
         "parameters": [
+          {
+            "name": "profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "channel profile (default if empty)",
+              "title": "Profile Id"
+            },
+            "description": "channel profile (default if empty)"
+          },
           {
             "name": "x-easyvideo",
             "in": "header",
@@ -2934,6 +3363,25 @@
         "summary": "Disconnect",
         "operationId": "disconnect",
         "parameters": [
+          {
+            "name": "profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "channel profile (default if empty)",
+              "title": "Profile Id"
+            },
+            "description": "channel profile (default if empty)"
+          },
           {
             "name": "x-easyvideo",
             "in": "header",
@@ -3267,6 +3715,7 @@
           "youtube"
         ],
         "summary": "List Comments",
+        "description": "The comments of one profile's channel (the default profile when none is given).",
         "operationId": "list_comments",
         "parameters": [
           {
@@ -3295,6 +3744,25 @@
               "default": 200,
               "title": "Limit"
             }
+          },
+          {
+            "name": "profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "channel profile (default if empty)",
+              "title": "Profile Id"
+            },
+            "description": "channel profile (default if empty)"
           }
         ],
         "responses": {
@@ -3327,9 +3795,28 @@
           "youtube"
         ],
         "summary": "Comment Settings",
-        "description": "The \"Tự trả lời\" switch: only the owner turns it on, from the app.",
+        "description": "The \"Tự trả lời\" switch of one profile: only the owner turns it on, from the app.",
         "operationId": "comment_settings",
         "parameters": [
+          {
+            "name": "profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "channel profile (default if empty)",
+              "title": "Profile Id"
+            },
+            "description": "channel profile (default if empty)"
+          },
           {
             "name": "x-easyvideo",
             "in": "header",
@@ -3399,6 +3886,25 @@
               "default": false,
               "title": "Assistant"
             }
+          },
+          {
+            "name": "profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "channel profile (default if empty)",
+              "title": "Profile Id"
+            },
+            "description": "channel profile (default if empty)"
           },
           {
             "name": "x-easyvideo",
@@ -3733,7 +4239,7 @@
           "youtube"
         ],
         "summary": "Video Context",
-        "description": "What the video says (title, description, spoken lines with times).",
+        "description": "What the video says (title, description, spoken lines with times). `profile_id`: whose\nchannel to ask (default: the profile its comments belong to, else the default one).",
         "operationId": "video_context",
         "parameters": [
           {
@@ -3744,6 +4250,25 @@
               "type": "string",
               "title": "Video Id"
             }
+          },
+          {
+            "name": "profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "channel profile (default if empty)",
+              "title": "Profile Id"
+            },
+            "description": "channel profile (default if empty)"
           }
         ],
         "responses": {
@@ -5495,6 +6020,11 @@
       },
       "CommentsOut": {
         "properties": {
+          "profile_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Profile Id"
+          },
           "auto_reply": {
             "type": "boolean",
             "title": "Auto Reply"
@@ -5521,6 +6051,7 @@
         },
         "type": "object",
         "required": [
+          "profile_id",
           "auto_reply",
           "auto_today",
           "daily_cap",
@@ -5801,6 +6332,11 @@
       },
       "GlossaryOut": {
         "properties": {
+          "profile_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Profile Id"
+          },
           "text": {
             "type": "string",
             "title": "Text"
@@ -5849,6 +6385,7 @@
         },
         "type": "object",
         "required": [
+          "profile_id",
           "text",
           "saved",
           "terms",
@@ -6663,6 +7200,328 @@
         ],
         "title": "OutputSettings"
       },
+      "ProfileIn": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "topic": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "extra_languages": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extra Languages"
+          },
+          "address_self": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Self"
+          },
+          "address_viewer": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Viewer"
+          },
+          "style": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style"
+          },
+          "avoid": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avoid"
+          },
+          "default_voice_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Voice Id"
+          },
+          "youtube_defaults": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/YouTubeDefaults"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "comment_rules": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment Rules"
+          },
+          "setup_done": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setup Done"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileIn",
+        "description": "Create (all fields) or update (only the fields sent) a channel profile."
+      },
+      "ProfileOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "topic": {
+            "type": "string",
+            "title": "Topic"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "extra_languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Extra Languages"
+          },
+          "address_self": {
+            "type": "string",
+            "title": "Address Self"
+          },
+          "address_viewer": {
+            "type": "string",
+            "title": "Address Viewer"
+          },
+          "style": {
+            "type": "string",
+            "title": "Style"
+          },
+          "avoid": {
+            "type": "string",
+            "title": "Avoid"
+          },
+          "default_voice_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Voice Id"
+          },
+          "youtube_defaults": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Youtube Defaults"
+          },
+          "comment_rules": {
+            "type": "string",
+            "title": "Comment Rules",
+            "description": "The rules in use (the default ones if never edited)"
+          },
+          "auto_reply": {
+            "type": "boolean",
+            "title": "Auto Reply"
+          },
+          "youtube_channel_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Youtube Channel Id"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default"
+          },
+          "setup_done": {
+            "type": "boolean",
+            "title": "Setup Done"
+          },
+          "projects": {
+            "type": "integer",
+            "title": "Projects",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "topic",
+          "description",
+          "language",
+          "extra_languages",
+          "address_self",
+          "address_viewer",
+          "style",
+          "avoid",
+          "default_voice_id",
+          "youtube_defaults",
+          "comment_rules",
+          "auto_reply",
+          "youtube_channel_id",
+          "is_default",
+          "setup_done"
+        ],
+        "title": "ProfileOut"
+      },
+      "ProfilesMetaOut": {
+        "properties": {
+          "topics": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Topics"
+          },
+          "languages": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Languages"
+          },
+          "setup_needed": {
+            "type": "boolean",
+            "title": "Setup Needed",
+            "description": "Show the setup wizard (no profile set up yet)"
+          },
+          "default_profile_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Default Profile Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "topics",
+          "languages",
+          "setup_needed",
+          "default_profile_id"
+        ],
+        "title": "ProfilesMetaOut"
+      },
       "ProjectCreate": {
         "properties": {
           "name": {
@@ -6680,6 +7539,19 @@
                 "type": "null"
               }
             ]
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id",
+            "description": "Default: the default profile"
           }
         },
         "additionalProperties": false,
@@ -6704,6 +7576,18 @@
             "type": "integer",
             "title": "Head Version"
           },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -6720,6 +7604,7 @@
           "id",
           "name",
           "head_version",
+          "profile_id",
           "created_at",
           "updated_at"
         ],
@@ -6728,17 +7613,33 @@
       "ProjectUpdate": {
         "properties": {
           "name": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name"
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "name"
-        ],
         "title": "ProjectUpdate"
       },
       "Rational": {
@@ -8428,6 +9329,19 @@
       },
       "TranscribeIn": {
         "properties": {
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id",
+            "description": "Use this project's profile (language, glossary)"
+          },
           "language": {
             "anyOf": [
               {
@@ -9440,8 +10354,56 @@
         ],
         "title": "WorkerStatus"
       },
+      "YouTubeDefaults": {
+        "properties": {
+          "privacy": {
+            "type": "string",
+            "enum": [
+              "private",
+              "unlisted",
+              "public"
+            ],
+            "title": "Privacy",
+            "default": "private"
+          },
+          "category_id": {
+            "type": "string",
+            "pattern": "^\\d{1,3}$",
+            "title": "Category Id",
+            "default": "22"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 60,
+            "title": "Tags"
+          },
+          "made_for_kids": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Made For Kids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "YouTubeDefaults"
+      },
       "YouTubeStatusOut": {
         "properties": {
+          "profile_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Profile Id",
+            "description": "the channel profile this connection belongs to"
+          },
           "has_client": {
             "type": "boolean",
             "title": "Has Client",
@@ -9525,6 +10487,7 @@
         },
         "type": "object",
         "required": [
+          "profile_id",
           "has_client",
           "project_id",
           "connected",

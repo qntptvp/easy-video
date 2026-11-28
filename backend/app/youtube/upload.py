@@ -16,11 +16,11 @@ from app.config import Settings
 from app.jobs.handlers import HANDLERS, Handler, JobContext, PermanentJobError, from_data
 from app.models import Job, YouTubeUpload
 from app.schemas.api import UploadDraft, upload_problems
-from app.services import captions
+from app.services import captions, profiles
 from app.youtube import auth, client
 
 
-def resource(d: UploadDraft) -> dict[str, Any]:
+def resource(d: UploadDraft, language: str = "vi") -> dict[str, Any]:
     """The videos.insert body. Privacy is always explicit: YouTube's default would be public."""
     status: dict[str, Any] = {
         "privacyStatus": "private" if d.publish_at else d.privacy,
@@ -32,7 +32,7 @@ def resource(d: UploadDraft) -> dict[str, Any]:
     return {
         "snippet": {"title": d.title.strip(), "description": d.description,
                     "tags": d.tags, "categoryId": d.category_id,
-                    "defaultLanguage": "vi", "defaultAudioLanguage": "vi"},
+                    "defaultLanguage": language, "defaultAudioLanguage": language},
         "status": status,
     }  # fmt: skip
 
@@ -80,12 +80,15 @@ async def run_upload(ctx: JobContext) -> dict[str, Any]:
         up.status, up.error = "uploading", None
         project_id, version = up.project_id, up.version
         await session.commit()
+        profile = await profiles.for_project(session, s, project_id)
+        language = profile.language or "vi"
+    acct = auth.Account(s, profile.id)
     if not path.is_file():
         raise PermanentJobError(f"render file missing: {path.name}")
     if problems := upload_problems(draft, datetime.now(UTC)):
         raise PermanentJobError("; ".join(problems))
-    if not auth.connected(s):
-        raise PermanentJobError("chưa kết nối YouTube")
+    if not auth.connected(acct):
+        raise PermanentJobError(f'hồ sơ "{profile.name}" chưa kết nối kênh YouTube')
 
     size = path.stat().st_size
     progress = ctx.progress_fn(0.02, 0.95, "uploading to YouTube")
@@ -93,20 +96,20 @@ async def run_upload(ctx: JobContext) -> dict[str, Any]:
         video: dict[str, Any] | None = None
         start = 0
         if session_url:
-            got = await client.uploaded_bytes(s, session_url, size)
+            got = await client.uploaded_bytes(acct, session_url, size)
             if isinstance(got, dict):
                 video = got
             else:
                 start = got
         if video is None and video_id is None:
             if not session_url:
-                session_url = await client.start_upload(s, resource(draft), size)
+                session_url = await client.start_upload(acct, resource(draft, language), size)
                 async with ctx.sessionmaker() as session:
                     row = await session.get(YouTubeUpload, uid)
                     assert row is not None
                     row.session_url = session_url
                     await session.commit()
-            video = await client.send_file(s, session_url, path, start, on_progress=progress,
+            video = await client.send_file(acct, session_url, path, start, on_progress=progress,
                                            should_cancel=ctx.is_cancelled)  # fmt: skip
         video_id = video_id or (video or {}).get("id")
     except client.UploadCancelled:
@@ -132,14 +135,14 @@ async def run_upload(ctx: JobContext) -> dict[str, Any]:
             srt = await captions.srt(session, project_id, version)
         if srt.strip():
             try:
-                await client.insert_caption(s, video_id, srt.encode("utf-8"), "vi", "")
+                await client.insert_caption(acct, video_id, srt.encode("utf-8"), language, "")
             except client.YouTubeApiError as e:
                 warnings.append(f"phụ đề: {e}")
     if draft.thumbnail_ms is not None:
         await ctx.progress(0.98, "setting the thumbnail")
         try:
             jpeg = await asyncio.to_thread(_frame, s, str(path), draft.thumbnail_ms)
-            await client.set_thumbnail(s, video_id, jpeg)
+            await client.set_thumbnail(acct, video_id, jpeg)
         except (RuntimeError, client.YouTubeApiError) as e:
             warnings.append(thumbnail_problem(e))
 

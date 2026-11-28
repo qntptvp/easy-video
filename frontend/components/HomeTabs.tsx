@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 
 const TABS = [
   { href: "/", label: "Project" },
+  { href: "/profiles", label: "Hồ sơ" },
   { href: "/system", label: "Hệ thống" },
   { href: "/agent", label: "Trợ lý" },
   { href: "/youtube", label: "YouTube" },

@@ -15,6 +15,7 @@ from app.jobs.queue import new_job
 from app.models import (
     AgentAction,
     AssetAnalysis,
+    ChannelProfile,
     Job,
     NarrationLine,
     Project,
@@ -52,7 +53,7 @@ from app.schemas.api import (
 )
 from app.schemas.operations import OperationBatch
 from app.schemas.timeline import Timeline
-from app.services import captions, filler_cut, frames, shorts, silence_cut
+from app.services import captions, filler_cut, frames, profiles, shorts, silence_cut
 from app.services import narration as nar
 from app.services import timeline_service as ts
 
@@ -93,7 +94,8 @@ async def list_projects(session: Session) -> list[Project]:
 
 @router.post("", response_model=ProjectOut, status_code=201)
 async def create_project(body: ProjectCreate, session: Session) -> Project:
-    state = await ts.create_project(session, body.name, body.output)
+    profile = await profiles.get(session, get_settings(), body.profile_id)
+    state = await ts.create_project(session, body.name, body.output, profile.id)
     return await _project(session, state.project_id)
 
 
@@ -105,7 +107,12 @@ async def get_project(project_id: uuid.UUID, session: Session) -> Project:
 @router.patch("/{project_id}", response_model=ProjectOut)
 async def rename_project(project_id: uuid.UUID, body: ProjectUpdate, session: Session) -> Project:
     p = await _project(session, project_id)
-    p.name = body.name
+    if body.name is not None:
+        p.name = body.name
+    if body.profile_id is not None:
+        if await session.get(ChannelProfile, body.profile_id) is None:
+            raise HTTPException(404, "profile not found")
+        p.profile_id = body.profile_id
     await session.commit()
     await session.refresh(p)
     return p

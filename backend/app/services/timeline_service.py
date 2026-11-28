@@ -84,9 +84,12 @@ async def _state(session: AsyncSession, project: Project) -> TimelineState:
 
 
 async def create_project(
-    session: AsyncSession, name: str, output: OutputSettings | None = None
+    session: AsyncSession,
+    name: str,
+    output: OutputSettings | None = None,
+    profile_id: uuid.UUID | None = None,
 ) -> TimelineState:
-    project = Project(id=uuid.uuid4(), name=name, head_version=1)
+    project = Project(id=uuid.uuid4(), name=name, head_version=1, profile_id=profile_id)
     session.add(project)
     await session.flush()
     session.add(

@@ -4,6 +4,7 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models import Project
 from app.operations.planners import plan_short
 from app.schemas.timeline import OutputSettings
 from app.services import timeline_service as ts
@@ -31,5 +32,6 @@ async def create_short(
     except ValueError as e:
         raise BadRange(str(e)) from e
     output = OutputSettings.model_validate({**SHORT_OUTPUT, "fps": tl.output.fps})
-    state = await ts.create_project(session, name, output)
+    source = await session.get(Project, project_id)  # the Short belongs to the same channel
+    state = await ts.create_project(session, name, output, source.profile_id if source else None)
     return await ts.apply_ops(session, state.project_id, 1, ops)

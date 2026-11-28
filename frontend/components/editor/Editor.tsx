@@ -137,6 +137,7 @@ const LOCK_KEY = "easyvideo.lockOrder"; // main-track clip order locked against 
 
 export default function Editor({ projectId }: { projectId: string }) {
   const [project, setProject] = useState<Project | null>(null);
+  const [profile, setProfile] = useState<{ name: string; default_voice_id: string | null } | null>(null);
   const [state, setState] = useState<TimelineState | null>(null);
   const [assets, setAssets] = useState<Asset[]>([]);
   const [jobs, setJobs] = useState<Map<string, Job>>(new Map());
@@ -535,10 +536,11 @@ export default function Editor({ projectId }: { projectId: string }) {
       void api
         .POST("/api/assets/{asset_id}/transcribe", {
           params: { path: { asset_id: assetId } },
-          body: language === undefined ? undefined : { language },
+          // the project's profile decides the language and glossary unless one is forced
+          body: language === undefined ? { project_id: projectId } : { language, project_id: projectId },
         })
         .then(({ error }) => (error ? notify(errorMessage(error)) : void loadJobs())),
-    [notify, loadJobs],
+    [notify, loadJobs, projectId],
   );
   // a warning in the top bar when the API, Postgres or a worker is down (details: home page)
   useEffect(() => {
@@ -551,6 +553,15 @@ export default function Editor({ projectId }: { projectId: string }) {
     const t = window.setInterval(() => void check(), 15000);
     return () => window.clearInterval(t);
   }, []);
+  const profileId = project?.profile_id ?? null;
+  useEffect(() => {
+    if (!profileId) return;
+    void api.GET("/api/profiles/{profile_id}", { params: { path: { profile_id: profileId } } }).then(({ data }) => {
+      if (!data) return;
+      setProfile(data);
+      setVoiceIdState((v) => v ?? data.default_voice_id ?? null);
+    });
+  }, [profileId]);
   const version = state?.version;
   useEffect(() => {
     if (version !== undefined) void loadNarration();
@@ -1090,6 +1101,15 @@ export default function Editor({ projectId }: { projectId: string }) {
           <ArrowLeft size={18} aria-hidden="true" />
         </Link>
         <h1>{project?.name ?? "…"}</h1>
+        {profile && (
+          <Link
+            href="/profiles"
+            className="muted profile-chip"
+            title="Hồ sơ kênh của project: ngôn ngữ, giọng văn, mặc định khi đăng"
+          >
+            {profile.name}
+          </Link>
+        )}
         <span className="muted mono">v{state?.version ?? "…"}</span>
         <button disabled={!state?.can_undo || busy} onClick={() => undoRedo("undo")} title="Ctrl+Z">
           <Undo2 size={15} aria-hidden="true" /> Hoàn tác
@@ -1354,6 +1374,7 @@ export default function Editor({ projectId }: { projectId: string }) {
           <h2 className="left-panel-title">{RAIL.find((r) => r.tab === layout.leftTab)?.label}</h2>
           {layout.leftTab === "transcript" && (
             <TranscriptPanel
+              profileId={project?.profile_id}
               lines={transcriptLines}
               sources={transcriptSources}
               playheadMs={playhead}

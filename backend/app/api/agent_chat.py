@@ -22,6 +22,7 @@ from app.config import get_settings
 from app.db import get_session
 from app.models import Project
 from app.schemas.api import AgentChatEvent, AgentChatIn
+from app.services import profiles
 
 router = APIRouter(prefix="/api/agent", tags=["agent"])
 Session = Annotated[AsyncSession, Depends(get_session)]
@@ -77,10 +78,12 @@ async def agent_chat(
         if p is None:
             raise HTTPException(404, "project not found")
         message = f'[Editor đang mở project "{p.name}" (id {p.id}).]\n\n{message}'
+    profile = await profiles.for_project(session, get_settings(), body.project_id)
     try:
         run = await asyncio.to_thread(
-            chat.Run, message, body.session_id, API_URL, body.model, body.effort
-        )
+            chat.Run, message, body.session_id, API_URL, body.model, body.effort,
+            profiles.prompt(profile), str(profile.id),
+        )  # fmt: skip
     except (chat.ChatUnavailable, OSError) as e:
         raise HTTPException(503, str(e)) from e
 

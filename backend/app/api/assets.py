@@ -258,6 +258,8 @@ async def transcribe_asset(
     payload: dict[str, object] = {"asset_id": asset_id}
     if body is not None and "language" in body.model_fields_set:
         payload["language"] = body.language
+    if body is not None and body.project_id is not None:
+        payload["project_id"] = str(body.project_id)
     job = new_job("transcribe_asset", payload, asset_id=asset_id)
     session.add(job)
     await session.commit()

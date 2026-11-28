@@ -47,11 +47,12 @@ def test_token_is_stored_encrypted_and_refreshed(
     auth.save_client(s, json.dumps(CLIENT).encode())
     with pytest.raises(auth.YouTubeAuthError):
         auth.save_client(s, json.dumps({"web": CLIENT["installed"]}).encode())
-    auth._store_refresh_token(s, {"refresh_token": "rt-very-secret", "scope": auth.SCOPE})
-    raw = auth.token_path(s).read_bytes()
+    a = auth.Account(s, uuid.uuid4())  # one profile's connection
+    auth._store_refresh_token(a, {"refresh_token": "rt-very-secret", "scope": auth.SCOPE})
+    raw = auth.token_path(a).read_bytes()
     assert b"rt-very-secret" not in raw  # DPAPI on Windows
     assert (
-        json.loads(secure.read_secret(auth.token_path(s)) or b"{}")["refresh_token"]
+        json.loads(secure.read_secret(auth.token_path(a)) or b"{}")["refresh_token"]
         == "rt-very-secret"
     )
     calls: list[dict[str, Any]] = []
@@ -61,10 +62,12 @@ def test_token_is_stored_encrypted_and_refreshed(
         return httpx.Response(200, json={"access_token": "at-1", "expires_in": 3600})
 
     monkeypatch.setattr(auth.httpx, "post", post)
-    assert auth.access_token(s) == "at-1" and auth.access_token(s) == "at-1"  # cached
+    assert auth.access_token(a) == "at-1" and auth.access_token(a) == "at-1"  # cached
     assert len(calls) == 1 and calls[0]["grant_type"] == "refresh_token"
-    auth.disconnect(s)
-    assert not auth.connected(s)
+    other = auth.Account(get_settings(), uuid.uuid4())
+    assert not auth.connected(other)  # each profile has its own token
+    auth.disconnect(a)
+    assert not auth.connected(a)
     assert calls[-1] == {"token": "rt-very-secret"}  # revoked at Google
 
 

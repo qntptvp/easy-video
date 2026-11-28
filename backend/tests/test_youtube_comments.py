@@ -1,6 +1,7 @@
 """Y4: comments sync, the app's limits on automatic replies, owner replies, the job, schedule.
 No network: YouTube and Claude Code are replaced."""
 
+import uuid
 from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
@@ -13,6 +14,7 @@ from app.db import get_sessionmaker
 from app.jobs.worker import run_worker
 from app.main import app
 from app.models import Job, YouTubeComment
+from app.services import profiles
 from app.youtube import auth, client, comment_job, comments
 
 CH = "UCowner"
@@ -35,13 +37,22 @@ def test_reply_text_limits() -> None:
             comments.check_text(bad)
 
 
+async def _default() -> Any:
+    async with get_sessionmaker()() as session:
+        return await profiles.default_profile(session, get_settings())
+
+
+async def _set_auto(on: bool) -> None:
+    async with get_sessionmaker()() as session:
+        p = await profiles.default_profile(session, get_settings())
+        p.auto_reply = on
+        await session.commit()
+
+
 @pytest.fixture
 async def http(db: None) -> AsyncIterator[httpx.AsyncClient]:
-    s = get_settings()
-    comments.set_auto_reply(s, False)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         yield c
-    comments.set_auto_reply(s, False)
 
 
 @pytest.fixture
@@ -66,13 +77,13 @@ def fake(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(client, "video_snippets", snippets)
     monkeypatch.setattr(client, "my_channel", channel)
     monkeypatch.setattr(auth, "connected", lambda s: True)
-    (auth.ydir(get_settings()) / "channel.json").unlink(missing_ok=True)
     return state
 
 
-async def _sync(fake: dict[str, Any]) -> int:
+async def _sync(fake: dict[str, Any], profile_id: Any = None) -> int:
     async with get_sessionmaker()() as session:
-        return await comments.sync(get_settings(), session, CH)
+        pid = profile_id or (await profiles.default_profile(session, get_settings())).id
+        return await comments.sync(auth.Account(get_settings(), pid), session, CH)
 
 
 @pytest.mark.db
@@ -125,6 +136,7 @@ async def test_sync_and_automatic_reply_limits(
     async with get_sessionmaker()() as session:
         for i in range(comments.DAILY_CAP):
             session.add(YouTubeComment(id=f"x{i}", video_id="v", author="a", text="t",
+                                       profile_id=(await _default()).id,
                                        published_at=datetime.now(UTC), status="auto_replied",
                                        replied_by="agent",
                                        replied_at=datetime.now(UTC)))  # fmt: skip
@@ -146,8 +158,10 @@ async def test_sync_and_automatic_reply_limits(
 class FakeRun:
     messages: ClassVar[list[str]] = []
 
-    def __init__(self, message: str, resume: Any, api_url: str, model: str, effort: str) -> None:
+    def __init__(self, message: str, resume: Any, api_url: str, model: str, effort: str,
+                 role_extra: str = "", role_key: str = "default") -> None:  # fmt: skip
         FakeRun.messages.append(message)
+        assert "Hồ sơ kênh" in role_extra  # the channel's profile goes in the role
         assert (model, effort) == ("sonnet", "low")
 
     def events(self) -> Iterator[dict[str, Any]]:
@@ -172,18 +186,61 @@ async def test_job_and_schedule(
     assert job["status"] == "succeeded" and job["result"]["new"] == 1
     assert job["result"]["assistant"] is None and not FakeRun.messages  # switch off: sync only
 
-    comments.set_auto_reply(get_settings(), True)
+    await _set_auto(True)
     fake["threads"].append(_thread("c2", "Cá gì vậy?"))
     r = await http.post("/api/youtube/comments/sync", params={"assistant": True}, headers=H)
     await run_worker("cpu", once=True)
     job = (await http.get(f"/api/jobs/{r.json()['id']}")).json()
     assert job["result"]["assistant"].startswith("Đã tự trả lời")
-    assert "Được TỰ trả lời" in FakeRun.messages[0]  # the rules file goes in
+    assert "Được TỰ trả lời" in FakeRun.messages[0]  # the profile's rules go in
+    assert str((await _default()).id) in FakeRun.messages[0]  # only this channel's comments
 
     async with get_sessionmaker()() as session:
-        assert await comment_job.maybe_schedule(session, get_settings()) is True
-        assert await comment_job.maybe_schedule(session, get_settings()) is False  # one at a time
-        comments.set_auto_reply(get_settings(), False)
+        assert await comment_job.maybe_schedule(session, get_settings()) == 1
+        assert await comment_job.maybe_schedule(session, get_settings()) == 0  # one at a time
         await session.execute(Job.__table__.delete())
         await session.commit()
-        assert await comment_job.maybe_schedule(session, get_settings()) is False  # switch off
+    await _set_auto(False)
+    async with get_sessionmaker()() as session:
+        assert await comment_job.maybe_schedule(session, get_settings()) == 0  # switch off
+
+
+@pytest.mark.db
+async def test_comments_and_switch_belong_to_one_profile(
+    http: httpx.AsyncClient, fake: dict[str, Any]
+) -> None:
+    """P5: each profile is one channel; its comments, switch and daily cap are its own."""
+    other = (await http.post("/api/profiles", json={"name": "Kênh 2"})).json()["id"]
+    fake["threads"] = [_thread("a1", "Ngon!")]
+    await _sync(fake)
+    fake["threads"] = [_thread("b1", "Hay!")]
+    await _sync(fake, uuid.UUID(other))
+    mine = (await http.get("/api/youtube/comments")).json()
+    theirs = (await http.get("/api/youtube/comments", params={"profile_id": other})).json()
+    assert [c["id"] for c in mine["comments"]] == ["a1"]
+    assert [c["id"] for c in theirs["comments"]] == ["b1"]
+    r = await http.put("/api/youtube/comments/settings", params={"profile_id": other},
+                       json={"auto_reply": True}, headers=H)  # fmt: skip
+    assert r.json()["auto_reply"] is True
+    assert (await http.get("/api/youtube/comments")).json()["auto_reply"] is False
+    # the switch of the default profile is off: its comment is refused, the other is sent
+    body = {"text": "Cảm ơn bạn nhé", "evidence": "cảm ơn"}
+    assert (await http.post("/api/youtube/comments/a1/agent-reply", json=body,
+                            headers=AGENT)).status_code == 422  # fmt: skip
+    assert (await http.post("/api/youtube/comments/b1/agent-reply", json=body,
+                            headers=AGENT)).status_code == 200  # fmt: skip
+    assert (await http.get("/api/youtube/comments", params={"profile_id": str(uuid.uuid4())})
+            ).status_code == 404  # fmt: skip
+
+
+def test_one_channel_is_never_linked_to_two_profiles(fake: dict[str, Any]) -> None:
+    from app.api.youtube import _after_login
+
+    s = get_settings()
+    a, b = auth.Account(s, uuid.uuid4()), auth.Account(s, uuid.uuid4())
+    a.dir.mkdir(parents=True)
+    b.dir.mkdir(parents=True)
+    _after_login(a)  # my_channel is faked: CH
+    assert (a.dir / "channel.json").is_file()
+    with pytest.raises(auth.YouTubeAuthError, match="hồ sơ khác"):
+        _after_login(b)

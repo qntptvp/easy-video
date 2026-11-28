@@ -22,7 +22,7 @@ App đăng video lên kênh bằng một project Google Cloud **của chính b�
   2. Gặp "Google chưa xác minh ứng dụng này" thì bấm **Tiếp tục**: đây là app của chính bạn, đang ở chế độ thử nghiệm.
   3. Cho phép quyền YouTube.
   4. Tab đó báo "Đã kết nối" là xong.
-- Token được mã hoá bằng **Windows DPAPI**, chỉ tài khoản Windows này mở được (`data/youtube/token.bin`). Chuyển sang máy khác thì phải bấm Kết nối lại. Chép file `client_secret.json` sang máy mới là đủ, không cần làm lại bước 1.
+- Token được mã hoá bằng **Windows DPAPI**, chỉ tài khoản Windows này mở được (`data/youtube/<id hồ sơ>/token.bin`: mỗi hồ sơ kênh một token; `client_secret.json` dùng chung ở `data/youtube/`). Chuyển sang máy khác thì phải bấm Kết nối lại. Chép file `client_secret.json` sang máy mới là đủ, không cần làm lại bước 1.
 
 ## 3. Giới hạn cần biết (kiểm tra 2026-11-29)
 

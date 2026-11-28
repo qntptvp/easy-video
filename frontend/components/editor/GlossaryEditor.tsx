@@ -9,9 +9,11 @@ type Glossary = Omit<Schemas["GlossaryOut"], "fixes"> & { fixes: unknown[] };
 
 /** The channel glossary (terms for Whisper + "wrong => right" fixes), saved as plain text. */
 export default function GlossaryEditor({
+  profileId,
   onSaved,
   onError,
 }: {
+  profileId?: string | null; // the open project's channel profile (each has its own glossary)
   onSaved: () => void;
   onError: (msg: string, kind?: "error" | "info") => void;
 }) {
@@ -23,18 +25,27 @@ export default function GlossaryEditor({
 
   useEffect(() => {
     if (!open || data) return;
-    void api.GET("/api/glossary").then(({ data: d, error }) => {
-      if (d) {
-        setData(d);
-        setText(d.text);
-      } else onError(errorMessage(error));
-    });
-  }, [open, data, onError]);
+    void api
+      .GET("/api/glossary", { params: { query: { profile_id: profileId ?? undefined } } })
+      .then(({ data: d, error }) => {
+        if (d) {
+          setData(d);
+          setText(d.text);
+        } else onError(errorMessage(error));
+      });
+  }, [open, data, onError, profileId]);
 
   async function save() {
     setBusy(true);
     try {
-      const { data: d, error, response } = await api.PUT("/api/glossary", { body: { text } });
+      const {
+        data: d,
+        error,
+        response,
+      } = await api.PUT("/api/glossary", {
+        params: { query: { profile_id: profileId ?? undefined } },
+        body: { text },
+      });
       if (d) {
         setData(d);
         setErrors([]);

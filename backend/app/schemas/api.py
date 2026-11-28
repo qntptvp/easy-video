@@ -26,11 +26,13 @@ class ProjectCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=200)
     output: OutputSettings | None = None
+    profile_id: uuid.UUID | None = Field(default=None, description="Default: the default profile")
 
 
 class ProjectUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    name: str = Field(min_length=1, max_length=200)
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    profile_id: uuid.UUID | None = None
 
 
 class ProjectOut(BaseModel):
@@ -38,6 +40,7 @@ class ProjectOut(BaseModel):
     id: uuid.UUID
     name: str
     head_version: int
+    profile_id: uuid.UUID | None
     created_at: datetime
     updated_at: datetime
 
@@ -142,6 +145,9 @@ class TranscriptOut(BaseModel):
 
 class TranscribeIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    project_id: uuid.UUID | None = Field(
+        default=None, description="Use this project's profile (language, glossary)"
+    )
     language: str | None = Field(
         default=None,
         min_length=2,
@@ -407,6 +413,7 @@ class AgentChatEvent(BaseModel):
 
 
 class YouTubeStatusOut(BaseModel):
+    profile_id: uuid.UUID = Field(description="the channel profile this connection belongs to")
     has_client: bool = Field(description="data/youtube/client_secret.json is there")
     project_id: str | None
     connected: bool
@@ -516,6 +523,7 @@ class CommentOut(BaseModel):
 
 
 class CommentsOut(BaseModel):
+    profile_id: uuid.UUID
     auto_reply: bool
     auto_today: int
     daily_cap: int
@@ -539,3 +547,62 @@ class CommentQueueIn(BaseModel):
 
 class ThumbnailIn(BaseModel):
     at_ms: int = Field(ge=0, description="Frame of the render to use")
+
+
+# ---------------------------------------------------------------- channel profiles
+
+
+class YouTubeDefaults(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    privacy: Literal["private", "unlisted", "public"] = "private"
+    category_id: str = Field(default="22", pattern=r"^\d{1,3}$")
+    tags: list[str] = Field(default_factory=list, max_length=60)
+    made_for_kids: bool | None = None
+
+
+class ProfileIn(BaseModel):
+    """Create (all fields) or update (only the fields sent) a channel profile."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    topic: str | None = Field(default=None, max_length=50)
+    description: str | None = Field(default=None, max_length=1000)
+    language: str | None = Field(default=None, min_length=2, max_length=10)
+    extra_languages: list[str] | None = Field(default=None, max_length=10)
+    address_self: str | None = Field(default=None, min_length=1, max_length=30)
+    address_viewer: str | None = Field(default=None, min_length=1, max_length=30)
+    style: str | None = Field(default=None, max_length=500)
+    avoid: str | None = Field(default=None, max_length=500)
+    default_voice_id: str | None = None
+    youtube_defaults: YouTubeDefaults | None = None
+    comment_rules: str | None = Field(default=None, max_length=20_000)
+    setup_done: bool | None = None
+
+
+class ProfileOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    name: str
+    topic: str
+    description: str
+    language: str
+    extra_languages: list[str]
+    address_self: str
+    address_viewer: str
+    style: str
+    avoid: str
+    default_voice_id: str | None
+    youtube_defaults: dict[str, Any]
+    comment_rules: str = Field(description="The rules in use (the default ones if never edited)")
+    auto_reply: bool
+    youtube_channel_id: str | None
+    is_default: bool
+    setup_done: bool
+    projects: int = 0
+
+
+class ProfilesMetaOut(BaseModel):
+    topics: dict[str, dict[str, Any]]
+    languages: dict[str, str]
+    setup_needed: bool = Field(description="Show the setup wizard (no profile set up yet)")
+    default_profile_id: uuid.UUID

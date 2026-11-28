@@ -509,6 +509,23 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
         return await logged("get_narration", {"project_id": project_id, "job_id": job_id}, run,
                             project_id=project_id)  # fmt: skip
 
+    # ------------------------------------------------------------------ channel profile
+
+    @server.tool()
+    async def get_profile(project_id: str) -> dict[str, Any]:
+        """The channel profile of a project: what the channel is about, its language, how it
+        speaks to viewers. Write captions, narration, titles and replies in that voice."""
+
+        async def run() -> dict[str, Any]:
+            proj = await api.call("GET", f"/api/projects/{project_id}")
+            pid = proj.get("profile_id")
+            if not pid:
+                return {"prompt": "(project chưa gắn hồ sơ kênh: hỏi người dùng giọng văn)"}
+            p = await api.call("GET", f"/api/profiles/{pid}/prompt")
+            return {"profile_id": pid, "prompt": p["prompt"]}
+
+        return await logged("get_profile", {"project_id": project_id}, run, project_id=project_id)
+
     # ------------------------------------------------------------------ YouTube (drafts only)
 
     @server.tool()
@@ -558,12 +575,15 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
     # ------------------------------------------------------------------ YouTube comments (Y4)
 
     @server.tool()
-    async def list_new_comments(limit: int = 50) -> dict[str, Any]:
-        """Comments not handled yet (status new), newest first: id, video, author, text, age.
-        Follow docs/youtube-comment-rules.md: reply only when the video itself answers it."""
+    async def list_new_comments(limit: int = 50, profile_id: str | None = None) -> dict[str, Any]:
+        """Comments not handled yet (status new) of one channel profile (default profile if
+        empty), newest first: id, video, author, text, age. Follow that profile's comment
+        rules: reply only when the video itself answers it."""
 
         async def run() -> dict[str, Any]:
-            q = {"status": "new", "limit": limit}
+            q: dict[str, Any] = {"status": "new", "limit": limit}
+            if profile_id:
+                q["profile_id"] = profile_id
             r = await api.call("GET", "/api/youtube/comments", params=q)
             now = datetime.now(UTC)
             out = []
@@ -575,7 +595,7 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
             return {"auto_reply_on": r["auto_reply"], "auto_today": r["auto_today"],
                     "daily_cap": r["daily_cap"], "comments": out}  # fmt: skip
 
-        return await logged("list_new_comments", {"limit": limit}, run)
+        return await logged("list_new_comments", {"limit": limit, "profile_id": profile_id}, run)
 
     @server.tool()
     async def get_video_context(video_id: str) -> dict[str, Any]:

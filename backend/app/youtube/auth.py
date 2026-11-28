@@ -16,6 +16,7 @@ import socket
 import threading
 import time
 import urllib.parse
+import uuid
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -45,8 +46,21 @@ def client_path(s: Settings) -> Path:
     return ydir(s) / "client_secret.json"
 
 
-def token_path(s: Settings) -> Path:
-    return ydir(s) / "token.bin"
+@dataclass(frozen=True)
+class Account:
+    """One YouTube connection: the channel of one channel profile (P5). The OAuth client
+    (client_secret.json) is shared; each profile has its own token in data/youtube/<id>/."""
+
+    settings: Settings
+    profile_id: uuid.UUID
+
+    @property
+    def dir(self) -> Path:
+        return ydir(self.settings) / str(self.profile_id)
+
+
+def token_path(a: Account) -> Path:
+    return a.dir / "token.bin"
 
 
 @dataclass(frozen=True)
@@ -100,26 +114,28 @@ class LoginState:
     error: str | None = None
 
 
-_login: LoginState | None = None
+_logins: dict[uuid.UUID, LoginState] = {}
 _lock = threading.Lock()
 
 
-def login_state() -> LoginState | None:
-    return _login
+def login_state(profile_id: uuid.UUID) -> LoginState | None:
+    return _logins.get(profile_id)
 
 
-def _store_refresh_token(s: Settings, tok: dict[str, Any]) -> None:
+def _store_refresh_token(a: Account, tok: dict[str, Any]) -> None:
     if not tok.get("refresh_token"):
         raise YouTubeAuthError("Google không trả refresh token")
     data = {"refresh_token": tok["refresh_token"], "scope": tok.get("scope", SCOPE),
             "saved_at": time.time()}  # fmt: skip
-    secure.write_secret(token_path(s), json.dumps(data).encode())
-    _access.clear()
+    secure.write_secret(token_path(a), json.dumps(data).encode())
+    _access.pop(a.profile_id, None)
 
 
-def start_login(s: Settings) -> LoginState:
-    """Begin a sign-in: returns the Google URL to open; a thread waits for the redirect."""
-    global _login
+def start_login(a: Account, on_done: Any = None) -> LoginState:
+    """Begin a sign-in for one profile: returns the Google URL to open; a thread waits for the
+    redirect. `on_done(account)` runs after the token is stored (e.g. read the channel); if it
+    raises, the token is removed again and its message shown."""
+    s = a.settings
     client = load_client(s)
     if client is None:
         raise YouTubeAuthError("chưa có client_secret.json (xem docs/youtube-setup.md)")
@@ -134,10 +150,10 @@ def start_login(s: Settings) -> LoginState:
         url = AUTH_URL + "?" + urllib.parse.urlencode({
             "client_id": client.client_id, "redirect_uri": redirect, "response_type": "code",
             "scope": SCOPE, "code_challenge": challenge, "code_challenge_method": "S256",
-            "state": state, "access_type": "offline", "prompt": "consent",
+            "state": state, "access_type": "offline", "prompt": "consent select_account",
         })  # fmt: skip
         st = LoginState(url=url, port=port, started=time.time())
-        _login = st
+        _logins[a.profile_id] = st
 
     def finish(code: str) -> None:
         r = httpx.post(TOKEN_URL, data={
@@ -147,7 +163,14 @@ def start_login(s: Settings) -> LoginState:
         }, timeout=30)  # fmt: skip
         if r.status_code != 200:
             raise YouTubeAuthError(f"đổi mã đăng nhập thất bại: {r.status_code}")
-        _store_refresh_token(s, r.json())
+        _store_refresh_token(a, r.json())
+        if on_done is not None:
+            try:
+                on_done(a)
+            except Exception:
+                token_path(a).unlink(missing_ok=True)
+                _access.pop(a.profile_id, None)
+                raise
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a: Any) -> None:  # never log the code
@@ -163,7 +186,7 @@ def start_login(s: Settings) -> LoginState:
                 if "error" in q:
                     raise YouTubeAuthError(f"Google báo: {q['error'][0]}")
                 finish(q.get("code", [""])[0])
-            except (YouTubeAuthError, httpx.HTTPError) as e:
+            except Exception as e:  # shown on the page; the thread must not die silently
                 ok, msg = False, f"Không kết nối được: {e}"
                 st.error = msg
             st.done = True
@@ -190,20 +213,21 @@ def start_login(s: Settings) -> LoginState:
 
 # ------------------------------------------------------------------ access tokens
 
-_access: dict[str, tuple[str, float]] = {}
+_access: dict[uuid.UUID, tuple[str, float]] = {}
 
 
-def connected(s: Settings) -> bool:
-    return token_path(s).is_file()
+def connected(a: Account) -> bool:
+    return token_path(a).is_file()
 
 
-def access_token(s: Settings) -> str:
+def access_token(a: Account) -> str:
     """A valid access token (refreshed when needed). Raises YouTubeAuthError if not connected."""
-    cached = _access.get("t")
+    s = a.settings
+    cached = _access.get(a.profile_id)
     if cached and cached[1] - 60 > time.time():
         return cached[0]
     client = load_client(s)
-    raw = secure.read_secret(token_path(s))
+    raw = secure.read_secret(token_path(a))
     if client is None or raw is None:
         raise YouTubeAuthError("chưa kết nối YouTube")
     refresh = json.loads(raw)["refresh_token"]
@@ -215,15 +239,17 @@ def access_token(s: Settings) -> str:
         err = r.json().get("error", r.status_code) if r.content else r.status_code
         raise YouTubeAuthError(f"cần đăng nhập YouTube lại ({err})")
     tok = r.json()
-    _access["t"] = (tok["access_token"], time.time() + float(tok.get("expires_in", 3600)))
+    _access[a.profile_id] = (tok["access_token"],
+                             time.time() + float(tok.get("expires_in", 3600)))  # fmt: skip
     return str(tok["access_token"])
 
 
-def disconnect(s: Settings) -> None:
+def disconnect(a: Account) -> None:
     """Revoke the token at Google (best effort) and delete it here."""
-    raw = secure.read_secret(token_path(s))
+    raw = secure.read_secret(token_path(a))
     if raw is not None:
         with contextlib.suppress(httpx.HTTPError):
             httpx.post(REVOKE_URL, data={"token": json.loads(raw)["refresh_token"]}, timeout=15)
-    token_path(s).unlink(missing_ok=True)
-    _access.clear()
+    token_path(a).unlink(missing_ok=True)
+    (a.dir / "channel.json").unlink(missing_ok=True)
+    _access.pop(a.profile_id, None)
