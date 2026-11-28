@@ -97,13 +97,14 @@ backend/
     render/        # timeline -> FFmpeg
     services/      # timeline_service: điểm vào DUY NHẤT để sửa timeline (REST và agent cùng gọi)
     media/         # chạy ffmpeg/ffprobe (tiến độ, huỷ)
-    agent/         # giai đoạn 3
+    agent/         # mcp_server.py: tool của app cho Claude Code (giai đoạn 3, decision 0011)
   tests/
   alembic/
 frontend/
   lib/api-types.ts # SINH TỰ ĐỘNG bằng `pnpm gen:api`, không sửa tay
+agent/            # CLAUDE.md + settings.json của agent, scripts/agent.ps1 chép sang thư mục làm việc ngoài repo
 .claude/skills/    # editor-ui (quy tắc giao diện), frontend-design, web-design-guidelines (chép từ laguagu/claude-code-nextjs-skills)
-scripts/           # setup.ps1, start.ps1
+scripts/           # setup.ps1, start.ps1, agent.ps1
 docs/
   legacy-notes.md
   timeline-schema.md
@@ -133,7 +134,7 @@ docker-compose.yml
 | 2d. Chất lượng lời thoại | Làm sạch từ khi chép lời, từ điển của kênh — `docs/next-phases-plan.md` mục 1 | Xong 2026-11-27 (`docs/decisions/0009-glossary.md`); 2026-11-28: phụ đề tô sáng từng từ (schema v6); chép kỹ tiếng đệm thử không có ích, bỏ |
 | 2e. Chỉnh sửa nâng cao | Panel đổi kích thước, preset nền tảng + video Short, lớp phủ ảnh/video/chữ (schema v4), trim item — `docs/editing-v4-proposal.md` | Xong 2026-11-27 (E1–E4) |
 | 2f. Giao diện & kiểu chữ | Bố cục U1–U4 (`docs/ui-design-proposal.md`, skill `editor-ui`); kiểu chữ + 9 mẫu (schema v5, `docs/decisions/0010-text-styles.md`) | Xong 2026-11-27 |
-| 3. Agent | Phạm vi và cách chạy: `docs/agent-scope-proposal.md` (chưa chọn công nghệ; Agent SDK không dùng được đăng nhập claude.ai) | **Hoãn** (người dùng, 2026-11-27): ưu tiên 2e trước |
+| 3. Agent | A1–A4 bằng Claude Code của người dùng qua MCP server (`docs/agent-scope-proposal.md` mục 7, `docs/decisions/0011-agent-via-claude-code.md`) | **Đang làm** (2026-11-28): bước 1–3 xong; bước 4 thử trên video thật cùng người dùng |
 | 4. YouTube | Upload, hẹn lịch, bình luận, có bước duyệt | Chưa |
 
 Định hướng dài hạn: `docs/decisions/0006-product-direction.md`. Lớp AI tạo sinh: `docs/generative-proposal.md` (đã duyệt: local trước, API ngoài tuỳ chọn; làm sau giai đoạn 2b, trên máy chính).
@@ -176,6 +177,8 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1   [-Prod]
 # lint + type check:        cd backend; uv run ruff check app tests; uv run ruff format --check app tests; uv run mypy app
 #                           cd frontend; pnpm lint; pnpm typecheck; pnpm format:check
 # sinh lại type TS từ API:  cd frontend; pnpm gen:api    (sau mỗi lần đổi schema/API backend)
+# mở trợ lý (Claude Code, chỉ có tool của app; cần API đang chạy):
+#                           powershell -ExecutionPolicy Bypass -File scripts\agent.ps1   [-Prompt "..."]
 # dọn file trung gian:      cd backend; uv run python -m app.cli clean [--renders] [--models]   (--models: xoá model Whisper đã tải)
 # phân tích + chép lời bù:  cd backend; uv run python -m app.cli analyze-missing
 ```

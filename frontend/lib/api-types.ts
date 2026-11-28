@@ -115,6 +115,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/timeline/transcript": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Timeline Transcript Route
+         * @description What is said on the timeline (default: head), in timeline time; cut words are gone.
+         */
+        get: operations["timeline_transcript_route"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/timeline/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Timeline Events
+         * @description Server-Sent Events: a `head` event (JSON TimelineHeadEvent) at connect and whenever the
+         *     project's head version changes, e.g. when the agent edits while the editor is open.
+         */
+        get: operations["timeline_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/timeline/versions": {
         parameters: {
             query?: never;
@@ -667,6 +708,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent-actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Actions
+         * @description Most recent first.
+         */
+        get: operations["list_actions"];
+        put?: never;
+        /** Log Action */
+        post: operations["log_action"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -811,6 +873,76 @@ export interface components {
              * @enum {string}
              */
             kind: "audio" | "video";
+        };
+        /**
+         * AgentActionIn
+         * @description One tool call of the agent, sent by its MCP server (CLAUDE.md §4.7).
+         */
+        AgentActionIn: {
+            /** Session Id */
+            session_id: string;
+            /** Project Id */
+            project_id?: string | null;
+            /** Tool */
+            tool: string;
+            /** Params */
+            params: {
+                [key: string]: unknown;
+            };
+            /** Ok */
+            ok: boolean;
+            /** Result */
+            result?: {
+                [key: string]: unknown;
+            } | null;
+            /** Error */
+            error?: string | null;
+            /**
+             * Summary
+             * @description What the agent did
+             */
+            summary?: string | null;
+            /** Version Before */
+            version_before?: number | null;
+            /** Version After */
+            version_after?: number | null;
+        };
+        /** AgentActionOut */
+        AgentActionOut: {
+            /** Session Id */
+            session_id: string;
+            /** Project Id */
+            project_id?: string | null;
+            /** Tool */
+            tool: string;
+            /** Params */
+            params: {
+                [key: string]: unknown;
+            };
+            /** Ok */
+            ok: boolean;
+            /** Result */
+            result?: {
+                [key: string]: unknown;
+            } | null;
+            /** Error */
+            error?: string | null;
+            /**
+             * Summary
+             * @description What the agent did
+             */
+            summary?: string | null;
+            /** Version Before */
+            version_before?: number | null;
+            /** Version After */
+            version_after?: number | null;
+            /** Id */
+            id: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** AnalysisMissingOut */
         AnalysisMissingOut: {
@@ -1188,7 +1320,10 @@ export interface components {
             /** End Ms */
             end_ms: number;
         };
-        /** DeleteCaption */
+        /**
+         * DeleteCaption
+         * @description Remove one caption (the video is not cut).
+         */
         DeleteCaption: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -1211,7 +1346,10 @@ export interface components {
             /** Clip Id */
             clip_id: string;
         };
-        /** DeleteItem */
+        /**
+         * DeleteItem
+         * @description Remove one item from its track (nothing else moves).
+         */
         DeleteItem: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -1221,7 +1359,10 @@ export interface components {
             /** Item Id */
             item_id: string;
         };
-        /** DeleteTitle */
+        /**
+         * DeleteTitle
+         * @description Remove one text element.
+         */
         DeleteTitle: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -1496,7 +1637,10 @@ export interface components {
             /** Track Id */
             track_id?: string | null;
         };
-        /** MoveTitle */
+        /**
+         * MoveTitle
+         * @description Move a text element to timeline time `at_ms` (re-anchored to the clip under it).
+         */
         MoveTitle: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -1976,6 +2120,24 @@ export interface components {
              */
             titles: components["schemas"]["Title"][];
         };
+        /**
+         * TimelineHeadEvent
+         * @description SSE `head` event: the project's current version changed (any editor or the agent).
+         */
+        TimelineHeadEvent: {
+            /** Version */
+            version: number;
+            /**
+             * Actor
+             * @enum {string}
+             */
+            actor: "user" | "agent" | "system";
+            /**
+             * Summary
+             * @description The agent's own summary, for its versions
+             */
+            summary: string | null;
+        };
         /** TimelineStateOut */
         TimelineStateOut: {
             /**
@@ -1992,6 +2154,21 @@ export interface components {
             /** Duration Ms */
             duration_ms: number;
             timeline: components["schemas"]["Timeline"];
+        };
+        /**
+         * TimelineTranscriptOut
+         * @description What is said on a timeline version, in timeline time (for the agent and search).
+         */
+        TimelineTranscriptOut: {
+            /** Version */
+            version: number;
+            /** Lines */
+            lines: components["schemas"]["TranscriptLine"][];
+            /**
+             * Missing Asset Ids
+             * @description Clips whose asset has speech but no transcript yet (not included)
+             */
+            missing_asset_ids: string[];
         };
         /**
          * Title
@@ -2238,6 +2415,25 @@ export interface components {
             language_prob?: number | null;
             /** Segments */
             segments: components["schemas"]["TranscriptSegment"][];
+        };
+        /**
+         * TranscriptLine
+         * @description A transcript segment as it is on a timeline (timeline time, cut-away words removed).
+         */
+        TranscriptLine: {
+            /** Start Ms */
+            start_ms: number;
+            /** End Ms */
+            end_ms: number;
+            /** Clip Id */
+            clip_id: string;
+            /** Text */
+            text: string;
+            /**
+             * Unsure
+             * @description Words Whisper was not confident about
+             */
+            unsure: string[];
         };
         /** TranscriptMissingOut */
         TranscriptMissingOut: {
@@ -2625,7 +2821,10 @@ export interface operations {
     apply_ops: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description `agent` from the agent's MCP server */
+                "x-actor"?: "user" | "agent";
+            };
             path: {
                 project_id: string;
             };
@@ -2754,6 +2953,71 @@ export interface operations {
             };
         };
     };
+    timeline_transcript_route: {
+        parameters: {
+            query?: {
+                version?: number | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineTranscriptOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    timeline_events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                    "application/json": components["schemas"]["TimelineHeadEvent"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_versions: {
         parameters: {
             query?: never;
@@ -2823,7 +3087,10 @@ export interface operations {
     silence_cut_route: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description `agent` from the agent's MCP server */
+                "x-actor"?: "user" | "agent";
+            };
             path: {
                 project_id: string;
             };
@@ -2867,7 +3134,10 @@ export interface operations {
     filler_cut_route: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description `agent` from the agent's MCP server */
+                "x-actor"?: "user" | "agent";
+            };
             path: {
                 project_id: string;
             };
@@ -2911,7 +3181,10 @@ export interface operations {
     captions_from_transcript_route: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description `agent` from the agent's MCP server */
+                "x-actor"?: "user" | "agent";
+            };
             path: {
                 project_id: string;
             };
@@ -3735,6 +4008,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": string[];
+                };
+            };
+        };
+    };
+    list_actions: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentActionOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    log_action: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentActionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentActionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

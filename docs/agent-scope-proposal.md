@@ -1,6 +1,6 @@
 # Vai trò và phạm vi của agent (giai đoạn 3) — để người dùng quyết định
 
-> Trạng thái: **HOÃN** (người dùng, 2026-11-27: "làm agent có vẻ chưa đáng", chọn P3). Ưu tiên tính năng chỉnh sửa: `docs/editing-v4-proposal.md`. Chưa có code.
+> Trạng thái: **ĐÃ CHỌN** (người dùng, 2026-11-28): làm A1–A4, kiểu 2 (chat nhiều bước), chạy bằng P2 (Claude Code của bạn). Thiết kế ở mục 7, **đã duyệt**; bước 1–3 **xong 2026-11-28** (`docs/decisions/0011-agent-via-claude-code.md`), bước 4 chưa làm. Trước đó (2026-11-27): hoãn, chọn P3.
 > Bối cảnh: `docs/next-phases-plan.md` mục 2. Tra tài liệu Agent SDK (2026-11-27): sản phẩm tự xây **không được dùng đăng nhập claude.ai**, phải dùng API key, tính tiền theo token.
 
 ## 1. Agent dùng để làm gì
@@ -102,3 +102,53 @@ CLAUDE.md §4.6 đã quy định LLM nằm sau một interface (`agent/`), nên 
 2. Kiểu 1 (trợ lý một lần gọi, bạn duyệt từng đề xuất) có đủ không, hay bạn muốn có khung chat ra lệnh bằng lời (Kiểu 2)?
 3. Chạy bằng gì: P1 (API key, có nút trên giao diện, tốn tiền theo lần), P2 (Claude Code, không tốn thêm, nhưng phải mở terminal), hay P3 (để sau)?
 4. Nếu chọn P1: bạn tự tạo API key ở console.anthropic.com và đặt vào `.env` (tôi không tạo tài khoản hay nhập khoá). Bạn muốn giới hạn chi phí mỗi tháng bao nhiêu?
+
+## 7. Thiết kế đã chọn: Claude Code làm agent qua MCP
+
+### Cách chạy
+
+- Bạn chạy `scripts\agent.ps1`. Lệnh này mở Claude Code trong một thư mục riêng `agent-workspace/` với cấu hình khoá chặt:
+  - `--tools ""`: tắt hết công cụ có sẵn (không chạy lệnh, không đọc, sửa hay ghi file, không lên web);
+  - `--strict-mcp-config --mcp-config`: chỉ nạp MCP server của app;
+  - `--allowedTools mcp__easyvideo`: chỉ dùng tool của app, không hỏi quyền từng lần.
+
+  Nhờ vậy agent **không đi vòng** qua lớp operation được (đây là nhược điểm của P2 ở mục 3).
+- `agent-workspace/CLAUDE.md` mô tả vai trò của agent: chỉ sửa qua tool, tóm tắt trước khi cắt nhiều, trả lời bằng tiếng Việt.
+- Bạn ra lệnh bằng lời trong cửa sổ đó, ví dụ "mở project Kinmedai, bỏ các đoạn nói hỏng". Mở editor bên cạnh để xem kết quả.
+- Không tốn thêm tiền: dùng gói Claude Code bạn đang có.
+
+### MCP server (`backend/app/agent/mcp_server.py`)
+
+- Thư viện `mcp` (bản 2.3.0, chạy được trên Windows; phần lớn phụ thuộc của nó backend đã có sẵn). Claude Code tự khởi động server này qua stdio.
+- Server **gọi REST API** ở `localhost:8000`, giống hệt giao diện. Vì vậy dữ liệu được kiểm tra như nhau và mỗi lần sửa là một phiên bản. Các phiên bản do agent tạo có `actor="agent"`.
+- Tool:
+
+| Nhóm | Tool | Dùng cho |
+|---|---|---|
+| Đọc | `list_projects`, `get_timeline` (tóm tắt gọn: clip, phụ đề, chữ, theo thời gian timeline), `get_transcript` (lời thoại theo thời gian timeline, có tìm theo chữ) | Tất cả |
+| Sửa timeline | `apply_ops` (danh sách operation, kèm `base_version`, tối đa 50 thao tác mỗi lần), `undo` | A1, A2 |
+| Planner | Tự cắt khoảng lặng, bỏ tiếng đệm, tạo phụ đề; luôn xem trước (`dry_run`) rồi mới áp dụng | A1, A2 |
+| Short | `create_short` (tạo project mới từ một khoảng, đã có API `/shorts`) | A3 |
+| Từ điển | `suggest_glossary` chỉ **đề xuất** luật sửa chữ. Ghi vào từ điển chỉ khi bạn đồng ý trong chat | A2 |
+| A4 | Không cần tool riêng: tiêu đề, mô tả, chapter là văn bản trả lời trong chat, dựa trên `get_transcript` | A4 |
+
+- **Không có tool** render, tải lên, xoá file hay thay cả timeline (CLAUDE.md §4, §12).
+
+### Ghi log (nguyên tắc 7)
+
+- Bảng mới `agent_actions`: phiên, tool, tham số, kết quả hoặc lỗi, version trước và sau, thời điểm. Có migration Alembic.
+- Mọi lần gọi tool, kể cả tool đọc, đều được ghi.
+
+### Giao diện editor
+
+- Khi agent tạo phiên bản mới, editor tự tải lại. Thông báo này đi qua luồng SSE đang có (`/api/jobs/events`), thêm loại sự kiện "timeline đổi".
+- Góc dưới hiện "Trợ lý vừa sửa: …", kèm nút hoàn tác. Lịch sử phiên bản ghi rõ phiên bản nào do trợ lý tạo.
+- Không thêm khung chat vào editor: khung chat chính là cửa sổ Claude Code (P2).
+
+### Các bước
+
+1. MCP server với các tool đọc, `scripts\agent.ps1`, `agent-workspace/`. Kiểm tra được rằng agent không dùng được Bash hay đọc file.
+2. `apply_ops`, `undo`, các planner, `create_short`; `actor="agent"`; bảng `agent_actions`. Có test cho từng tool (gọi API của DB test).
+3. Editor tự tải lại khi timeline đổi, thông báo "Trợ lý vừa sửa".
+4. Thử A1–A4 trên 2 video thật cùng bạn, ghi kết quả vào `docs/decisions/0011-agent.md`.
+

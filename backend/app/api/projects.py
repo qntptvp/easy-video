@@ -1,15 +1,19 @@
+import asyncio
 import uuid
+from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db import get_session
+from app.api.actor import Actor
+from app.db import get_session, get_sessionmaker
 from app.jobs.queue import new_job
-from app.models import Job, Project, TimelineVersion
+from app.models import AgentAction, Job, Project, TimelineVersion
 from app.operations import OperationError
+from app.operations.planners import timeline_transcript
 from app.schemas.api import (
     AnalysisMissingOut,
     CaptionsFromTranscriptIn,
@@ -25,7 +29,9 @@ from app.schemas.api import (
     ShortCreate,
     SilenceCutIn,
     SilenceCutOut,
+    TimelineHeadEvent,
     TimelineStateOut,
+    TimelineTranscriptOut,
     TranscriptMissingOut,
     UndoRedoIn,
     VersionOut,
@@ -114,11 +120,11 @@ async def get_timeline(project_id: uuid.UUID, session: Session) -> TimelineState
     responses={409: {"model": ConflictOut}, 422: {"model": OperationErrorOut}},
 )
 async def apply_ops(
-    project_id: uuid.UUID, body: OperationBatch, session: Session
+    project_id: uuid.UUID, body: OperationBatch, session: Session, actor: Actor
 ) -> TimelineStateOut | JSONResponse:
     """Apply operations atomically on top of `base_version`; creates one new version."""
     try:
-        return _out(await ts.apply_ops(session, project_id, body.base_version, body.ops, "user"))
+        return _out(await ts.apply_ops(session, project_id, body.base_version, body.ops, actor))
     except ts.ProjectNotFound:
         raise HTTPException(404, "project not found") from None
     except ts.VersionConflict as e:
@@ -163,6 +169,79 @@ async def redo(
     project_id: uuid.UUID, session: Session, body: UndoRedoIn | None = None
 ) -> TimelineStateOut | JSONResponse:
     return await _undo_redo(ts.redo, project_id, body, session)
+
+
+@router.get("/{project_id}/timeline/transcript", response_model=TimelineTranscriptOut)
+async def timeline_transcript_route(
+    project_id: uuid.UUID, session: Session, version: int | None = None
+) -> TimelineTranscriptOut:
+    """What is said on the timeline (default: head), in timeline time; cut words are gone."""
+    project = await _project(session, project_id)
+    v = version if version is not None else project.head_version
+    tl = await ts.get_version(session, project_id, v)
+    if tl is None:
+        raise HTTPException(404, "version not found")
+    ids = [c.asset_id for c in tl.main.clips if tl.assets[c.asset_id].has_audio]
+    try:
+        found, missing = await filler_cut.transcripts_for(session, ids), []
+    except filler_cut.TranscriptMissing as e:
+        missing = e.asset_ids
+        found = await filler_cut.transcripts_for(session, [a for a in ids if a not in missing])
+    return TimelineTranscriptOut(
+        version=v, lines=timeline_transcript(tl, found), missing_asset_ids=missing
+    )
+
+
+@router.get(
+    "/{project_id}/timeline/events",
+    response_class=StreamingResponse,
+    # `model`: puts TimelineHeadEvent (the data of each event) into the OpenAPI types
+    responses={200: {"model": TimelineHeadEvent, "content": {"text/event-stream": {}}}},
+)
+async def timeline_events(project_id: uuid.UUID, request: Request) -> StreamingResponse:
+    """Server-Sent Events: a `head` event (JSON TimelineHeadEvent) at connect and whenever the
+    project's head version changes, e.g. when the agent edits while the editor is open."""
+    sm = get_sessionmaker()
+    async with sm() as session:
+        await _project(session, project_id)
+
+    async def stream() -> AsyncIterator[str]:
+        last: int | None = None
+        idle = 0.0
+        yield "retry: 2000\n\n"
+        while not await request.is_disconnected():
+            async with sm() as session:
+                head = await session.scalar(
+                    select(Project.head_version).where(Project.id == project_id)
+                )
+                if head is None:
+                    return
+                if head != last:
+                    last = head
+                    row = await session.get(TimelineVersion, (project_id, head))
+                    summary = await session.scalar(
+                        select(AgentAction.summary)
+                        .where(AgentAction.project_id == project_id)
+                        .where(AgentAction.version_after == head)
+                        .order_by(AgentAction.id.desc())
+                        .limit(1)
+                    )
+                    ev = TimelineHeadEvent(
+                        version=head, actor=row.actor if row else "user", summary=summary
+                    )
+                    yield f"event: head\ndata: {ev.model_dump_json()}\n\n"
+                    idle = 0.0
+            await asyncio.sleep(0.5)
+            idle += 0.5
+            if idle >= 15:
+                idle = 0.0
+                yield ": keep-alive\n\n"
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.get("/{project_id}/timeline/versions", response_model=list[VersionOut])
@@ -211,7 +290,7 @@ async def create_render(
     },
 )
 async def silence_cut_route(
-    project_id: uuid.UUID, body: SilenceCutIn, session: Session
+    project_id: uuid.UUID, body: SilenceCutIn, session: Session, actor: Actor
 ) -> SilenceCutOut | JSONResponse:
     """Remove pauses longer than `rule.min_silence_ms`, keeping `rule.padding_ms` next to speech.
 
@@ -225,7 +304,9 @@ async def silence_cut_route(
             ranges = await silence_cut.plan(session, project_id, body.base_version, body.rule)
             state = None
         else:
-            ranges, st = await silence_cut.apply(session, project_id, body.base_version, body.rule)
+            ranges, st = await silence_cut.apply(
+                session, project_id, body.base_version, body.rule, actor
+            )
             state = _out(st)
     except ts.ProjectNotFound:
         raise HTTPException(404, "project or version not found") from None
@@ -249,7 +330,7 @@ async def silence_cut_route(
     },
 )
 async def filler_cut_route(
-    project_id: uuid.UUID, body: FillerCutIn, session: Session
+    project_id: uuid.UUID, body: FillerCutIn, session: Session, actor: Actor
 ) -> SilenceCutOut | JSONResponse:
     """Remove filler words ("á»«", "á»"...) using the transcripts of the assets on the main track.
 
@@ -263,7 +344,9 @@ async def filler_cut_route(
             ranges = await filler_cut.plan(session, project_id, body.base_version, body.rule)
             state = None
         else:
-            ranges, st = await filler_cut.apply(session, project_id, body.base_version, body.rule)
+            ranges, st = await filler_cut.apply(
+                session, project_id, body.base_version, body.rule, actor
+            )
             state = _out(st)
     except ts.ProjectNotFound:
         raise HTTPException(404, "project or version not found") from None
@@ -290,7 +373,7 @@ async def filler_cut_route(
     },
 )
 async def captions_from_transcript_route(
-    project_id: uuid.UUID, body: CaptionsFromTranscriptIn, session: Session
+    project_id: uuid.UUID, body: CaptionsFromTranscriptIn, session: Session, actor: Actor
 ) -> CaptionsFromTranscriptOut | JSONResponse:
     """Replace all captions with ones cut from the transcripts of the words on the timeline.
 
@@ -305,7 +388,9 @@ async def captions_from_transcript_route(
             ops = await captions.plan(session, project_id, body.base_version, body.rule)
             count, state = sum(1 for o in ops if o.op == "add_caption"), None
         else:
-            count, st = await captions.apply(session, project_id, body.base_version, body.rule)
+            count, st = await captions.apply(
+                session, project_id, body.base_version, body.rule, actor
+            )
             state = _out(st)
     except ts.ProjectNotFound:
         raise HTTPException(404, "project or version not found") from None

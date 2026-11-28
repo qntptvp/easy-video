@@ -1,0 +1,19 @@
+{
+  "$comment": "Copied to the agent workspace by scripts/agent.ps1. Second guard: the script also starts Claude Code with no built-in tools (--tools \"\"), only the easyvideo MCP server.",
+  "permissions": {
+    "allow": ["mcp__easyvideo"],
+    "deny": [
+      "Bash",
+      "PowerShell",
+      "Read",
+      "Edit",
+      "Write",
+      "Glob",
+      "Grep",
+      "NotebookEdit",
+      "WebFetch",
+      "WebSearch",
+      "Agent"
+    ]
+  }
+}

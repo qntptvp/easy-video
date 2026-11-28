@@ -21,6 +21,7 @@ export const posterUrl = (assetId: string) => `${API_URL}/api/assets/${assetId}/
 export const thumbSheetUrl = (assetId: string) => `${API_URL}/api/assets/${assetId}/thumbnails`;
 export const renderOutputUrl = (jobId: string) => `${API_URL}/api/jobs/${jobId}/output`;
 export const jobEventsUrl = () => `${API_URL}/api/jobs/events`;
+export const timelineEventsUrl = (projectId: string) => `${API_URL}/api/projects/${projectId}/timeline/events`;
 
 export type ApiErrorDetail = { code?: string; message?: string; head_version?: number };
 

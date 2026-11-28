@@ -72,6 +72,16 @@ class TranscriptSegment(_M):
     words: list[TranscriptWord]
 
 
+class TranscriptLine(_M):
+    """A transcript segment as it is on a timeline (timeline time, cut-away words removed)."""
+
+    start_ms: int = Field(ge=0)
+    end_ms: int = Field(gt=0)
+    clip_id: str
+    text: str
+    unsure: list[str] = Field(description="Words Whisper was not confident about")
+
+
 class TranscriptAnalysis(_M):
     """Speech-to-text of one asset (faster-whisper), in SOURCE time.
 

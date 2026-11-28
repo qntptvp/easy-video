@@ -7,7 +7,13 @@ fully visible in the history and undoable in one step.
 
 from collections.abc import Mapping, Sequence
 
-from app.schemas.analysis import CaptionRule, FillerRule, SilenceRule, TranscriptAnalysis
+from app.schemas.analysis import (
+    CaptionRule,
+    FillerRule,
+    SilenceRule,
+    TranscriptAnalysis,
+    TranscriptLine,
+)
 from app.schemas.operations import (
     AddCaption,
     ClearCaptions,
@@ -275,3 +281,35 @@ def plan_short(tl: Timeline, start_ms: int, end_ms: int) -> list[Operation]:
     )
     ops.append(SetCaptionTrack(style=style, muted=tl.captions.muted))
     return ops
+
+
+def timeline_transcript(
+    tl: Timeline, transcript_by_asset: Mapping[str, TranscriptAnalysis], low_prob: float = 0.5
+) -> list[TranscriptLine]:
+    """What is said on the timeline, in TIMELINE time: one line per transcript segment and clip.
+
+    Only words whose midpoint is still on the timeline count (same rule as the filler cut), so
+    cut-away words are gone. `unsure` lists words Whisper was not confident about (prob below
+    `low_prob`): likely mis-heard, worth checking against the context. Sorted by start.
+    """
+    lines: list[TranscriptLine] = []
+    for p in tl.placed():
+        c = p.clip
+        tr = transcript_by_asset.get(c.asset_id)
+        if tr is None:
+            continue
+        for seg in tr.segments:
+            ws = [w for w in seg.words if c.in_ms <= (w.start_ms + w.end_ms) // 2 < c.out_ms]
+            ws = [w for w in ws if w.text.strip()]
+            if not ws:
+                continue
+
+            start = p.start_ms + max(ws[0].start_ms, c.in_ms) - c.in_ms
+            end = p.start_ms + min(ws[-1].end_ms, c.out_ms) - c.in_ms
+            lines.append(TranscriptLine(
+                start_ms=start, end_ms=max(end, start + 1),
+                clip_id=c.id, text=" ".join(w.text.strip() for w in ws),
+                unsure=[w.text.strip() for w in ws if w.prob < low_prob],
+            ))  # fmt: skip
+    lines.sort(key=lambda x: (x.start_ms, x.end_ms))
+    return lines

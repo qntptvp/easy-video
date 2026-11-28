@@ -14,6 +14,7 @@ from app.schemas.analysis import (
     SpeechAnalysis,
     ThumbnailSheet,
     TranscriptAnalysis,
+    TranscriptLine,
     TranscriptParams,
 )
 from app.schemas.operations import CutRange
@@ -213,3 +214,42 @@ class AssetUsageProject(BaseModel):
 class AssetUsageOut(BaseModel):
     projects: list[AssetUsageProject]
     deletable: bool = Field(description="True when no timeline version anywhere uses the asset")
+
+
+class TimelineTranscriptOut(BaseModel):
+    """What is said on a timeline version, in timeline time (for the agent and search)."""
+
+    version: int
+    lines: list[TranscriptLine]
+    missing_asset_ids: list[str] = Field(
+        description="Clips whose asset has speech but no transcript yet (not included)"
+    )
+
+
+class AgentActionIn(BaseModel):
+    """One tool call of the agent, sent by its MCP server (CLAUDE.md §4.7)."""
+
+    session_id: str = Field(min_length=1, max_length=64)
+    project_id: uuid.UUID | None = None
+    tool: str = Field(min_length=1, max_length=64)
+    params: dict[str, Any]
+    ok: bool
+    result: dict[str, Any] | None = None
+    error: str | None = None
+    summary: str | None = Field(default=None, max_length=2000, description="What the agent did")
+    version_before: int | None = None
+    version_after: int | None = None
+
+
+class AgentActionOut(AgentActionIn):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    created_at: datetime
+
+
+class TimelineHeadEvent(BaseModel):
+    """SSE `head` event: the project's current version changed (any editor or the agent)."""
+
+    version: int
+    actor: Literal["user", "agent", "system"]
+    summary: str | None = Field(description="The agent's own summary, for its versions")

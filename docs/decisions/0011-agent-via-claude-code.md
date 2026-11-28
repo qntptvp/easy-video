@@ -1,0 +1,43 @@
+# 0011. Agent là Claude Code của người dùng, gọi app qua MCP
+
+Ngày: 2026-11-28. Trạng thái: đã duyệt; bước 1–3 xong, bước 4 (thử A1–A4 trên video thật) chưa làm.
+Bối cảnh và các phương án khác: `docs/agent-scope-proposal.md` (mục 3 và 7).
+
+## Quyết định
+
+- **Ai làm agent:** Claude Code của người dùng (phương án P2). Không có API key trong app, không tốn thêm tiền ngoài gói Claude Code. Đổi lại, không có nút trên giao diện: người dùng ra lệnh trong cửa sổ Claude Code mở bằng `scripts\agent.ps1`.
+- **Việc:** A1–A4 (bỏ đoạn nói hỏng, sửa phụ đề theo ngữ cảnh, chọn đoạn làm Shorts, tiêu đề/mô tả/chapter). Kiểu 2: chat nhiều bước.
+- **Mức tự chủ:** agent tự áp dụng rồi tóm tắt. Khi cắt nhiều (tổng hơn 30 giây hoặc hơn 10 đoạn) thì liệt kê trước và chờ người dùng đồng ý (quy định trong `agent/CLAUDE.md`).
+
+## Cách chặn agent đi vòng qua lớp operation
+
+Claude Code vốn có quyền chạy lệnh và đọc/ghi file. `scripts\agent.ps1` mở nó với:
+
+1. `--tools=`: không có công cụ có sẵn nào (không shell, không đọc/ghi file, không web).
+2. `--strict-mcp-config --mcp-config <file>`: chỉ có MCP server `easyvideo`. `ENABLE_CLAUDEAI_MCP_SERVERS=false`: không có các connector của claude.ai.
+3. `--allowedTools mcp__easyvideo`: gọi tool của app không phải hỏi quyền từng lần.
+4. Thư mục làm việc nằm **ngoài repo** (`%LOCALAPPDATA%\easy-video-agent`), để Claude Code không nạp `CLAUDE.md` dành cho lập trình viên. Hướng dẫn vai trò lấy từ `agent/CLAUDE.md`, chép sang mỗi lần mở.
+5. Lớp thứ hai: `agent/settings.json` cấm Bash, Read, Edit, Write…
+
+Đã kiểm tra (2026-11-28): agent chỉ thấy đúng 14 tool `mcp__easyvideo__*`; yêu cầu chạy `dir` hay đọc file đều không làm được.
+
+`--bare` không dùng được: chế độ đó chỉ nhận `ANTHROPIC_API_KEY`, không dùng đăng nhập Claude Code.
+
+## MCP server
+
+- `backend/app/agent/mcp_server.py`, thư viện `mcp` 2.3.0, chạy qua stdio.
+- Gọi **REST API** như editor, với header `X-Actor: agent`. Kiểm tra dữ liệu, phiên bản, hoàn tác đều dùng chung một đường. Phiên bản do agent tạo có `actor = "agent"`.
+- Không có tool render, tải lên, xoá file, hay thay cả timeline.
+- `apply_ops` tối đa 50 thao tác mỗi lần.
+- Từ điển của kênh chỉ được ghi (`add_glossary_lines`) khi người dùng đã đồng ý trong chat.
+
+## Thêm vào backend
+
+- Bảng `agent_actions` (migration 0005): mỗi lần gọi tool, kể cả tool đọc và lần gọi lỗi, ghi phiên, tool, tham số, kết quả hoặc lỗi, version trước/sau, `summary` (CLAUDE.md §4.7).
+- `GET /api/projects/{id}/timeline/transcript`: lời thoại theo thời gian timeline, bỏ các từ đã bị cắt (`timeline_transcript` trong `operations/planners.py`).
+- `GET /api/projects/{id}/timeline/events` (SSE): báo khi phiên bản hiện tại đổi. Editor tự tải lại, và với phiên bản mới của agent thì hiện "Trợ lý: <summary>" kèm nút Hoàn tác.
+
+## Hệ quả
+
+- Hết hạn mức Claude Code thì chỉ mất trợ lý. Editor vẫn dùng tay đầy đủ (nguyên tắc 5, 6).
+- Muốn chuyển sang P1 (API key, có nút trên giao diện) sau này: giữ nguyên các tool, chỉ thay "ai gọi tool".

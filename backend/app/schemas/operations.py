@@ -222,6 +222,8 @@ class SetItemTransform(_Op):
 
 
 class DeleteItem(_Op):
+    """Remove one item from its track (nothing else moves)."""
+
     op: Literal["delete_item"] = "delete_item"
     item_id: ItemId
 
@@ -281,6 +283,8 @@ class MoveCaption(_Op):
 
 
 class DeleteCaption(_Op):
+    """Remove one caption (the video is not cut)."""
+
     op: Literal["delete_caption"] = "delete_caption"
     caption_id: CaptionId
 
@@ -368,12 +372,16 @@ class SetTitle(_Op):
 
 
 class MoveTitle(_Op):
+    """Move a text element to timeline time `at_ms` (re-anchored to the clip under it)."""
+
     op: Literal["move_title"] = "move_title"
     title_id: TitleId
     at_ms: int = Field(ge=0)
 
 
 class DeleteTitle(_Op):
+    """Remove one text element."""
+
     op: Literal["delete_title"] = "delete_title"
     title_id: TitleId
 

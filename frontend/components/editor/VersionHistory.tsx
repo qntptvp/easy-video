@@ -7,7 +7,7 @@ import { formatMs } from "@/lib/timeline-math";
 
 type Version = Schemas["VersionOut"];
 
-const ACTOR: Record<Version["actor"], string> = { user: "bạn", agent: "agent", system: "hệ thống" };
+const ACTOR: Record<Version["actor"], string> = { user: "bạn", agent: "trợ lý", system: "hệ thống" };
 
 /** One-line Vietnamese summary of a stored operation. */
 export function describeOp(op: Record<string, unknown>): string {

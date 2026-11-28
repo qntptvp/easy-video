@@ -416,6 +416,10 @@ select {
   border-color: var(--accent);
 }
 
+.toast-action {
+  margin-left: var(--sp-3);
+}
+
 .tl-handle {
   position: absolute;
   top: 0;

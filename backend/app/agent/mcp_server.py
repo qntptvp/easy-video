@@ -1,0 +1,441 @@
+"""MCP server: the app's editing tools for Claude Code acting as the agent.
+
+Design: docs/agent-scope-proposal.md §7 (P2). Claude Code starts this over stdio (see
+`agent-workspace/mcp.json`, `scripts/agent.ps1`) with every built-in tool switched off, so these
+tools are all it can do. They call the REST API like the editor does (`X-Actor: agent`), so the
+same validation applies and every edit is an ordinary, undoable version. Every call is logged
+in `agent_actions` (CLAUDE.md §4.7).
+
+Not here on purpose: render, upload, deleting files, replacing a whole timeline (§4, §12).
+
+Run by hand: `uv run python -m app.agent.mcp_server` (needs the API on EASYVIDEO_API_URL).
+"""
+
+import contextlib
+import json
+import os
+import uuid
+from collections.abc import Awaitable, Callable
+from typing import Any, TypeVar, get_args
+
+import httpx
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from pydantic import TypeAdapter
+
+from app.schemas.operations import Operation
+from app.schemas.timeline import Timeline
+
+API_URL = os.environ.get("EASYVIDEO_API_URL", "http://127.0.0.1:8000")
+MAX_OPS = 50  # per apply_ops call: big edits are split, so each step stays reviewable
+MAX_LIST = 400  # lines/captions returned at once
+
+INSTRUCTIONS = """\
+Tools of the easy-video editor. Times are in milliseconds of TIMELINE time unless stated.
+Every edit needs the `base_version` you last read (get_timeline); on a conflict, read again.
+Each edit is one undoable version the user sees in the editor. Always pass a short Vietnamese
+`summary` of what you changed: it is shown to the user and kept in the log."""
+
+_OP_MODELS = {
+    get_args(m.model_fields["op"].annotation)[0]: m for m in get_args(get_args(Operation)[0])
+}
+T = TypeVar("T")
+_ops_adapter: TypeAdapter[list[Operation]] = TypeAdapter(list[Operation])
+
+
+def _detail(r: httpx.Response) -> str:
+    try:
+        d = r.json().get("detail", r.text)
+    except ValueError:
+        return r.text[:500]
+    if isinstance(d, dict):
+        return str(d.get("message") or d)
+    return str(d)[:1000]
+
+
+class Api:
+    """Thin REST client. Errors become ToolError with the API's own message."""
+
+    def __init__(self, client: httpx.AsyncClient) -> None:
+        self.c = client
+
+    async def call(self, method: str, path: str, **kw: Any) -> Any:
+        r = await self.c.request(method, path, **kw)
+        if r.status_code == 409:
+            msg = f"Timeline đã đổi ({_detail(r)}). Đọc lại bằng get_timeline rồi thử lại."
+            raise ToolError(msg)
+        if r.status_code >= 400:
+            raise ToolError(f"{r.status_code}: {_detail(r)}")
+        if "json" in r.headers.get("content-type", ""):
+            return r.json()
+        return r.text
+
+
+def _ms(ms: int) -> str:
+    s, ms = divmod(ms, 1000)
+    m, s = divmod(s, 60)
+    return f"{m:02d}:{s:02d}.{ms // 100}"
+
+
+def _summary_of(state: dict[str, Any], names: dict[str, str]) -> dict[str, Any]:
+    """A compact view of a timeline for the model: positions resolved to timeline time."""
+    tl = Timeline.model_validate(state["timeline"])
+    out = tl.output
+    return {
+        "project_id": state["project_id"],
+        "version": state["version"],
+        "can_undo": state["can_undo"],
+        "duration_ms": tl.duration_ms,
+        "output": {"width": out.width, "height": out.height, "fit": out.fit},
+        "main": [
+            {
+                "clip_id": p.clip.id,
+                "start_ms": p.start_ms,
+                "end_ms": p.end_ms,
+                "asset": names.get(p.clip.asset_id, p.clip.asset_id),
+                "asset_id": p.clip.asset_id,
+                "source_in_ms": p.clip.in_ms,
+                "source_out_ms": p.clip.out_ms,
+            }
+            for p in tl.placed()
+        ],
+        "tracks": [
+            {
+                "track_id": t.id,
+                "kind": t.kind,
+                "muted": t.muted,
+                "items": [
+                    {
+                        "item_id": it.id,
+                        "asset": names.get(it.asset_id, it.asset_id),
+                        "start_ms": tl.item_start_ms(it),
+                        "duration_ms": it.out_ms - it.in_ms,
+                        "overlay": it.transform is not None,
+                    }
+                    for it in t.items
+                ],
+            }
+            for t in tl.tracks
+        ],
+        "captions": {
+            "count": len(tl.captions.items),
+            "burnt_in": not tl.captions.muted,
+            "style": tl.captions.style.model_dump(),
+        },
+        "titles": [
+            {
+                "title_id": t.id,
+                "start_ms": tl.anchor_ms(t.anchor),
+                "duration_ms": t.duration_ms,
+                "template": t.template,
+                "text": t.text,
+            }
+            for t in tl.titles
+        ],
+    }
+
+
+def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MCPServer:
+    api = Api(client)
+    session = session_id or uuid.uuid4().hex
+    server = MCPServer("easyvideo", instructions=INSTRUCTIONS)
+
+    async def logged(
+        tool: str,
+        params: dict[str, Any],
+        fn: Callable[[], Awaitable[T]],
+        *,
+        project_id: str | None = None,
+        version_before: int | None = None,
+        summary: str | None = None,
+    ) -> T:
+        """Run one tool and log it (also when it fails). The log never breaks the tool."""
+        ok, error = True, None
+        result: T | None = None
+        try:
+            result = await fn()
+            return result
+        except ToolError as e:
+            ok, error = False, str(e)
+            raise
+        except Exception as e:  # unexpected: logged, then reported to the model
+            ok, error = False, f"{type(e).__name__}: {e}"
+            raise ToolError(error) from e
+        finally:
+            after = result.get("version") if isinstance(result, dict) else None
+            short = result if isinstance(result, dict) and len(json.dumps(result)) < 4000 else None
+            with contextlib.suppress(httpx.HTTPError):
+                await client.post("/api/agent-actions", json={
+                    "session_id": session, "project_id": project_id, "tool": tool,
+                    "params": params, "ok": ok, "result": short, "error": error,
+                    "summary": summary, "version_before": version_before,
+                    "version_after": after if after != version_before else None,
+                })  # fmt: skip
+
+    async def asset_names() -> dict[str, str]:
+        rows = await api.call("GET", "/api/assets", params={"hidden": "include"})
+        return {a["id"]: a["original_name"] for a in rows}
+
+    async def state(project_id: str) -> dict[str, Any]:
+        st: dict[str, Any] = await api.call("GET", f"/api/projects/{project_id}/timeline")
+        return st
+
+    # ------------------------------------------------------------------ read
+
+    @server.tool()
+    async def list_projects() -> list[dict[str, Any]]:
+        """All projects, most recently changed first: id, name, current version."""
+
+        async def run() -> list[dict[str, Any]]:
+            rows = await api.call("GET", "/api/projects")
+            rows.sort(key=lambda p: p["updated_at"], reverse=True)
+            return [{k: p[k] for k in ("id", "name", "head_version", "updated_at")} for p in rows]
+
+        return await logged("list_projects", {}, run)
+
+    @server.tool()
+    async def get_timeline(project_id: str) -> dict[str, Any]:
+        """The project's current timeline, compact: version (pass it as base_version when
+        editing), main-track clips with their timeline times, extra tracks, captions, text."""
+
+        async def run() -> dict[str, Any]:
+            return _summary_of(await state(project_id), await asset_names())
+
+        return await logged("get_timeline", {"project_id": project_id}, run, project_id=project_id)
+
+    @server.tool()
+    async def get_transcript(
+        project_id: str,
+        query: str | None = None,
+        start_ms: int | None = None,
+        end_ms: int | None = None,
+    ) -> dict[str, Any]:
+        """What is said on the timeline, line by line, in timeline time (words already cut are
+        gone). `unsure`: words Whisper was not sure about, often mis-heard. Optional filters:
+        `query` (case-insensitive text), `start_ms`/`end_ms` (lines overlapping the range)."""
+        params = {"project_id": project_id, "query": query, "start_ms": start_ms, "end_ms": end_ms}
+
+        async def run() -> dict[str, Any]:
+            tr = await api.call("GET", f"/api/projects/{project_id}/timeline/transcript")
+            lines = tr["lines"]
+            if query:
+                lines = [ln for ln in lines if query.lower() in ln["text"].lower()]
+            if start_ms is not None:
+                lines = [ln for ln in lines if ln["end_ms"] > start_ms]
+            if end_ms is not None:
+                lines = [ln for ln in lines if ln["start_ms"] < end_ms]
+            more = len(lines) > MAX_LIST
+            return {
+                "version": tr["version"],
+                "missing_transcripts": tr["missing_asset_ids"],
+                "lines": [
+                    {**ln, "at": f"{_ms(ln['start_ms'])}–{_ms(ln['end_ms'])}"}
+                    for ln in lines[:MAX_LIST]
+                ],
+                "truncated": more,
+            }
+
+        return await logged("get_transcript", params, run, project_id=project_id)
+
+    @server.tool()
+    async def get_captions(
+        project_id: str, start_ms: int | None = None, end_ms: int | None = None
+    ) -> dict[str, Any]:
+        """The subtitle lines: id, timeline start/end, text, and whether word timings remain
+        (edited text loses them). Use with set_caption / split_caption / merge_captions."""
+        params = {"project_id": project_id, "start_ms": start_ms, "end_ms": end_ms}
+
+        async def run() -> dict[str, Any]:
+            st = await state(project_id)
+            tl = Timeline.model_validate(st["timeline"])
+            caps = []
+            for c in tl.captions.items:
+                s = tl.caption_start_ms(c)
+                e = s + c.duration_ms
+                if (start_ms is not None and e <= start_ms) or (end_ms is not None and s >= end_ms):
+                    continue
+                caps.append({"caption_id": c.id, "start_ms": s, "end_ms": e, "text": c.text,
+                             "has_words": bool(c.words)})  # fmt: skip
+            return {"version": st["version"], "captions": caps[:MAX_LIST],
+                    "truncated": len(caps) > MAX_LIST}  # fmt: skip
+
+        return await logged("get_captions", params, run, project_id=project_id)
+
+    @server.tool()
+    async def operation_help(op: str | None = None) -> dict[str, Any]:
+        """Without `op`: the names of all timeline operations with one line each. With `op`
+        (e.g. "cut_range"): its full JSON schema, to build the `ops` of apply_ops."""
+
+        async def run() -> dict[str, Any]:
+            if op is None:
+                return {
+                    name: ((m.__doc__ or "").strip().splitlines() or [""])[0]
+                    for name, m in sorted(_OP_MODELS.items())
+                }
+            if op not in _OP_MODELS:
+                raise ToolError(f"unknown operation {op!r}; call operation_help() for the list")
+            schema: dict[str, Any] = _OP_MODELS[op].model_json_schema()
+            return schema
+
+        return await logged("operation_help", {"op": op}, run)
+
+    # ------------------------------------------------------------------ edit
+
+    @server.tool()
+    async def apply_ops(
+        project_id: str, base_version: int, ops: list[dict[str, Any]], summary: str
+    ) -> dict[str, Any]:
+        """Apply timeline operations, in order and all-or-nothing, as ONE new version (undoable).
+        At most 50 operations per call. Cut ranges from the END of the timeline backwards, so
+        earlier times do not move. `summary`: one Vietnamese sentence for the user."""
+        params = {"project_id": project_id, "base_version": base_version, "ops": ops}
+
+        async def run() -> dict[str, Any]:
+            if not 1 <= len(ops) <= MAX_OPS:
+                raise ToolError(f"1 to {MAX_OPS} operations per call, got {len(ops)}")
+            try:
+                _ops_adapter.validate_python(ops)
+            except ValueError as e:
+                raise ToolError(f"invalid operations: {e}") from None
+            before = await state(project_id)
+            st = await api.call("POST", f"/api/projects/{project_id}/timeline/ops",
+                                json={"base_version": base_version, "ops": ops})  # fmt: skip
+            return {"version": st["version"], "duration_ms": st["duration_ms"],
+                    "duration_change_ms": st["duration_ms"] - before["duration_ms"]}  # fmt: skip
+
+        return await logged("apply_ops", params, run, project_id=project_id,
+                            version_before=base_version, summary=summary)  # fmt: skip
+
+    async def _move(kind: str, project_id: str, summary: str) -> dict[str, Any]:
+        async def run() -> dict[str, Any]:
+            st = await api.call("POST", f"/api/projects/{project_id}/timeline/{kind}")
+            return {"version": st["version"], "can_undo": st["can_undo"],
+                    "can_redo": st["can_redo"], "duration_ms": st["duration_ms"]}  # fmt: skip
+
+        before = (await state(project_id))["version"]
+        return await logged(kind, {"project_id": project_id}, run, project_id=project_id,
+                            version_before=before, summary=summary)  # fmt: skip
+
+    @server.tool()
+    async def undo(project_id: str, summary: str = "Hoàn tác") -> dict[str, Any]:
+        """Go back one version (like Ctrl+Z in the editor)."""
+        return await _move("undo", project_id, summary)
+
+    @server.tool()
+    async def redo(project_id: str, summary: str = "Làm lại") -> dict[str, Any]:
+        """Go forward again after undo."""
+        return await _move("redo", project_id, summary)
+
+    async def _planner(
+        tool: str, path: str, project_id: str, base_version: int, apply: bool, rule: dict[str, Any],
+        summary: str | None,
+    ) -> dict[str, Any]:  # fmt: skip
+        params = {"project_id": project_id, "base_version": base_version, "apply": apply,
+                  "rule": rule}  # fmt: skip
+
+        async def run() -> dict[str, Any]:
+            body: dict[str, Any] = {"base_version": base_version, "dry_run": not apply}
+            if rule:
+                body["rule"] = rule
+            r = await api.call("POST", f"/api/projects/{project_id}/timeline/{path}", json=body)
+            out = {k: v for k, v in r.items() if k != "state"}
+            if "ranges" in out:
+                out["cuts"] = len(out["ranges"])
+                out["ranges"] = out["ranges"][:MAX_LIST]
+            if r.get("state"):
+                out["version"] = r["state"]["version"]
+                out["duration_ms"] = r["state"]["duration_ms"]
+            return out
+
+        return await logged(tool, params, run, project_id=project_id,
+                            version_before=base_version, summary=summary)  # fmt: skip
+
+    @server.tool()
+    async def auto_cut_silence(
+        project_id: str,
+        base_version: int,
+        apply: bool = False,
+        min_silence_ms: int | None = None,
+        padding_ms: int | None = None,
+        summary: str | None = None,
+    ) -> dict[str, Any]:
+        """Cut pauses (never into words). apply=false (default) only lists what would be cut;
+        apply=true makes one version. Defaults are the editor's."""
+        rule = {k: v for k, v in {"min_silence_ms": min_silence_ms,
+                                  "padding_ms": padding_ms}.items() if v is not None}  # fmt: skip
+        return await _planner("auto_cut_silence", "silence-cut", project_id, base_version,
+                              apply, rule, summary)  # fmt: skip
+
+    @server.tool()
+    async def auto_cut_fillers(
+        project_id: str, base_version: int, apply: bool = False, summary: str | None = None
+    ) -> dict[str, Any]:
+        """Cut filler words ("ừ", "ờ"...) found in the transcript. apply=false only lists them.
+        Whisper rarely writes fillers, so expect few."""
+        return await _planner("auto_cut_fillers", "filler-cut", project_id, base_version, apply,
+                              {}, summary)  # fmt: skip
+
+    @server.tool()
+    async def captions_from_transcript(
+        project_id: str, base_version: int, apply: bool = False, summary: str | None = None
+    ) -> dict[str, Any]:
+        """Replace ALL captions with new ones made from the transcript of what is on the
+        timeline. apply=false only counts them. Do this after cutting, not before."""
+        return await _planner("captions_from_transcript", "captions-from-transcript", project_id,
+                              base_version, apply, {}, summary)  # fmt: skip
+
+    @server.tool()
+    async def create_short(
+        project_id: str, start_ms: int, end_ms: int, name: str | None = None
+    ) -> dict[str, Any]:
+        """New vertical (9:16) project from the timeline range [start_ms, end_ms) of the current
+        version, with its captions. The source project is not changed."""
+        params = {"project_id": project_id, "start_ms": start_ms, "end_ms": end_ms, "name": name}
+
+        async def run() -> dict[str, Any]:
+            v = (await state(project_id))["version"]
+            body: dict[str, Any] = {"version": v, "start_ms": start_ms, "end_ms": end_ms}
+            if name:
+                body["name"] = name
+            p = await api.call("POST", f"/api/projects/{project_id}/shorts", json=body)
+            return {"new_project_id": p["id"], "name": p["name"], "from_version": v}
+
+        return await logged("create_short", params, run, project_id=project_id,
+                            summary=f"Tạo Short {_ms(start_ms)}–{_ms(end_ms)}")  # fmt: skip
+
+    # ------------------------------------------------------------------ glossary
+
+    @server.tool()
+    async def get_glossary() -> dict[str, Any]:
+        """The channel glossary: terms Whisper should know and "wrong => right" fix rules."""
+
+        async def run() -> dict[str, Any]:
+            g = await api.call("GET", "/api/glossary")
+            return {k: g[k] for k in ("text", "terms", "fixes", "errors")}
+
+        return await logged("get_glossary", {}, run)
+
+    @server.tool()
+    async def add_glossary_lines(lines: list[str], summary: str) -> dict[str, Any]:
+        """Append lines to the glossary: a term ("Kinmedai") or a fix ("cá chích => cá trích",
+        same number of words on both sides). ONLY after the user agreed in the chat. Applies
+        to transcriptions made from now on."""
+
+        async def run() -> dict[str, Any]:
+            g = await api.call("GET", "/api/glossary")
+            text = g["text"].rstrip("\n") + "\n" + "\n".join(x.strip() for x in lines) + "\n"
+            saved = await api.call("PUT", "/api/glossary", json={"text": text})
+            return {"terms": len(saved["terms"]), "fixes": len(saved["fixes"])}
+
+        return await logged("add_glossary_lines", {"lines": lines}, run, summary=summary)
+
+    return server
+
+
+def main() -> None:
+    client = httpx.AsyncClient(base_url=API_URL, headers={"X-Actor": "agent"}, timeout=120)
+    build_server(client).run("stdio")
+
+
+if __name__ == "__main__":
+    main()

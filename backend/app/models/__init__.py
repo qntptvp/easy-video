@@ -146,3 +146,25 @@ class AssetAnalysis(Base):
     params: Mapped[dict[str, Any]]
     data: Mapped[dict[str, Any]]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AgentAction(Base):
+    """One tool call of the agent (CLAUDE.md §4.7): what, with which arguments, what came of it."""
+
+    __tablename__ = "agent_actions"
+    __table_args__ = (Index("ix_agent_actions_project", "project_id", "id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(String(64))
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("projects.id", ondelete="CASCADE")
+    )
+    tool: Mapped[str] = mapped_column(String(64))
+    params: Mapped[dict[str, Any]]
+    ok: Mapped[bool] = mapped_column(Boolean)
+    result: Mapped[dict[str, Any] | None]
+    error: Mapped[str | None] = mapped_column(Text)
+    summary: Mapped[str | None] = mapped_column(Text)
+    version_before: Mapped[int | None] = mapped_column(Integer)
+    version_after: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

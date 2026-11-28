@@ -87,6 +87,7 @@ import {
   zoomToSlider,
 } from "@/lib/timeline-math";
 import { isTerminal, useJobEvents } from "@/lib/use-job-events";
+import { onHead, useTimelineEvents, type HeadEvent } from "@/lib/use-timeline-events";
 
 import ContextMenu, { type ContextItem } from "@/components/ui/ContextMenu";
 import IconButton from "@/components/ui/IconButton";
@@ -115,7 +116,8 @@ const RAIL: { tab: LeftTab; label: string; icon: React.ReactNode }[] = [
   { tab: "titles", label: "Chữ", icon: <Type size={18} aria-hidden="true" /> },
 ];
 
-type Toast = { kind: "error" | "info"; text: string } | null;
+type ToastAction = { label: string; run: () => void };
+type Toast = { kind: "error" | "info"; text: string; action?: ToastAction } | null;
 const OVERLAY_TRACK = "Lớp phủ";
 type AssetTranscript = { segments: TranscriptSegmentLike[]; language: string | null; model: string };
 
@@ -222,9 +224,9 @@ export default function Editor({ projectId }: { projectId: string }) {
   const router = useRouter();
   const playerRef = useRef<PreviewPlayer | null>(null);
 
-  const notify = useCallback((text: string, kind: "error" | "info" = "error") => {
-    setToast({ kind, text });
-    window.setTimeout(() => setToast((t) => (t?.text === text ? null : t)), 6000);
+  const notify = useCallback((text: string, kind: "error" | "info" = "error", action?: ToastAction) => {
+    setToast({ kind, text, action });
+    window.setTimeout(() => setToast((t) => (t?.text === text ? null : t)), action ? 12000 : 6000);
   }, []);
 
   // ------------------------------------------------------------ loading
@@ -754,6 +756,38 @@ export default function Editor({ projectId }: { projectId: string }) {
       }
     },
     [state, busy, projectId, loadTimeline, notify],
+  );
+
+  // the agent (Claude Code, docs/agent-scope-proposal.md §7) edits through the API: show its
+  // versions as they come, with its own summary and a one-click undo
+  const maxSeenVersion = useRef(0);
+  /** Undo exactly the agent's version `v` (refused, with a message, if something came after). */
+  const undoAgentVersion = useCallback(
+    async (v: number) => {
+      const { data, response } = await api.POST("/api/projects/{project_id}/timeline/undo", {
+        params: { path: { project_id: projectId } },
+        body: { base_version: v },
+      });
+      if (data) setState(data);
+      else if (response.status === 409) notify("Timeline đã đổi sau lần sửa đó: dùng Ctrl+Z hoặc lịch sử phiên bản.");
+    },
+    [projectId, notify],
+  );
+  useTimelineEvents(
+    projectId,
+    useCallback(
+      (ev: HeadEvent) => {
+        const r = onHead(state?.version ?? null, maxSeenVersion.current, ev);
+        maxSeenVersion.current = r.maxSeen;
+        if (r.reload) void loadTimeline();
+        if (r.announce)
+          notify(`Trợ lý: ${ev.summary ?? "đã sửa timeline"}`, "info", {
+            label: "Hoàn tác",
+            run: () => void undoAgentVersion(ev.version),
+          });
+      },
+      [state?.version, loadTimeline, notify, undoAgentVersion],
+    ),
   );
 
   const zoomBy = useCallback((factor: number) => setPxPerSec((z) => clampZoom(z * factor)), []);
@@ -1377,8 +1411,25 @@ export default function Editor({ projectId }: { projectId: string }) {
       </section>
 
       {toast && (
-        <div className={`toast ${toast.kind === "info" ? "info" : ""}`} onClick={() => setToast(null)}>
+        <div
+          className={`toast ${toast.kind === "info" ? "info" : ""}`}
+          role="status"
+          aria-live="polite"
+          onClick={() => setToast(null)}
+        >
           {toast.text}
+          {toast.action && (
+            <button
+              className="toast-action"
+              onClick={(e) => {
+                e.stopPropagation();
+                toast.action?.run();
+                setToast(null);
+              }}
+            >
+              {toast.action.label}
+            </button>
+          )}
         </div>
       )}
     </div>
