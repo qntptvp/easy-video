@@ -4,7 +4,7 @@ export-openapi [PATH]   write the OpenAPI schema (default: ../frontend/openapi.j
 clean [--renders] [--models]
                         delete intermediate files (data/tmp, data/derived) and re-queue
                         proxy generation; --renders also deletes rendered MP4s,
-                        --models the downloaded Whisper models (data/models).
+                        --models the downloaded Whisper and TTS models (data/models).
                         Original media in data/originals is never touched.
 analyze-missing         queue local analysis (speech/scenes) for ready assets that have
                         none yet (e.g. imported before phase 2), and transcription for

@@ -1,6 +1,6 @@
 # Lời đọc cho video không tiếng: AI xem hình → phụ đề → TTS — để người dùng duyệt
 
-> Trạng thái: **CHỜ DUYỆT** (2026-11-28). Chưa viết code.
+> Trạng thái: **ĐÃ DUYỆT** (2026-11-28): N1 và N2a. **N1 xong**, **N2a xong** (kết quả ở mục 9). Giọng mặc định: giọng của người dùng, lấy từ video Kinmedai. N2b, N3 chờ quyết.
 > Bối cảnh: giai đoạn 3 (agent A1–A4) xong, `docs/decisions/0011-agent-via-claude-code.md`. Người dùng chọn TTS là **OmniVoice**.
 
 ## 1. Mục tiêu
@@ -132,3 +132,32 @@ Không tua nhanh file WAV sau khi đọc (nghe méo).
 2. Duyệt cài **PyTorch + OmniVoice trong môi trường riêng `tts/`** cho bước N2a (thử nghiệm, chưa gắn vào app)?
 3. Giọng mặc định: **giọng của bạn** (lấy mẫu từ một video cũ, bạn chỉ đoạn nào) hay giọng tự động của model?
 4. N3 (nhạc nhỏ xuống theo lời đọc, đổi schema): làm cùng N2b hay để sau?
+
+## 9. Kết quả
+
+### N1 (xong 2026-11-28)
+
+- `GET /api/projects/{id}/timeline/scenes`, `GET /api/projects/{id}/timeline/frame` (`services/frames.py`, cache ở `data/derived/<asset>/frames/`); tool `get_scenes`, `get_frames` (trả ảnh JPEG cho Claude); mục N1 trong `agent/CLAUDE.md`.
+- Thử thật với Claude Code trên project Kinmedai (chỉ đọc): nhận đúng ảnh, mô tả đúng cảnh (thùng xốp, cá đỏ, mắt cá, chữ 金目鯛 in sẵn trên hình), viết 7 câu theo đúng nhịp ~4,3 âm tiết/giây và tự nêu các chỗ không chắc. Một khung hình 512px mất ~0,5 giây lần đầu.
+- **Phát hiện lỗi khi thử:** Claude Code không nạp `CLAUDE.md` trong thư mục làm việc của trợ lý, nên trước đó trợ lý chạy **không có hướng dẫn vai trò**. Đã sửa: `scripts\agent.ps1` nạp file vai trò bằng `--append-system-prompt-file` (decision 0011).
+
+### N2a (xong 2026-11-28)
+
+Môi trường riêng `tts/` (`uv sync` trong thư mục đó): torch 2.11.0+cu128, omnivoice 0.2.1, transformers 5.24.1; `.venv` khoảng 5GB, model `kjanh/KhanhTTS-OmniVoice` 3,1GB ở `data/models/tts/`. Script `tts/try_voice.py`.
+
+Giọng mẫu: 6,75 giây trong video Kinmedai (phút 16:54, "Cá này thực ra nó ngon nhất là vào mùa đông…"), file `data/tts/voices/kinmedai_a.wav`. 10 câu mẫu ở `data/tts/trial/`.
+
+| | 32 bước (mặc định) | 16 bước |
+|---|---|---|
+| Thời gian đọc / độ dài câu (RTF) | 0,56 | 0,31 |
+| Ví dụ câu 4 giây | ~2 giây | ~1 giây |
+
+- VRAM cao nhất 4,0GB (vừa 6GB, không chạy cùng lúc với Whisper). Nạp model ~5–10 giây khi đã tải về. Tạo "giọng" từ mẫu: 0,5 giây.
+- Ép độ dài (`duration`): đặt 2,72 giây, ra 2,92 giây. Phần dư là 0,1 giây đệm im lặng mỗi đầu, nên phải trừ ra khi tính.
+- **Kiểm tra bằng Whisper** (chép lại lời TTS rồi so với chữ gốc): tiếng Việt thông thường đúng gần hết; "chênh" chủ yếu do Whisper viết số bằng chữ số. Lỗi thật nằm ở **từ tiếng Nhật**: "sake" bị đọc thành "dựa xanh" / "rượu C", "Kinmedai" thành "King Medai". 16 bước sai thêm vài từ ("khò" → "khó"), nên dùng 32 bước.
+- **Chưa đánh giá:** giọng có giống bạn không, ngữ điệu có tự nhiên không. Việc này chỉ bạn nghe mới biết.
+
+Đề xuất cho N2b, rút từ kết quả:
+- Mặc định 32 bước (đọc vẫn nhanh gấp ~2 lần thời gian thực).
+- **Cách đọc cho TTS:** thêm vào từ điển kênh loại luật "đọc là" (ví dụ `sake ~> xa kê`), chỉ áp lên chữ đưa vào TTS, không đổi phụ đề.
+- Khi ép độ dài thì tính cả 0,2 giây đệm.

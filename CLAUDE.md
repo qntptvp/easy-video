@@ -137,7 +137,7 @@ docker-compose.yml
 | 3. Agent | A1–A4 bằng Claude Code của người dùng qua MCP server (`docs/agent-scope-proposal.md` mục 7, `docs/decisions/0011-agent-via-claude-code.md`) | Xong 2026-11-28 (bước 1–4; người dùng thử trên Kinmedai) |
 | 4. YouTube | Upload, hẹn lịch, bình luận, có bước duyệt | Chưa |
 
-Lời đọc cho video không tiếng (AI xem hình → phụ đề → TTS OmniVoice): `docs/narration-proposal.md` (chờ duyệt).
+Lời đọc cho video không tiếng (AI xem hình → phụ đề → TTS OmniVoice): `docs/narration-proposal.md` (đã duyệt N1, N2a: xong 2026-11-28; N2b, N3 chờ quyết).
 
 Định hướng dài hạn: `docs/decisions/0006-product-direction.md`. Lớp AI tạo sinh: `docs/generative-proposal.md` (đã duyệt: local trước, API ngoài tuỳ chọn; làm sau giai đoạn 2b, trên máy chính).
 
@@ -181,7 +181,9 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1   [-Prod]
 # sinh lại type TS từ API:  cd frontend; pnpm gen:api    (sau mỗi lần đổi schema/API backend)
 # mở trợ lý (Claude Code, chỉ có tool của app; cần API đang chạy):
 #                           powershell -ExecutionPolicy Bypass -File scripts\agent.ps1   [-Prompt "..."]
-# dọn file trung gian:      cd backend; uv run python -m app.cli clean [--renders] [--models]   (--models: xoá model Whisper đã tải)
+# môi trường TTS (PyTorch + OmniVoice, ~5GB, tuỳ chọn): cd tts; uv sync
+#                           thử giọng: uv run python try_voice.py <mẫu.wav> "<chữ của mẫu>" <thư mục ra>
+# dọn file trung gian:      cd backend; uv run python -m app.cli clean [--renders] [--models]   (--models: xoá model Whisper và TTS đã tải)
 # phân tích + chép lời bù:  cd backend; uv run python -m app.cli analyze-missing
 ```
 

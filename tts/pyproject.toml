@@ -1,0 +1,23 @@
+[project]
+name = "easyvideo-tts"
+version = "0.1.0"
+description = "Local text-to-speech (OmniVoice) for easy-video, in its own environment (PyTorch)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "omnivoice==0.2.1",
+    "torch>=2.8",
+    "torchaudio>=2.8",
+    "soundfile>=0.13",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchaudio = { index = "pytorch-cu128" }
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
