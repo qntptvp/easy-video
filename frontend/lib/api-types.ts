@@ -1229,6 +1229,19 @@ export interface components {
              * @description The project open in the editor
              */
             project_id?: string | null;
+            /**
+             * Model
+             * @description Claude Code model alias (smaller = less of the plan's usage)
+             * @default sonnet
+             * @enum {string}
+             */
+            model: "sonnet" | "opus" | "haiku";
+            /**
+             * Effort
+             * @default medium
+             * @enum {string}
+             */
+            effort: "low" | "medium" | "high";
         };
         /** AnalysisMissingOut */
         AnalysisMissingOut: {

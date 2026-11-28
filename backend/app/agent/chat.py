@@ -67,10 +67,19 @@ def prepare_workspace(api_url: str) -> Path:
     return ws
 
 
-def command(ws: Path, resume: str | None) -> list[str]:
+MODELS = ("sonnet", "opus", "haiku")
+EFFORTS = ("low", "medium", "high")
+
+
+def command(
+    ws: Path, resume: str | None, model: str = "sonnet", effort: str = "medium"
+) -> list[str]:
+    if model not in MODELS or effort not in EFFORTS:  # they go on a command line: only known words
+        raise ValueError(f"unknown model/effort: {model}/{effort}")
     cmd = [claude_binary(), "--tools=", "--strict-mcp-config", "--mcp-config",
            str(ws / "mcp-chat.json"), "--allowedTools", "mcp__easyvideo",
            "--append-system-prompt-file", str(ws / "role.md"),
+           "--model", model, "--effort", effort,
            "-p", "--output-format", "stream-json", "--verbose"]  # fmt: skip
     if resume:
         cmd += ["--resume", resume]
@@ -126,12 +135,19 @@ def simplify(ev: dict[str, Any]) -> list[dict[str, Any]]:
 class Run:
     """One `claude -p` process: write the message to stdin, iterate its simplified events."""
 
-    def __init__(self, message: str, resume: str | None, api_url: str) -> None:
+    def __init__(
+        self,
+        message: str,
+        resume: str | None,
+        api_url: str,
+        model: str = "sonnet",
+        effort: str = "medium",
+    ) -> None:
         ws = prepare_workspace(api_url)
         env = {**os.environ, "ENABLE_CLAUDEAI_MCP_SERVERS": "false"}
         env.pop("VIRTUAL_ENV", None)
         self.proc = subprocess.Popen(
-            command(ws, resume), cwd=ws, env=env, stdin=subprocess.PIPE,
+            command(ws, resume, model, effort), cwd=ws, env=env, stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )  # fmt: skip

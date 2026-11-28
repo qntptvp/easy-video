@@ -9,6 +9,7 @@ import {
   FileText,
   FolderOpen,
   Bot,
+  X,
   Keyboard,
   PanelRight,
   Maximize,
@@ -119,7 +120,6 @@ const RAIL: { tab: LeftTab; label: string; icon: React.ReactNode }[] = [
   { tab: "transcript", label: "Sửa theo lời", icon: <FileText size={18} aria-hidden="true" /> },
   { tab: "captions", label: "Phụ đề", icon: <Captions size={18} aria-hidden="true" /> },
   { tab: "titles", label: "Chữ", icon: <Type size={18} aria-hidden="true" /> },
-  { tab: "agent", label: "Trợ lý", icon: <Bot size={18} aria-hidden="true" /> },
 ];
 
 type ToastAction = { label: string; run: () => void };
@@ -148,6 +148,7 @@ export default function Editor({ projectId }: { projectId: string }) {
   const [silenceOpen, setSilenceOpen] = useState(false);
   const [fillerOpen, setFillerOpen] = useState(false);
   const [narrateOpen, setNarrateOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false); // the right panel shows the assistant chat
   const [orderLocked, setOrderLocked] = useState(true);
   const [tts, setTts] = useState<TTSStatus | null>(null);
   const [voices, setVoices] = useState<Voice[]>([]);
@@ -1102,6 +1103,17 @@ export default function Editor({ projectId }: { projectId: string }) {
             />
           )}
         </Menu>
+        <button
+          aria-pressed={chatOpen && layout.sideOpen}
+          onClick={() => {
+            const open = !(chatOpen && layout.sideOpen);
+            setChatOpen(open);
+            if (open && !layout.sideOpen) updateLayout({ sideOpen: true });
+          }}
+          title="Trợ lý: nhờ dựng video bằng lời (khung bên phải, thay chỗ khung thuộc tính)"
+        >
+          <Bot size={15} aria-hidden="true" /> Trợ lý
+        </button>
         <IconButton
           icon={<PanelRight size={16} />}
           label={layout.sideOpen ? "Thu gọn khung thuộc tính" : "Mở khung thuộc tính"}
@@ -1299,7 +1311,6 @@ export default function Editor({ projectId }: { projectId: string }) {
               }
             />
           )}
-          {layout.leftTab === "agent" && <AgentChat projectId={projectId} compact />}
           {layout.leftTab === "titles" && (
             <TitlesPanel
               titles={placedTitles}
@@ -1341,7 +1352,21 @@ export default function Editor({ projectId }: { projectId: string }) {
         className="panel side"
         style={{ padding: 0, display: layout.sideOpen ? "flex" : "none", flexDirection: "column" }}
       >
-        {timeline && (
+        <div className="side-chat" style={{ display: chatOpen ? "flex" : "none" }}>
+          <div className="side-chat-head">
+            <strong>Trợ lý</strong>
+            <span className="muted">· {project?.name ?? ""}</span>
+            <span style={{ flex: 1 }} />
+            <IconButton
+              icon={<X size={14} />}
+              label="Đóng trợ lý, về khung thuộc tính"
+              onClick={() => setChatOpen(false)}
+            />
+          </div>
+          {/* stays mounted while hidden, so an answer that is still coming is not cut off */}
+          <AgentChat projectId={projectId} compact />
+        </div>
+        {timeline && !chatOpen && (
           <Inspector
             timeline={timeline}
             selection={selection}

@@ -14,6 +14,32 @@ const SUGGESTIONS = [
 
 const EMPTY: ChatState = { sessionId: null, items: [] };
 
+type Model = "sonnet" | "opus" | "haiku";
+type Effort = "low" | "medium" | "high";
+const MODELS: { v: Model; label: string; hint: string }[] = [
+  { v: "sonnet", label: "Sonnet", hint: "vừa đủ cho việc dựng video, tốn ít hạn mức hơn Opus" },
+  { v: "opus", label: "Opus", hint: "mạnh nhất, tốn hạn mức nhất" },
+  { v: "haiku", label: "Haiku", hint: "nhanh và nhẹ nhất, cho việc đơn giản" },
+];
+const EFFORTS: { v: Effort; label: string }[] = [
+  { v: "low", label: "thấp" },
+  { v: "medium", label: "vừa" },
+  { v: "high", label: "cao" },
+];
+const PREFS_KEY = "easyvideo.chat.prefs";
+
+function loadPrefs(): { model: Model; effort: Effort } {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(PREFS_KEY) ?? "{}") as { model?: string; effort?: string };
+    return {
+      model: MODELS.some((m) => m.v === v.model) ? (v.model as Model) : "sonnet",
+      effort: EFFORTS.some((e) => e.v === v.effort) ? (v.effort as Effort) : "medium",
+    };
+  } catch {
+    return { model: "sonnet", effort: "medium" };
+  }
+}
+
 function load(key: string): ChatState {
   try {
     const raw = window.localStorage.getItem(key);
@@ -80,6 +106,17 @@ export default function AgentChat({ projectId, compact = false }: { projectId?: 
   const [state, setState] = useState<ChatState>(EMPTY);
   const [text, setText] = useState("");
   const [running, setRunning] = useState(false);
+  const [prefs, setPrefs] = useState<{ model: Model; effort: Effort }>({ model: "sonnet", effort: "medium" });
+  const setPref = (patch: Partial<{ model: Model; effort: Effort }>) =>
+    setPrefs((p) => {
+      const next = { ...p, ...patch };
+      try {
+        window.localStorage.setItem(PREFS_KEY, JSON.stringify(next));
+      } catch {
+        // not remembered
+      }
+      return next;
+    });
   const abort = useRef<AbortController | null>(null);
   const list = useRef<HTMLDivElement>(null);
 
@@ -87,6 +124,7 @@ export default function AgentChat({ projectId, compact = false }: { projectId?: 
     // read after mount: localStorage does not exist during server rendering
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setState(load(key));
+    setPrefs(loadPrefs());
   }, [key]);
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
@@ -104,7 +142,7 @@ export default function AgentChat({ projectId, compact = false }: { projectId?: 
     setState(s);
     try {
       await sendChat(
-        { message: m, session_id: s.sessionId, project_id: projectId ?? null },
+        { message: m, session_id: s.sessionId, project_id: projectId ?? null, ...prefs },
         (ev) => {
           s = applyEvent(s, ev);
           setState(s);
@@ -157,6 +195,41 @@ export default function AgentChat({ projectId, compact = false }: { projectId?: 
           aria-label="Tin nhắn cho trợ lý"
           disabled={running}
         />
+        <div className="row chat-prefs">
+          <label className="row" title={MODELS.find((x) => x.v === prefs.model)?.hint}>
+            Model
+            <select
+              value={prefs.model}
+              onChange={(e) => setPref({ model: e.target.value as Model })}
+              disabled={running || !!state.sessionId}
+              title={
+                state.sessionId
+                  ? "Đổi model giữa cuộc trò chuyện làm mất bộ nhớ đệm (tốn hạn mức): bấm Trò chuyện mới trước"
+                  : undefined
+              }
+            >
+              {MODELS.map((x) => (
+                <option key={x.v} value={x.v}>
+                  {x.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="row" title="Mức suy nghĩ: thấp cho việc đơn giản (đỡ tốn hạn mức), cao cho việc khó">
+            Suy nghĩ
+            <select
+              value={prefs.effort}
+              onChange={(e) => setPref({ effort: e.target.value as Effort })}
+              disabled={running}
+            >
+              {EFFORTS.map((x) => (
+                <option key={x.v} value={x.v}>
+                  {x.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         <div className="row">
           {running ? (
             <button className="danger" onClick={() => abort.current?.abort()}>

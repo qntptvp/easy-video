@@ -57,14 +57,19 @@ def test_cmd_shim_resolves_to_the_exe(tmp_path: Path, monkeypatch: pytest.Monkey
     assert chat.claude_binary() == str(exe)
     cmd = chat.command(tmp_path, "abc-1")
     assert cmd[0] == str(exe) and "--tools=" in cmd and cmd[-2:] == ["--resume", "abc-1"]
+    assert cmd[cmd.index("--model") + 1] == "sonnet" and cmd[cmd.index("--effort") + 1] == "medium"
+    with pytest.raises(ValueError):
+        chat.command(tmp_path, None, "opus; rm", "low")
     assert "-p" in cmd  # the message goes on stdin, never on the command line
 
 
 class FakeRun:
     last: "FakeRun | None" = None
 
-    def __init__(self, message: str, resume: str | None, api_url: str) -> None:
+    def __init__(self, message: str, resume: str | None, api_url: str, model: str = "sonnet",
+                 effort: str = "medium") -> None:  # fmt: skip
         self.message, self.resume, self.stopped = message, resume, False
+        self.model, self.effort = model, effort
         FakeRun.last = self
 
     def events(self) -> Iterator[dict[str, Any]]:
@@ -96,18 +101,22 @@ async def test_chat_endpoint_streams_and_guards(
     assert (await client.post(url, json=body, headers=bad)).status_code == 403
 
     pid = (await client.post("/api/projects", json={"name": "Kinmedai"})).json()["id"]
-    msg = {"message": "a & b", "session_id": "abc-1", "project_id": pid}
+    msg = {"message": "a & b", "session_id": "abc-1", "project_id": pid, "model": "haiku",
+           "effort": "low"}  # fmt: skip
     r = await client.post(url, headers=H, json=msg)
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
     events = [json.loads(ln[6:]) for ln in r.text.splitlines() if ln.startswith("data: ")]
     assert [e["type"] for e in events] == ["session", "text", "done"]
     run = FakeRun.last
     assert run is not None and run.stopped and run.resume == "abc-1"
+    assert (run.model, run.effort) == ("haiku", "low")
     assert run.message.startswith('[Editor đang mở project "Kinmedai"')
     assert run.message.endswith("a & b")
 
     bad_session = {"message": "x", "session_id": "../etc"}
     assert (await client.post(url, headers=H, json=bad_session)).status_code == 422
+    bad_model = {"message": "x", "model": "gpt"}
+    assert (await client.post(url, headers=H, json=bad_model)).status_code == 422
 
     def unavailable(*a: Any) -> None:
         raise chat.ChatUnavailable("không tìm thấy Claude Code")

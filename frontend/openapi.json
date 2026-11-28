@@ -3441,6 +3441,27 @@
             ],
             "title": "Project Id",
             "description": "The project open in the editor"
+          },
+          "model": {
+            "type": "string",
+            "enum": [
+              "sonnet",
+              "opus",
+              "haiku"
+            ],
+            "title": "Model",
+            "description": "Claude Code model alias (smaller = less of the plan's usage)",
+            "default": "sonnet"
+          },
+          "effort": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Effort",
+            "default": "medium"
           }
         },
         "type": "object",

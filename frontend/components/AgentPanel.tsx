@@ -77,7 +77,8 @@ export default function AgentPanel() {
         </div>
         <p className="muted">
           Trợ lý là Claude Code của bạn (dùng hạn mức gói Claude), chỉ dùng được các thao tác của app: không chạy lệnh,
-          không đọc file. Chọn project để trợ lý biết đang làm việc với video nào; trong editor có sẵn tab Trợ lý.
+          không đọc file. Chọn project để trợ lý biết đang làm việc với video nào; trong editor bấm nút Trợ lý trên đầu
+          trang.
         </p>
         <AgentChat key={projectId || "all"} projectId={projectId || undefined} />
       </section>

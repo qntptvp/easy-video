@@ -26,7 +26,8 @@ Bổ sung cho `docs/decisions/0011-agent-via-claude-code.md`: vẫn là Claude C
   - Phải có header `X-EasyVideo: chat`. Header riêng buộc trình duyệt hỏi trước (CORS preflight), nên form của trang lạ không gửi được.
   - `session_id` chỉ nhận chữ số hex và dấu `-`.
 - **Giao diện** (`components/AgentChat.tsx`, `lib/agent-chat.ts`):
-  - Có ở tab **Trợ lý** của trang ngoài (chọn project làm ngữ cảnh) và tab **Trợ lý** bên trái trong editor (gắn với project đang mở).
+  - Có ở tab **Trợ lý** của trang ngoài (chọn project làm ngữ cảnh), và trong editor qua nút **Trợ lý** trên header: khung chat thay chỗ khung thuộc tính bên phải, gắn với project đang mở (đóng bằng ×; vẫn chạy tiếp khi đóng).
+  - Chọn **model** (Sonnet mặc định / Opus / Haiku) và **mức suy nghĩ** (thấp / vừa mặc định / cao), nhớ theo trình duyệt. Ô model bị khoá giữa một cuộc trò chuyện, vì đổi model làm mất bộ nhớ đệm (tốn hạn mức); bấm "Trò chuyện mới" để đổi. API chỉ nhận đúng các giá trị này (`--model`, `--effort`).
   - Mỗi lần gọi tool hiện một dòng "⚙ tên · tóm tắt ✓/✗".
   - Lịch sử chat lưu trong trình duyệt, theo từng project.
   - Thay đổi của trợ lý vẫn hiện ở editor qua SSE kèm nút Hoàn tác (0011).
@@ -46,6 +47,12 @@ Bổ sung cho `docs/decisions/0011-agent-via-claude-code.md`: vẫn là Claude C
 - Tin nhắn thứ hai dùng `--resume`: trợ lý nhớ câu hỏi trước.
 - Gửi chuỗi `a & b | c > d "e"` qua stdin: chép lại nguyên văn.
 - Trong editor ở 1366×768: tab Trợ lý hiện đúng, trợ lý biết project đang mở.
+
+## Hạn mức (tra 2026-11-28)
+
+- Chat dùng hạn mức của **Claude Code** trong gói Max. Theo trang hỗ trợ của Anthropic, phần này dùng chung với claude.ai: mỗi 5 giờ có một mức, và mỗi tuần có một mức. Với Cowork, tài liệu cho gói cá nhân không nói rõ.
+- Xem mức đã dùng: `/usage` hoặc `/status` trong Claude Code, hoặc claude.ai → Settings → Usage.
+- Mỗi lượt đều gửi lại cả cuộc trò chuyện. Bộ nhớ đệm giữ khoảng 1 giờ. Vì vậy nên bấm "Trò chuyện mới" khi chuyển sang việc khác, hoặc khi đã nghỉ lâu.
 
 ## Hệ quả
 

@@ -1997,3 +1997,29 @@ button svg {
   width: 100%;
   resize: vertical;
 }
+
+/* the assistant chat in the editor's right panel (button "Trợ lý" in the top bar) */
+.side-chat {
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.side-chat-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.side-chat .chat {
+  flex: 1;
+  min-height: 0;
+}
+
+.chat-prefs {
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+}

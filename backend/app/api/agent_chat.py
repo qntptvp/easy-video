@@ -58,7 +58,9 @@ async def agent_chat(
             raise HTTPException(404, "project not found")
         message = f'[Editor đang mở project "{p.name}" (id {p.id}).]\n\n{message}'
     try:
-        run = await asyncio.to_thread(chat.Run, message, body.session_id, API_URL)
+        run = await asyncio.to_thread(
+            chat.Run, message, body.session_id, API_URL, body.model, body.effort
+        )
     except (chat.ChatUnavailable, OSError) as e:
         raise HTTPException(503, str(e)) from e
 

@@ -370,6 +370,10 @@ class AgentChatIn(BaseModel):
         description="The conversation to continue (from a previous answer); none = new",
     )  # fmt: skip
     project_id: uuid.UUID | None = Field(default=None, description="The project open in the editor")
+    model: Literal["sonnet", "opus", "haiku"] = Field(
+        default="sonnet", description="Claude Code model alias (smaller = less of the plan's usage)"
+    )
+    effort: Literal["low", "medium", "high"] = "medium"
 
 
 class AgentChatEvent(BaseModel):
