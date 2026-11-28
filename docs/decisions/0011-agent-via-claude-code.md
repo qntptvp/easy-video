@@ -1,6 +1,8 @@
 # 0011. Agent là Claude Code của người dùng, gọi app qua MCP
 
-Ngày: 2026-11-28. Trạng thái: đã duyệt; bước 1–3 xong, bước 4 (thử A1–A4 trên video thật) chưa làm.
+Ngày: 2026-11-28. Trạng thái: đã duyệt; bước 1–4 xong.
+
+Bước 4 (người dùng thử trên project Kinmedai, 2026-11-28): sửa được phụ đề, tạo được 3 Shorts, chia chapter, cắt bớt khoảng lặng đều ổn.
 Bối cảnh và các phương án khác: `docs/agent-scope-proposal.md` (mục 3 và 7).
 
 ## Quyết định

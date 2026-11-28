@@ -134,7 +134,7 @@ docker-compose.yml
 | 2d. Chất lượng lời thoại | Làm sạch từ khi chép lời, từ điển của kênh — `docs/next-phases-plan.md` mục 1 | Xong 2026-11-27 (`docs/decisions/0009-glossary.md`); 2026-11-28: phụ đề tô sáng từng từ (schema v6); chép kỹ tiếng đệm thử không có ích, bỏ |
 | 2e. Chỉnh sửa nâng cao | Panel đổi kích thước, preset nền tảng + video Short, lớp phủ ảnh/video/chữ (schema v4), trim item — `docs/editing-v4-proposal.md` | Xong 2026-11-27 (E1–E4) |
 | 2f. Giao diện & kiểu chữ | Bố cục U1–U4 (`docs/ui-design-proposal.md`, skill `editor-ui`); kiểu chữ + 9 mẫu (schema v5, `docs/decisions/0010-text-styles.md`) | Xong 2026-11-27 |
-| 3. Agent | A1–A4 bằng Claude Code của người dùng qua MCP server (`docs/agent-scope-proposal.md` mục 7, `docs/decisions/0011-agent-via-claude-code.md`) | **Đang làm** (2026-11-28): bước 1–3 xong; bước 4 thử trên video thật cùng người dùng |
+| 3. Agent | A1–A4 bằng Claude Code của người dùng qua MCP server (`docs/agent-scope-proposal.md` mục 7, `docs/decisions/0011-agent-via-claude-code.md`) | Xong 2026-11-28 (bước 1–4; người dùng thử trên Kinmedai) |
 | 4. YouTube | Upload, hẹn lịch, bình luận, có bước duyệt | Chưa |
 
 Định hướng dài hạn: `docs/decisions/0006-product-direction.md`. Lớp AI tạo sinh: `docs/generative-proposal.md` (đã duyệt: local trước, API ngoài tuỳ chọn; làm sau giai đoạn 2b, trên máy chính).
