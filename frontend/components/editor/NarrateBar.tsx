@@ -40,6 +40,14 @@ export default function NarrateBar(p: Props) {
   const running = p.job && (p.job.status === "queued" || p.job.status === "running");
   const markLen = p.mark ? p.mark.end - p.mark.start : 0;
   const markOk = markLen >= MIN_SAMPLE && markLen <= MAX_SAMPLE;
+  // why "Lưu giọng" cannot be pressed yet, shown next to it (not only in the tooltip)
+  const voiceHint = !p.mark
+    ? "Đánh dấu vào (I) – ra (O) một đoạn 3–15 giây bạn nói rõ, không nhạc"
+    : !markOk
+      ? `Vùng đánh dấu dài ${formatMs(markLen)}: cần 3–15 giây`
+      : !voiceName.trim()
+        ? "Gõ tên cho giọng"
+        : null;
 
   async function saveVoice() {
     if (!p.mark) return;
@@ -121,6 +129,7 @@ export default function NarrateBar(p: Props) {
       >
         Lưu giọng từ vùng đánh dấu
       </button>
+      {voiceHint && <span className="muted">{voiceHint}</span>}
       <span style={{ flex: 1 }} />
       <button onClick={p.onClose}>Đóng</button>
     </div>
