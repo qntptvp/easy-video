@@ -3,8 +3,10 @@
 # Run again after moving the repo.
 #   powershell -ExecutionPolicy Bypass -File scripts\install-shortcut.ps1             # Postgres in Docker
 #   powershell -ExecutionPolicy Bypass -File scripts\install-shortcut.ps1 -NoDocker   # Postgres installed natively
+#   powershell -ExecutionPolicy Bypass -File scripts\install-shortcut.ps1 -Dev        # UI in dev mode (hot reload, more RAM)
+# By default the shortcut runs the UI in production mode (start.ps1 -Prod: less RAM).
 #   powershell -ExecutionPolicy Bypass -File scripts\install-shortcut.ps1 -Remove     # take them away
-param([switch]$NoDocker, [switch]$Remove)
+param([switch]$NoDocker, [switch]$Dev, [switch]$Remove)
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
@@ -14,7 +16,7 @@ $desktop = [Environment]::GetFolderPath("Desktop")  # also right when OneDrive m
 $wscript = Join-Path $env:SystemRoot "System32\wscript.exe"
 
 $items = @(
-    @{ File = "easy-video.lnk"; Args = "`"$launcher`"" + $(if ($NoDocker) { " -NoDocker" } else { "" });
+    @{ File = "easy-video.lnk"; Args = "`"$launcher`"" + $(if ($NoDocker) { " -NoDocker" } else { "" }) + $(if ($Dev) { "" } else { " -Prod" });
        Tip = "Bat easy-video (an), hoac mo trinh duyet neu dang chay" },
     @{ File = "Tat easy-video.lnk"; Args = "`"$launcher`" stop"; Tip = "Tat cac dich vu cua easy-video" }
 )

@@ -2,7 +2,8 @@
 # By default they run HIDDEN (no console windows); their output goes to data\logs\<name>.log and
 # their status is shown on the home page (projects list, box "He thong"). Stop: scripts\stop.ps1.
 #   powershell -ExecutionPolicy Bypass -File scripts\start.ps1            # frontend in dev mode
-#   powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -Prod      # build + next start (faster UI)
+#   powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -Prod      # production UI (~90 MB RAM instead of ~400+);
+#                                                                          rebuilt only when frontend code changed
 #   powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -NoDocker  # Postgres installed natively
 #   powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -Windows   # old way: one window each
 #   -Quiet (desktop shortcut, scripts\launch.vbs): already running -> just open the browser;
@@ -82,7 +83,26 @@ if (-not $NoDocker) {
     Write-Host "Postgres san sang."
 }
 
-$frontendCmd = if ($Prod) { "pnpm build && pnpm start" } else { "pnpm dev" }
+# production: build again only when a frontend source is newer than the last build
+function Test-FrontendBuildNeeded {
+    $stamp = Join-Path $Frontend ".next\BUILD_ID"
+    if (-not (Test-Path $stamp)) { return $true }
+    $built = (Get-Item $stamp).LastWriteTimeUtc
+    $sources = @("app", "components", "lib", "public") | ForEach-Object { Join-Path $Frontend $_ } | Where-Object { Test-Path $_ }
+    $files = @(Get-ChildItem $sources -Recurse -File -ErrorAction SilentlyContinue)
+    $files += @("package.json", "pnpm-lock.yaml", "next.config.ts", "tsconfig.json", ".env.local") |
+        ForEach-Object { Join-Path $Frontend $_ } | Where-Object { Test-Path $_ } | ForEach-Object { Get-Item $_ }
+    return [bool]($files | Where-Object { $_.LastWriteTimeUtc -gt $built } | Select-Object -First 1)
+}
+$frontendCmd = "pnpm dev"
+if ($Prod) {
+    if (Test-FrontendBuildNeeded) {
+        Write-Host "Giao dien co thay doi: build ban production (khoang 10-30 giay) ..."
+        $frontendCmd = "pnpm build && pnpm start"
+    } else {
+        $frontendCmd = "pnpm start"
+    }
+}
 $services = @(
     @{ Name = "api";        Dir = $Backend;  Cmd = "uv run alembic upgrade head && uv run uvicorn app.main:app --host 127.0.0.1 --port 8000" },
     @{ Name = "worker-cpu"; Dir = $Backend;  Cmd = "uv run python -m app.jobs.worker --queue cpu" },

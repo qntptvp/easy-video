@@ -167,9 +167,9 @@ Cập nhật mục này ngay khi các lệnh thật sự chạy được; không
 powershell -ExecutionPolicy Bypass -File scripts\setup.ps1            # Postgres bằng Docker
 powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -NoDocker  # Postgres cài sẵn trên máy
 # chạy tất cả (API + 2 worker + frontend), chạy ẩn, log ở data\logs\<tên>.log; trạng thái và log: trang Hệ thống (http://localhost:3000/system):
-powershell -ExecutionPolicy Bypass -File scripts\start.ps1   [-Prod] [-Windows: mỗi dịch vụ một cửa sổ như trước]
+powershell -ExecutionPolicy Bypass -File scripts\start.ps1   [-Prod: giao diện production, ~90 MB RAM thay vì ~400 MB, chỉ build lại khi code frontend đổi] [-Windows: mỗi dịch vụ một cửa sổ]
 powershell -ExecutionPolicy Bypass -File scripts\stop.ps1    # tắt các dịch vụ start.ps1 đã bật ẩn
-powershell -ExecutionPolicy Bypass -File scripts\install-shortcut.ps1   [-NoDocker] [-Remove]   # shortcut "easy-video" / "Tat easy-video" trên Desktop (chạy ẩn qua scripts\launch.vbs)
+powershell -ExecutionPolicy Bypass -File scripts\install-shortcut.ps1   [-NoDocker] [-Dev] [-Remove]   # shortcut "easy-video" / "Tat easy-video" trên Desktop (chạy ẩn qua scripts\launch.vbs)
 
 # chạy Postgres:            docker compose up -d --wait postgres
 # migration DB:             cd backend; uv run alembic upgrade head
