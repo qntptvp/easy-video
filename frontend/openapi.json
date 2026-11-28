@@ -521,6 +521,147 @@
         }
       }
     },
+    "/api/projects/{project_id}/timeline/scenes": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Timeline Scenes Route",
+        "description": "The shots on the main track (default: head), in timeline time: clips split at their\nscene changes. For looking at a video without speech, one frame per shot.",
+        "operationId": "timeline_scenes_route",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineScenesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project_id}/timeline/frame": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Timeline Frame Route",
+        "description": "A JPEG of the MAIN track at timeline time t_ms (no b-roll, overlays or captions).",
+        "operationId": "timeline_frame_route",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "t_ms",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "title": "T Ms"
+            }
+          },
+          {
+            "name": "width",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1280,
+              "minimum": 160,
+              "default": 512,
+              "title": "Width"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "404": {
+            "description": "no picture there"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{project_id}/timeline/events": {
       "get": {
         "tags": [
@@ -5342,6 +5483,69 @@
         ],
         "title": "TimelineHeadEvent",
         "description": "SSE `head` event: the project's current version changed (any editor or the agent)."
+      },
+      "TimelineScene": {
+        "properties": {
+          "start_ms": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Start Ms"
+          },
+          "end_ms": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "End Ms"
+          },
+          "clip_id": {
+            "type": "string",
+            "title": "Clip Id"
+          },
+          "asset_id": {
+            "type": "string",
+            "title": "Asset Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start_ms",
+          "end_ms",
+          "clip_id",
+          "asset_id"
+        ],
+        "title": "TimelineScene",
+        "description": "One shot as it is on a timeline (timeline time): a stretch of one main-track clip\nbetween scene changes (or the clip's own ends)."
+      },
+      "TimelineScenesOut": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "scenes": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineScene"
+            },
+            "type": "array",
+            "title": "Scenes"
+          },
+          "missing_asset_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Asset Ids",
+            "description": "Video clips whose asset has no scene analysis yet (one scene per clip)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "scenes",
+          "missing_asset_ids"
+        ],
+        "title": "TimelineScenesOut",
+        "description": "The shots of a timeline version, in timeline time (for the agent: what to look at)."
       },
       "TimelineStateOut": {
         "properties": {

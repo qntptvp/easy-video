@@ -6,11 +6,14 @@ fully visible in the history and undoable in one step.
 """
 
 from collections.abc import Mapping, Sequence
+from itertools import pairwise
 
 from app.schemas.analysis import (
     CaptionRule,
     FillerRule,
+    SceneAnalysis,
     SilenceRule,
+    TimelineScene,
     TranscriptAnalysis,
     TranscriptLine,
 )
@@ -313,3 +316,31 @@ def timeline_transcript(
             ))  # fmt: skip
     lines.sort(key=lambda x: (x.start_ms, x.end_ms))
     return lines
+
+
+def timeline_scenes(
+    tl: Timeline, scenes_by_asset: Mapping[str, SceneAnalysis], min_ms: int = 1000
+) -> list[TimelineScene]:
+    """The shots on the timeline's main track, in TIMELINE time, in order.
+
+    Each video clip is split at the scene changes of its asset that fall inside it; a clip
+    boundary is always a boundary too. Shots shorter than `min_ms` (flashes, fades) are merged
+    into the previous shot of the same clip. Clips without a picture are left out; a clip
+    whose asset has no scene analysis is one shot.
+    """
+    out: list[TimelineScene] = []
+    for p in tl.placed():
+        c = p.clip
+        if not tl.assets[c.asset_id].has_video:
+            continue
+        sa = scenes_by_asset.get(c.asset_id)
+        cuts = sorted({p.start_ms + t - c.in_ms for t in (sa.cuts_ms if sa else ())
+                       if c.in_ms < t < c.out_ms})  # fmt: skip
+        bounds = [p.start_ms]
+        for t in cuts:
+            if t - bounds[-1] >= min_ms and p.end_ms - t >= min_ms:
+                bounds.append(t)
+        bounds.append(p.end_ms)
+        out += [TimelineScene(start_ms=a, end_ms=b, clip_id=c.id, asset_id=c.asset_id)
+                for a, b in pairwise(bounds)]  # fmt: skip
+    return out

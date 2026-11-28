@@ -21,6 +21,8 @@ from typing import Any, TypeVar, get_args
 import httpx
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.mcpserver.utilities.types import Image
+from mcp_types import TextContent
 from pydantic import TypeAdapter
 
 from app.schemas.operations import Operation
@@ -29,6 +31,7 @@ from app.schemas.timeline import Timeline
 API_URL = os.environ.get("EASYVIDEO_API_URL", "http://127.0.0.1:8000")
 MAX_OPS = 50  # per apply_ops call: big edits are split, so each step stays reviewable
 MAX_LIST = 400  # lines/captions returned at once
+MAX_FRAMES = 12  # pictures per get_frames call (each costs the model ~300 tokens at 512 px)
 
 INSTRUCTIONS = """\
 Tools of the easy-video editor. Times are in milliseconds of TIMELINE time unless stated.
@@ -236,6 +239,50 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
             }
 
         return await logged("get_transcript", params, run, project_id=project_id)
+
+    @server.tool()
+    async def get_scenes(project_id: str) -> dict[str, Any]:
+        """The shots on the main track, in timeline time (clips split at scene changes). For a
+        video without speech: look at a frame of each shot (get_frames) to see what happens."""
+
+        async def run() -> dict[str, Any]:
+            sc = await api.call("GET", f"/api/projects/{project_id}/timeline/scenes")
+            scenes = [
+                {**s, "at": f"{_ms(s['start_ms'])}–{_ms(s['end_ms'])}",
+                 "middle_ms": (s["start_ms"] + s["end_ms"]) // 2}
+                for s in sc["scenes"]
+            ]  # fmt: skip
+            return {"version": sc["version"], "missing_scene_analysis": sc["missing_asset_ids"],
+                    "scenes": scenes[:MAX_LIST], "truncated": len(scenes) > MAX_LIST}  # fmt: skip
+
+        return await logged("get_scenes", {"project_id": project_id}, run, project_id=project_id)
+
+    @server.tool()
+    async def get_frames(
+        project_id: str, times_ms: list[int], width: int = 512
+    ) -> list[TextContent | Image]:
+        """Pictures of the main track at the given timeline times (at most 12 per call), each
+        after a line naming its time. Only the main clip is shown: no b-roll, overlays or
+        captions. width 160-1280 px; 512 is enough to see what happens."""
+        params = {"project_id": project_id, "times_ms": times_ms, "width": width}
+
+        async def run() -> list[TextContent | Image]:
+            if not times_ms:
+                raise ToolError("times_ms is empty")
+            if len(times_ms) > MAX_FRAMES:
+                raise ToolError(f"at most {MAX_FRAMES} frames per call; split the request")
+            out: list[TextContent | Image] = []
+            for t in times_ms:
+                r = await client.get(f"/api/projects/{project_id}/timeline/frame",
+                                     params={"t_ms": t, "width": width})  # fmt: skip
+                if r.status_code != 200:
+                    out.append(TextContent(type="text", text=f"{_ms(t)}: {_detail(r)}"))
+                    continue
+                out.append(TextContent(type="text", text=f"Khung hình lúc {_ms(t)} ({t} ms):"))
+                out.append(Image(data=r.content, format="jpeg"))
+            return out
+
+        return await logged("get_frames", params, run, project_id=project_id)
 
     @server.tool()
     async def get_captions(

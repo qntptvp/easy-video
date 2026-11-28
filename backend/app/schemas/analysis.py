@@ -82,6 +82,16 @@ class TranscriptLine(_M):
     unsure: list[str] = Field(description="Words Whisper was not confident about")
 
 
+class TimelineScene(_M):
+    """One shot as it is on a timeline (timeline time): a stretch of one main-track clip
+    between scene changes (or the clip's own ends)."""
+
+    start_ms: int = Field(ge=0)
+    end_ms: int = Field(gt=0)
+    clip_id: str
+    asset_id: str
+
+
 class TranscriptAnalysis(_M):
     """Speech-to-text of one asset (faster-whisper), in SOURCE time.
 

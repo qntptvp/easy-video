@@ -3,17 +3,18 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.actor import Actor
 from app.db import get_session, get_sessionmaker
 from app.jobs.queue import new_job
-from app.models import AgentAction, Job, Project, TimelineVersion
+from app.models import AgentAction, AssetAnalysis, Job, Project, TimelineVersion
 from app.operations import OperationError
-from app.operations.planners import timeline_transcript
+from app.operations.planners import timeline_scenes, timeline_transcript
+from app.schemas.analysis import SceneAnalysis
 from app.schemas.api import (
     AnalysisMissingOut,
     CaptionsFromTranscriptIn,
@@ -30,6 +31,7 @@ from app.schemas.api import (
     SilenceCutIn,
     SilenceCutOut,
     TimelineHeadEvent,
+    TimelineScenesOut,
     TimelineStateOut,
     TimelineTranscriptOut,
     TranscriptMissingOut,
@@ -37,7 +39,8 @@ from app.schemas.api import (
     VersionOut,
 )
 from app.schemas.operations import OperationBatch
-from app.services import captions, filler_cut, shorts, silence_cut
+from app.schemas.timeline import Timeline
+from app.services import captions, filler_cut, frames, shorts, silence_cut
 from app.services import timeline_service as ts
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -190,6 +193,58 @@ async def timeline_transcript_route(
     return TimelineTranscriptOut(
         version=v, lines=timeline_transcript(tl, found), missing_asset_ids=missing
     )
+
+
+async def _timeline_at(
+    session: AsyncSession, project_id: uuid.UUID, version: int | None
+) -> tuple[int, Timeline]:
+    project = await _project(session, project_id)
+    v = version if version is not None else project.head_version
+    tl = await ts.get_version(session, project_id, v)
+    if tl is None:
+        raise HTTPException(404, "version not found")
+    return v, tl
+
+
+@router.get("/{project_id}/timeline/scenes", response_model=TimelineScenesOut)
+async def timeline_scenes_route(
+    project_id: uuid.UUID, session: Session, version: int | None = None
+) -> TimelineScenesOut:
+    """The shots on the main track (default: head), in timeline time: clips split at their
+    scene changes. For looking at a video without speech, one frame per shot."""
+    v, tl = await _timeline_at(session, project_id, version)
+    ids = sorted({c.asset_id for c in tl.main.clips if tl.assets[c.asset_id].has_video})
+    rows = await session.scalars(
+        select(AssetAnalysis).where(AssetAnalysis.asset_id.in_(ids), AssetAnalysis.kind == "scenes")
+    )
+    found = {r.asset_id: SceneAnalysis.model_validate(r.data) for r in rows}
+    stills = {a for a in ids if tl.assets[a].still}
+    return TimelineScenesOut(
+        version=v,
+        scenes=timeline_scenes(tl, found),
+        missing_asset_ids=[a for a in ids if a not in found and a not in stills],
+    )
+
+
+@router.get(
+    "/{project_id}/timeline/frame",
+    response_class=FileResponse,
+    responses={200: {"content": {"image/jpeg": {}}}, 404: {"description": "no picture there"}},
+)
+async def timeline_frame_route(
+    project_id: uuid.UUID,
+    session: Session,
+    t_ms: Annotated[int, Query(ge=0)],
+    width: Annotated[int, Query(ge=frames.MIN_WIDTH, le=frames.MAX_WIDTH)] = 512,
+    version: int | None = None,
+) -> FileResponse:
+    """A JPEG of the MAIN track at timeline time t_ms (no b-roll, overlays or captions)."""
+    _, tl = await _timeline_at(session, project_id, version)
+    try:
+        path = await frames.timeline_frame(session, tl, t_ms, width)
+    except frames.FrameError as e:
+        raise HTTPException(404, str(e)) from e
+    return FileResponse(path, media_type="image/jpeg")
 
 
 @router.get(

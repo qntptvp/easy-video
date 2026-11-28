@@ -135,6 +135,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/timeline/scenes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Timeline Scenes Route
+         * @description The shots on the main track (default: head), in timeline time: clips split at their
+         *     scene changes. For looking at a video without speech, one frame per shot.
+         */
+        get: operations["timeline_scenes_route"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project_id}/timeline/frame": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Timeline Frame Route
+         * @description A JPEG of the MAIN track at timeline time t_ms (no b-roll, overlays or captions).
+         */
+        get: operations["timeline_frame_route"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/timeline/events": {
         parameters: {
             query?: never;
@@ -2138,6 +2179,36 @@ export interface components {
              */
             summary: string | null;
         };
+        /**
+         * TimelineScene
+         * @description One shot as it is on a timeline (timeline time): a stretch of one main-track clip
+         *     between scene changes (or the clip's own ends).
+         */
+        TimelineScene: {
+            /** Start Ms */
+            start_ms: number;
+            /** End Ms */
+            end_ms: number;
+            /** Clip Id */
+            clip_id: string;
+            /** Asset Id */
+            asset_id: string;
+        };
+        /**
+         * TimelineScenesOut
+         * @description The shots of a timeline version, in timeline time (for the agent: what to look at).
+         */
+        TimelineScenesOut: {
+            /** Version */
+            version: number;
+            /** Scenes */
+            scenes: components["schemas"]["TimelineScene"][];
+            /**
+             * Missing Asset Ids
+             * @description Video clips whose asset has no scene analysis yet (one scene per clip)
+             */
+            missing_asset_ids: string[];
+        };
         /** TimelineStateOut */
         TimelineStateOut: {
             /**
@@ -2974,6 +3045,81 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TimelineTranscriptOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    timeline_scenes_route: {
+        parameters: {
+            query?: {
+                version?: number | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineScenesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    timeline_frame_route: {
+        parameters: {
+            query: {
+                t_ms: number;
+                width?: number;
+                version?: number | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description no picture there */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -58,3 +58,15 @@ Chọn 3–5 đoạn dài 30–60 giây, mỗi đoạn tự đứng được: c�
 - chapter theo định dạng YouTube: dòng đầu tiên là `00:00`, mỗi chương dài ít nhất 10 giây, dùng thời gian của **timeline hiện tại** (đúng với bản sẽ render).
 
 Việc này chỉ trả lời bằng văn bản, không sửa timeline. Nhắc người dùng rằng nếu cắt thêm sau đó thì phải tạo lại chapter.
+
+### N1. Viết lời cho video không tiếng
+
+Dùng khi video không có lời nói (`get_transcript` trống, hoặc người dùng nói video quay không tiếng). Lời bạn viết thành **phụ đề thường**; sau này có thể đọc thành giọng nói.
+
+1. `get_scenes` lấy các cảnh (thời gian timeline, có `middle_ms`). Nếu `missing_scene_analysis` khác rỗng thì báo người dùng chạy phân tích trong editor trước.
+2. `get_frames` xem 1–3 khung mỗi cảnh (cảnh dài thì lấy đầu, giữa, cuối), tối đa 12 ảnh mỗi lần. Chỉ thấy clip chính, không thấy b-roll hay chữ chèn.
+3. Viết lời **chỉ dựa vào những gì thấy trong hình**. Không chắc là món gì, nguyên liệu gì thì hỏi người dùng, đừng đoán. Dùng `get_glossary` để viết đúng tên món của kênh.
+4. Độ dài: đọc thong thả khoảng **4–5 âm tiết mỗi giây**. Một phụ đề dài 1,5–6 giây, tối đa khoảng 2 dòng. Cảnh dài thì chia nhiều câu; cảnh ngắn hơn 1,5 giây thì gộp lời với cảnh bên cạnh. Chừa khoảng nghỉ 0,2–0,5 giây giữa các câu.
+5. Giọng văn của kênh: thân mật, xưng "mình", câu ngắn, nói việc đang làm và mẹo ("Mình đánh vẩy từ đuôi lên đầu cho nhanh nhé").
+6. Thêm bằng `add_caption {at_ms, duration_ms, text}`, mỗi lần `apply_ops` tối đa 50 câu. Nếu project **đã có phụ đề** thì hỏi trước: thay hết (`clear_captions`) hay chỉ thêm vào chỗ trống.
+7. Tóm tắt: số câu, tổng thời lượng có lời, các chỗ bạn không chắc. Người dùng xem trong editor và sửa chữ như phụ đề thường.

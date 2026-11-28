@@ -13,6 +13,7 @@ from app.schemas.analysis import (
     SilenceRule,
     SpeechAnalysis,
     ThumbnailSheet,
+    TimelineScene,
     TranscriptAnalysis,
     TranscriptLine,
     TranscriptParams,
@@ -214,6 +215,16 @@ class AssetUsageProject(BaseModel):
 class AssetUsageOut(BaseModel):
     projects: list[AssetUsageProject]
     deletable: bool = Field(description="True when no timeline version anywhere uses the asset")
+
+
+class TimelineScenesOut(BaseModel):
+    """The shots of a timeline version, in timeline time (for the agent: what to look at)."""
+
+    version: int
+    scenes: list[TimelineScene]
+    missing_asset_ids: list[str] = Field(
+        description="Video clips whose asset has no scene analysis yet (one scene per clip)"
+    )
 
 
 class TimelineTranscriptOut(BaseModel):
