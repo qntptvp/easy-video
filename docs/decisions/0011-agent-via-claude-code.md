@@ -18,7 +18,7 @@ Claude Code vốn có quyền chạy lệnh và đọc/ghi file. `scripts\agent.
 1. `--tools=`: không có công cụ có sẵn nào (không shell, không đọc/ghi file, không web).
 2. `--strict-mcp-config --mcp-config <file>`: chỉ có MCP server `easyvideo`. `ENABLE_CLAUDEAI_MCP_SERVERS=false`: không có các connector của claude.ai.
 3. `--allowedTools mcp__easyvideo`: gọi tool của app không phải hỏi quyền từng lần.
-4. Thư mục làm việc nằm **ngoài repo** (`%LOCALAPPDATA%\easy-video-agent`), để Claude Code không nạp `CLAUDE.md` dành cho lập trình viên. Hướng dẫn vai trò lấy từ `agent/CLAUDE.md`, chép sang mỗi lần mở.
+4. Thư mục làm việc nằm **ngoài repo** (`%LOCALAPPDATA%\easy-video-agent`), để Claude Code không nạp `CLAUDE.md` dành cho lập trình viên. Hướng dẫn vai trò lấy từ `agent/CLAUDE.md`, chép sang mỗi lần mở thành `role.md` và nạp bằng `--append-system-prompt-file`. Claude Code **không** tự nạp CLAUDE.md trong thư mục này (phát hiện 2026-11-28: trước bản sửa, trợ lý chạy không có hướng dẫn vai trò, kể cả quy tắc hỏi trước khi cắt nhiều).
 5. Lớp thứ hai: `agent/settings.json` cấm Bash, Read, Edit, Write…
 
 Đã kiểm tra (2026-11-28): agent chỉ thấy đúng 14 tool `mcp__easyvideo__*`; yêu cầu chạy `dir` hay đọc file đều không làm được.

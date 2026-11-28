@@ -25,10 +25,14 @@ try {
     Fail "API chua chay o $ApiUrl. Chay scripts\start.ps1 truoc."
 }
 
-# the workspace: role (CLAUDE.md), permissions, MCP config. Rewritten every start so changes in
-# the repo's agent\ folder apply. Outside the repo, so the developer CLAUDE.md is not loaded.
+# the workspace: role, permissions, MCP config. Rewritten every start so changes in the repo's
+# agent\ folder apply. Outside the repo, so the developer CLAUDE.md is not loaded.
+# The role goes in through --append-system-prompt-file: Claude Code does NOT pick up a CLAUDE.md
+# in this folder (checked 2026-11-28, v2.1.332), so it is copied as role.md instead.
 New-Item -ItemType Directory -Force (Join-Path $Work ".claude") | Out-Null
-Copy-Item (Join-Path $Root "agent\CLAUDE.md") (Join-Path $Work "CLAUDE.md") -Force
+$role = Join-Path $Work "role.md"
+Copy-Item (Join-Path $Root "agent\CLAUDE.md") $role -Force
+Remove-Item (Join-Path $Work "CLAUDE.md") -ErrorAction SilentlyContinue  # from older versions
 Copy-Item (Join-Path $Root "agent\settings.json") (Join-Path $Work ".claude\settings.json") -Force
 $mcp = @{
     mcpServers = @{
@@ -47,7 +51,8 @@ $env:ENABLE_CLAUDEAI_MCP_SERVERS = "false"  # no claude.ai connectors (Gmail, Dr
 $cli = @(
     "--tools=",                    # no built-in tools at all
     "--strict-mcp-config", "--mcp-config", $mcpPath,
-    "--allowedTools", "mcp__easyvideo"
+    "--allowedTools", "mcp__easyvideo",
+    "--append-system-prompt-file", $role
 )
 Push-Location $Work
 try {
