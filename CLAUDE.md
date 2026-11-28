@@ -104,7 +104,7 @@ frontend/
   lib/api-types.ts # SINH TỰ ĐỘNG bằng `pnpm gen:api`, không sửa tay
 agent/            # CLAUDE.md + settings.json của agent, scripts/agent.ps1 chép sang thư mục làm việc ngoài repo
 .claude/skills/    # editor-ui (quy tắc giao diện), frontend-design, web-design-guidelines (chép từ laguagu/claude-code-nextjs-skills)
-scripts/           # setup.ps1, start.ps1, stop.ps1 (services.ps1: hàm dùng chung), agent.ps1
+scripts/           # setup.ps1, start.ps1, stop.ps1 (services.ps1: hàm dùng chung), launch.vbs + install-shortcut.ps1, agent.ps1
 docs/
   legacy-notes.md
   timeline-schema.md
@@ -169,6 +169,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -NoDocker  # Postgres
 # chạy tất cả (API + 2 worker + frontend), chạy ẩn, log ở data\logs\<tên>.log; trạng thái và log: khung "Hệ thống" ở trang danh sách project:
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1   [-Prod] [-Windows: mỗi dịch vụ một cửa sổ như trước]
 powershell -ExecutionPolicy Bypass -File scripts\stop.ps1    # tắt các dịch vụ start.ps1 đã bật ẩn
+powershell -ExecutionPolicy Bypass -File scripts\install-shortcut.ps1   [-NoDocker] [-Remove]   # shortcut "easy-video" / "Tat easy-video" trên Desktop (chạy ẩn qua scripts\launch.vbs)
 
 # chạy Postgres:            docker compose up -d --wait postgres
 # migration DB:             cd backend; uv run alembic upgrade head

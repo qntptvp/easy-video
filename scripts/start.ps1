@@ -5,7 +5,9 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -Prod      # build + next start (faster UI)
 #   powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -NoDocker  # Postgres installed natively
 #   powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -Windows   # old way: one window each
-param([switch]$Prod, [switch]$NoDocker, [switch]$Windows)
+#   -Quiet (desktop shortcut, scripts\launch.vbs): already running -> just open the browser;
+#          errors in a message box (there is no console to read them)
+param([switch]$Prod, [switch]$NoDocker, [switch]$Windows, [switch]$Quiet)
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
@@ -14,9 +16,29 @@ $Frontend = Join-Path $Root "frontend"
 . (Join-Path $PSScriptRoot "services.ps1")
 
 function Fail($msg) {
-    Write-Host ""
-    Write-Host "LOI: $msg" -ForegroundColor Red
+    if ($Quiet) {
+        Add-Type -AssemblyName System.Windows.Forms
+        [System.Windows.Forms.MessageBox]::Show("Khong bat duoc easy-video:`n`n$msg", "easy-video", "OK", "Error") | Out-Null
+    } else {
+        Write-Host ""
+        Write-Host "LOI: $msg" -ForegroundColor Red
+    }
     exit 1
+}
+
+function Test-Url($url) {
+    try {
+        Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 3 | Out-Null
+        return $true
+    } catch {
+        return $false
+    }
+}
+
+# from the shortcut: if it already runs, only open it
+if ($Quiet -and (Test-Path (Get-EasyVideoRunFile $Root)) -and (Test-Url "http://127.0.0.1:8000/api/system") -and (Test-Url "http://localhost:3000")) {
+    Start-Process "http://localhost:3000"
+    exit 0
 }
 
 function Test-DockerReady {
@@ -95,14 +117,13 @@ if ($Windows) {
 }
 
 Write-Host "Dang cho API va frontend ..."
-$deadline = (Get-Date).AddSeconds(90)
+$deadline = (Get-Date).AddSeconds(120)
+$ready = $false
 while ((Get-Date) -lt $deadline) {
-    try {
-        Invoke-WebRequest "http://127.0.0.1:8000/api/system" -UseBasicParsing -TimeoutSec 2 | Out-Null
-        Invoke-WebRequest "http://localhost:3000" -UseBasicParsing -TimeoutSec 5 | Out-Null
-        break
-    } catch {
-        Start-Sleep -Seconds 2
-    }
+    if ((Test-Url "http://127.0.0.1:8000/api/system") -and (Test-Url "http://localhost:3000")) { $ready = $true; break }
+    Start-Sleep -Seconds 2
+}
+if (-not $ready -and -not $Windows) {
+    Fail "API hoac giao dien chua chay sau 2 phut. Xem log trong $(Get-EasyVideoLogDir $Root) (api.log, frontend.log)."
 }
 Start-Process "http://localhost:3000"
