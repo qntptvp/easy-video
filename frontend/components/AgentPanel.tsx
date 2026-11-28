@@ -5,8 +5,6 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api, errorMessage, type Project, type Schemas } from "@/lib/api";
 
-import AgentChat from "./AgentChat";
-
 type Action = Schemas["AgentActionOut"];
 
 const COMMAND = "powershell -ExecutionPolicy Bypass -File scripts\\agent.ps1";
@@ -28,7 +26,7 @@ const READ_TOOLS = new Set([
 const time = (iso: string) =>
   new Date(iso).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
 
-/** "Trợ lý": how to open the assistant (Claude Code, decision 0011) and everything it did. */
+/** "Trợ lý": where the assistant is (the editor's chat, or a terminal) and everything it did. */
 export default function AgentPanel() {
   const [actions, setActions] = useState<Action[] | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -61,26 +59,12 @@ export default function AgentPanel() {
 
   return (
     <div className="list">
-      <section className="card" aria-labelledby="agent-chat">
-        <div className="row">
-          <h2 id="agent-chat" style={{ marginRight: "auto" }}>
-            Trò chuyện với trợ lý
-          </h2>
-          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Project đang làm">
-            <option value="">Chưa chọn project</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
+      <section className="card agent-how" aria-labelledby="agent-how">
+        <h2 id="agent-how">Trợ lý</h2>
         <p className="muted">
           Trợ lý là Claude Code của bạn (dùng hạn mức gói Claude), chỉ dùng được các thao tác của app: không chạy lệnh,
-          không đọc file. Chọn project để trợ lý biết đang làm việc với video nào; trong editor bấm nút Trợ lý trên đầu
-          trang.
+          không đọc file. Để nhờ trợ lý, mở một project rồi bấm nút <strong>Trợ lý</strong> trên đầu trang editor.
         </p>
-        <AgentChat key={projectId || "all"} projectId={projectId || undefined} />
       </section>
 
       <details className="card agent-how">
@@ -105,6 +89,14 @@ export default function AgentPanel() {
           <h2 id="agent-log" style={{ marginRight: "auto" }}>
             Trợ lý đã làm gì
           </h2>
+          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Lọc theo project">
+            <option value="">Mọi project</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
           <label className="row">
             <input type="checkbox" checked={showReads} onChange={(e) => setShowReads(e.target.checked)} />
             cả lượt chỉ đọc
