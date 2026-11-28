@@ -14,6 +14,7 @@ import {
 import { useRef, useState } from "react";
 
 import { api, errorMessage, posterUrl, uploadAsset, type Asset, type Job, type Schemas } from "@/lib/api";
+import { filterAssets, isFiltered, NO_FILTER, type AssetFilter } from "@/lib/asset-filter";
 import { ASSET_DRAG } from "@/lib/dnd";
 import { formatMs } from "@/lib/timeline-math";
 
@@ -36,12 +37,14 @@ type Props = {
   onAddOverlay: (assetId: string) => void;
   onError: (msg: string) => void;
   hidden?: boolean;
+  usedIds: ReadonlySet<string>; // assets in the open project's timeline (filter "Trong project này")
 };
 
 export default function AssetPanel(p: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploads, setUploads] = useState<{ name: string; progress: number }[]>([]);
   const [showHidden, setShowHidden] = useState(false);
+  const [filter, setFilter] = useState<AssetFilter>(NO_FILTER);
 
   async function upload(files: FileList | null) {
     if (!files) return;
@@ -68,8 +71,10 @@ export default function AssetPanel(p: Props) {
     p.onChanged();
   }
 
-  const visible = p.assets.filter((a) => !a.hidden);
-  const hidden = p.assets.filter((a) => a.hidden);
+  const shown = filterAssets(p.assets, filter, p.usedIds);
+  const visible = shown.filter((a) => !a.hidden);
+  const hidden = shown.filter((a) => a.hidden);
+  const filtered = isFiltered(filter);
 
   return (
     <aside className="panel lib" hidden={p.hidden}>
@@ -97,6 +102,53 @@ export default function AssetPanel(p: Props) {
         />
       </div>
 
+      <div className="lib-filter">
+        <input
+          type="search"
+          value={filter.query}
+          onChange={(e) => setFilter((f) => ({ ...f, query: e.target.value }))}
+          onKeyDown={(e) => e.key === "Escape" && setFilter((f) => ({ ...f, query: "" }))}
+          placeholder="Tìm theo tên… (không cần dấu)"
+          aria-label="Tìm file trong thư viện"
+        />
+        <div className="row">
+          <div className="seg" role="group" aria-label="Phạm vi">
+            <button
+              aria-pressed={filter.scope === "all"}
+              onClick={() => setFilter((f) => ({ ...f, scope: "all" }))}
+              title="Mọi file trong thư viện (dùng chung cho mọi project)"
+            >
+              Tất cả
+            </button>
+            <button
+              aria-pressed={filter.scope === "project"}
+              onClick={() => setFilter((f) => ({ ...f, scope: "project" }))}
+              title="Chỉ các file đang dùng trên timeline của project này"
+            >
+              Trong project ({p.usedIds.size})
+            </button>
+          </div>
+          <select
+            value={filter.kind}
+            onChange={(e) => setFilter((f) => ({ ...f, kind: e.target.value as AssetFilter["kind"] }))}
+            aria-label="Loại file"
+          >
+            <option value="any">Mọi loại</option>
+            <option value="video">Video</option>
+            <option value="audio">Âm thanh</option>
+            <option value="image">Ảnh</option>
+          </select>
+        </div>
+        {filtered && (
+          <div className="muted lib-filter-note">
+            {visible.length} file khớp
+            <button className="link-btn" onClick={() => setFilter(NO_FILTER)}>
+              Bỏ lọc
+            </button>
+          </div>
+        )}
+      </div>
+
       {uploads.map((u) => (
         <div key={u.name} className="asset">
           <div className="asset-name">{u.name}</div>
@@ -116,6 +168,8 @@ export default function AssetPanel(p: Props) {
           )}
         </AssetCard>
       ))}
+
+      {filtered && !visible.length && !hidden.length && <p className="muted">Không có file nào khớp.</p>}
 
       {hidden.length > 0 && (
         <button

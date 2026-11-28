@@ -418,6 +418,7 @@ export default function Editor({ projectId }: { projectId: string }) {
   const placed = useMemo(() => placeClips(timeline?.main.clips ?? []), [timeline]);
   const duration = state?.duration_ms ?? 0;
   const assetMap = useMemo(() => new Map(assets.map((a) => [a.id, a])), [assets]);
+  const usedAssetIds = useMemo(() => new Set(Object.keys(timeline?.assets ?? {})), [timeline]);
   const selected = placed.find((p) => p.clip.id === selectedId);
   const placedCaptions = useMemo(() => placeCaptions(timeline?.captions?.items ?? [], placed), [timeline, placed]);
   const shownCaption = captionAt(placedCaptions, playhead);
@@ -1173,6 +1174,7 @@ export default function Editor({ projectId }: { projectId: string }) {
       <AssetPanel
         hidden={!layout.libOpen || layout.leftTab !== "library"}
         assets={assets}
+        usedIds={usedAssetIds}
         ingestJobs={ingestJobs}
         analyzeJobs={analyzeJobs}
         onChanged={() => void loadAssets()}
