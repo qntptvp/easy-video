@@ -1,6 +1,6 @@
 # Start API, cpu worker, gpu worker and the frontend.
 # By default they run HIDDEN (no console windows); their output goes to data\logs\<name>.log and
-# their status is shown in the editor (button "He thong" in the top bar). Stop: scripts\stop.ps1.
+# their status is shown on the home page (projects list, box "He thong"). Stop: scripts\stop.ps1.
 #   powershell -ExecutionPolicy Bypass -File scripts\start.ps1            # frontend in dev mode
 #   powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -Prod      # build + next start (faster UI)
 #   powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -NoDocker  # Postgres installed natively
@@ -91,7 +91,7 @@ if ($Windows) {
     }
     Save-EasyVideoServices $Root $started
     Write-Host "Da bat an 4 dich vu. Log: $logs"
-    Write-Host "Trang thai: nut 'He thong' tren editor. Tat: powershell -ExecutionPolicy Bypass -File scripts\stop.ps1"
+    Write-Host "Trang thai va log: o 'He thong' tren trang danh sach project. Tat: powershell -ExecutionPolicy Bypass -File scripts\stop.ps1"
 }
 
 Write-Host "Dang cho API va frontend ..."

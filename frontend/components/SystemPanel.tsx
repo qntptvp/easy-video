@@ -42,7 +42,8 @@ function Row({ ok, name, children }: { ok: boolean | null; name: string; childre
   );
 }
 
-/** "Hệ thống": the services on this machine (API, workers, Postgres, GPU, TTS) and their logs. */
+/** "Hệ thống" on the home page: the services on this machine (API, workers, Postgres, GPU, TTS)
+ * and their logs. The editor only shows a warning link here when something is down. */
 export default function SystemPanel() {
   const [sys, setSys] = useState<System | null>(null);
   const [down, setDown] = useState<string | null>(null);
@@ -106,8 +107,8 @@ export default function SystemPanel() {
   };
 
   return (
-    <div className="system-panel">
-      <strong>Hệ thống</strong>
+    <section className="card system-panel" aria-labelledby="system-title">
+      <h2 id="system-title">Hệ thống</h2>
       {down ? (
         <p className="error">{down}. Chạy lại scripts\start.ps1.</p>
       ) : (
@@ -155,6 +156,6 @@ export default function SystemPanel() {
           {(lines ?? []).join("\n") || "…"}
         </pre>
       )}
-    </div>
+    </section>
   );
 }

@@ -166,7 +166,7 @@ Cập nhật mục này ngay khi các lệnh thật sự chạy được; không
 # cài đặt lần đầu (Windows, chạy lại được):
 powershell -ExecutionPolicy Bypass -File scripts\setup.ps1            # Postgres bằng Docker
 powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -NoDocker  # Postgres cài sẵn trên máy
-# chạy tất cả (API + 2 worker + frontend), chạy ẩn, log ở data\logs\<tên>.log; trạng thái: nút "Hệ thống" trên editor:
+# chạy tất cả (API + 2 worker + frontend), chạy ẩn, log ở data\logs\<tên>.log; trạng thái và log: khung "Hệ thống" ở trang danh sách project:
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1   [-Prod] [-Windows: mỗi dịch vụ một cửa sổ như trước]
 powershell -ExecutionPolicy Bypass -File scripts\stop.ps1    # tắt các dịch vụ start.ps1 đã bật ẩn
 

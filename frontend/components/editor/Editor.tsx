@@ -8,7 +8,6 @@ import {
   Download,
   FileText,
   FolderOpen,
-  Activity,
   Keyboard,
   PanelRight,
   Maximize,
@@ -32,7 +31,7 @@ import CaptionOverlay from "./CaptionOverlay";
 import CaptionsPanel from "./CaptionsPanel";
 import FillerCutBar from "./FillerCutBar";
 import NarrateBar, { type Narration, type TTSStatus, type Voice } from "./NarrateBar";
-import SystemPanel, { systemHealthy } from "./SystemPanel";
+import { systemHealthy } from "@/components/SystemPanel";
 import Inspector, { type Selection } from "./Inspector";
 import OverlayLayer from "./OverlayLayer";
 import PreviewFrame from "./PreviewFrame";
@@ -473,7 +472,7 @@ export default function Editor({ projectId }: { projectId: string }) {
         .then(({ error }) => (error ? notify(errorMessage(error)) : void loadJobs())),
     [notify, loadJobs],
   );
-  // the dot on the "Hệ thống" button: are the API, Postgres and both workers up?
+  // a warning in the top bar when the API, Postgres or a worker is down (details: home page)
   useEffect(() => {
     const check = () =>
       api.GET("/api/system").then(
@@ -1018,23 +1017,12 @@ export default function Editor({ projectId }: { projectId: string }) {
           <Redo2 size={15} aria-hidden="true" /> Làm lại
         </button>
         <span style={{ flex: 1 }} />
-        <Menu
-          label={
-            healthy === false
-              ? "Hệ thống: có dịch vụ không chạy — bấm để xem"
-              : "Hệ thống: trạng thái API, worker, GPU và log"
-          }
-          trigger={
-            <>
-              <Activity size={16} aria-hidden="true" />
-              {healthy !== null && <span className={`dot ${healthy ? "dot-ok" : "dot-bad"}`} aria-hidden="true" />}
-            </>
-          }
-          align="end"
-          popClassName="system-pop"
-        >
-          <SystemPanel />
-        </Menu>
+        {healthy === false && (
+          <Link href="/" className="sys-warn" title="Xem trạng thái và log ở trang danh sách project (Hệ thống)">
+            <span className="dot dot-bad" aria-hidden="true" />
+            Có dịch vụ không chạy
+          </Link>
+        )}
         <Menu label="Phím tắt" trigger={<Keyboard size={16} aria-hidden="true" />} align="end" popClassName="keys-pop">
           <table className="keys">
             <tbody>

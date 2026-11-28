@@ -49,7 +49,7 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 ```
 
 `setup.ps1`: kiểm tra công cụ → tạo `.env` và `frontend\.env.local` nếu chưa có → `uv sync` → `pnpm install` → bật Postgres (Docker) → `alembic upgrade head`.
-`start.ps1`: bật ẩn 4 dịch vụ (API :8000, worker cpu, worker gpu, frontend :3000), ghi log vào `data\logs\<tên>.log`, rồi mở trình duyệt. Trạng thái và log xem ở nút **Hệ thống** (biểu tượng nhịp tim) trên editor; tắt bằng `scripts\stop.ps1`. Muốn mỗi dịch vụ một cửa sổ như trước: `start.ps1 -Windows`.
+`start.ps1`: bật ẩn 4 dịch vụ (API :8000, worker cpu, worker gpu, frontend :3000), ghi log vào `data\logs\<tên>.log`, rồi mở trình duyệt. Trạng thái và log xem ở khung **Hệ thống** trên trang danh sách project (editor chỉ hiện cảnh báo đỏ khi có dịch vụ không chạy); tắt bằng `scripts\stop.ps1`. Muốn mỗi dịch vụ một cửa sổ như trước: `start.ps1 -Windows`.
 
 ### Nếu không dùng Docker mà dùng Postgres cài sẵn
 

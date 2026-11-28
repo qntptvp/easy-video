@@ -1737,11 +1737,35 @@ button svg {
   background: color-mix(in srgb, var(--danger) 35%, transparent);
 }
 
-/* ---------- "Hệ thống" panel (services on this machine) ---------- */
-.system-pop {
-  width: 560px;
-  max-width: calc(100vw - 16px);
-  padding: var(--sp-3);
+/* ---------- home: projects + "Hệ thống" (services on this machine) ---------- */
+.page.home {
+  max-width: 1280px;
+}
+
+.home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 520px);
+  gap: var(--sp-4);
+  align-items: start;
+}
+
+@media (max-width: 1000px) {
+  .home-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.system-panel h2 {
+  font-size: var(--fs-lg);
+  margin: 0;
+}
+
+.sys-warn {
+  display: inline-flex;
+  align-items: center;
+  color: var(--danger);
+  font-size: var(--fs);
+  margin-right: var(--sp-2);
 }
 
 .system-table {
