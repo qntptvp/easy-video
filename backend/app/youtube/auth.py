@@ -215,7 +215,9 @@ def start_login(a: Account, on_done: Any = None) -> LoginState:
 
 # ------------------------------------------------------------------ access tokens
 
-_access: dict[uuid.UUID, tuple[str, float]] = {}
+# per profile: (access token, expiry, mtime of token.bin it came from). Another process (the
+# API) may store a new token after a new sign-in: then the cached one is dropped here too.
+_access: dict[uuid.UUID, tuple[str, float, float]] = {}
 
 
 def connected(a: Account) -> bool:
@@ -234,8 +236,12 @@ def has_scope(a: Account, scope: str) -> bool:
 def access_token(a: Account) -> str:
     """A valid access token (refreshed when needed). Raises YouTubeAuthError if not connected."""
     s = a.settings
+    try:
+        stamp = token_path(a).stat().st_mtime
+    except OSError:
+        stamp = 0.0
     cached = _access.get(a.profile_id)
-    if cached and cached[1] - 60 > time.time():
+    if cached and cached[1] - 60 > time.time() and cached[2] == stamp:
         return cached[0]
     client = load_client(s)
     raw = secure.read_secret(token_path(a))
@@ -250,8 +256,8 @@ def access_token(a: Account) -> str:
         err = r.json().get("error", r.status_code) if r.content else r.status_code
         raise YouTubeAuthError(f"cần đăng nhập YouTube lại ({err})")
     tok = r.json()
-    _access[a.profile_id] = (tok["access_token"],
-                             time.time() + float(tok.get("expires_in", 3600)))  # fmt: skip
+    expires = time.time() + float(tok.get("expires_in", 3600))
+    _access[a.profile_id] = (tok["access_token"], expires, stamp)
     return str(tok["access_token"])
 
 

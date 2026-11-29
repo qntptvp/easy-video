@@ -64,6 +64,12 @@ def test_token_is_stored_encrypted_and_refreshed(
     monkeypatch.setattr(auth.httpx, "post", post)
     assert auth.access_token(a) == "at-1" and auth.access_token(a) == "at-1"  # cached
     assert len(calls) == 1 and calls[0]["grant_type"] == "refresh_token"
+    # a new sign-in in another process (the API) rewrites token.bin: the cache is dropped
+    import os
+
+    st = auth.token_path(a).stat()
+    os.utime(auth.token_path(a), (st.st_atime, st.st_mtime + 5))
+    assert auth.access_token(a) == "at-1" and len(calls) == 2
     other = auth.Account(get_settings(), uuid.uuid4())
     assert not auth.connected(other)  # each profile has its own token
     auth.disconnect(a)
