@@ -27,7 +27,9 @@ import httpx
 from app.config import Settings
 from app.youtube import secure
 
-SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl"
+SCOPE_YOUTUBE = "https://www.googleapis.com/auth/youtube.force-ssl"
+SCOPE_ANALYTICS = "https://www.googleapis.com/auth/yt-analytics.readonly"  # G1, read only
+SCOPE = f"{SCOPE_YOUTUBE} {SCOPE_ANALYTICS}"
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
@@ -218,6 +220,15 @@ _access: dict[uuid.UUID, tuple[str, float]] = {}
 
 def connected(a: Account) -> bool:
     return token_path(a).is_file()
+
+
+def has_scope(a: Account, scope: str) -> bool:
+    """Whether the stored token was granted `scope` (older tokens lack analytics: connect
+    again to add it)."""
+    raw = secure.read_secret(token_path(a))
+    if raw is None:
+        return False
+    return scope in str(json.loads(raw).get("scope", SCOPE_YOUTUBE)).split()
 
 
 def access_token(a: Account) -> str:

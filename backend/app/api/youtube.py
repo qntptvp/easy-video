@@ -21,8 +21,17 @@ from app.config import get_settings
 from app.db import get_session
 from app.jobs.handlers import from_data
 from app.jobs.queue import new_job
-from app.models import ChannelProfile, Job, Project, YouTubeComment, YouTubeUpload
+from app.models import (
+    ChannelProfile,
+    Job,
+    Project,
+    YouTubeChannelStats,
+    YouTubeComment,
+    YouTubeUpload,
+    YouTubeVideo,
+)
 from app.schemas.api import (
+    ChannelStatsOut,
     CommentOut,
     CommentQueueIn,
     CommentReplyIn,
@@ -35,11 +44,12 @@ from app.schemas.api import (
     UploadOut,
     UploadPublish,
     UploadUpdate,
+    VideoStatsOut,
     YouTubeStatusOut,
     upload_problems,
 )
 from app.services import profiles
-from app.youtube import auth, client, comments, upload
+from app.youtube import auth, client, comments, stats, upload
 
 router = APIRouter(prefix="/api/youtube", tags=["youtube"])
 Session = Annotated[AsyncSession, Depends(get_session)]
@@ -140,6 +150,7 @@ async def youtube_status(
     return YouTubeStatusOut(
         profile_id=acct.profile_id,
         has_client=c is not None,
+        analytics=auth.has_scope(acct, auth.SCOPE_ANALYTICS) if auth.connected(acct) else False,
         project_id=c.project_id if c else None,
         connected=auth.connected(acct),
         channel_id=channel["id"] if channel else None,
@@ -504,3 +515,45 @@ async def set_upload_thumbnail(
     await session.commit()
     await session.refresh(up)
     return await _out(session, up)
+
+
+# ------------------------------------------------------------------ channel numbers (G1)
+
+
+@router.get("/stats", response_model=ChannelStatsOut)
+async def channel_stats(session: Session, profile_id: ProfileQ = None) -> ChannelStatsOut:
+    """The stored numbers of a profile's channel (refreshed daily by the cpu worker)."""
+    acct = await _account(session, profile_id)
+    ch = await session.get(YouTubeChannelStats, acct.profile_id)
+    vids = await session.scalars(
+        select(YouTubeVideo)
+        .where(YouTubeVideo.profile_id == acct.profile_id)
+        .order_by(YouTubeVideo.published_at.desc().nulls_last())
+    )
+    days = ch.days if ch else []
+    totals = {k: float(sum(d.get(k, 0) for d in days))
+              for k in ("views", "minutes", "subs_gained", "subs_lost")}  # fmt: skip
+    return ChannelStatsOut(
+        profile_id=acct.profile_id,
+        fetched_at=ch.fetched_at if ch else None,
+        analytics_ok=ch.analytics_ok if ch else False,
+        error=ch.error if ch else None,
+        period_days=stats.PERIOD_DAYS,
+        totals=totals,
+        days=days,
+        traffic=ch.traffic if ch else [],
+        videos=[VideoStatsOut.model_validate(v) for v in vids],
+    )
+
+
+@router.post("/stats/sync", response_model=JobOut, status_code=202)
+async def sync_stats(session: Session, profile_id: ProfileQ = None) -> Job:
+    """Read the numbers again now (read only on YouTube, a few quota units)."""
+    acct = await _account(session, profile_id)
+    if not auth.connected(acct):
+        raise HTTPException(422, "hồ sơ này chưa kết nối kênh YouTube")
+    job = new_job("youtube_stats", {"profile_id": str(acct.profile_id)}, max_attempts=2)
+    session.add(job)
+    await session.commit()
+    await session.refresh(job)
+    return job

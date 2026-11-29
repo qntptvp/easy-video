@@ -8,6 +8,7 @@
   --accent: #4f8cff;
   --danger: #ff5d5d;
   --ok: #3ecf8e;
+  --warn: #e0a030;
   --mark: rgba(255, 200, 60, 0.25);
   color-scheme: dark;
 
@@ -2304,4 +2305,31 @@ button svg {
 
 .wizard-nav {
   margin-top: var(--sp-2);
+}
+
+.linklike {
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.stats-warn {
+  margin: 0 0 var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--warn);
+  background: var(--panel-2);
+}
+
+.agent-table .num,
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-table th.num,
+.agent-table td.num {
+  text-align: right;
 }

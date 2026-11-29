@@ -323,3 +323,40 @@ class ChannelProfile(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class YouTubeVideo(Base):
+    """A video of a profile's channel and its numbers (G1): YouTube Data API counts (fresh)
+    and the last 28 days of YouTube Analytics (about two days behind)."""
+
+    __tablename__ = "youtube_videos"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)  # the YouTube video id
+    profile_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("channel_profiles.id", ondelete="CASCADE"), index=True
+    )
+    title: Mapped[str] = mapped_column(Text)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    privacy: Mapped[str] = mapped_column(String(16))  # public | unlisted | private
+    publish_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # scheduled
+    duration_s: Mapped[int] = mapped_column(Integer, default=0)
+    views: Mapped[int] = mapped_column(BigInteger, default=0)
+    likes: Mapped[int] = mapped_column(BigInteger, default=0)
+    comments: Mapped[int] = mapped_column(BigInteger, default=0)
+    analytics: Mapped[dict[str, Any] | None]  # 28 days: views, minutes, avg_view_s, avg_view_pct
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class YouTubeChannelStats(Base):
+    """Channel-level numbers of a profile (G1): views per day and traffic sources, 28 days."""
+
+    __tablename__ = "youtube_channel_stats"
+
+    profile_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("channel_profiles.id", ondelete="CASCADE"), primary_key=True
+    )
+    days: Mapped[list[Any]]  # [{day, views, minutes, subs_gained, subs_lost}]
+    traffic: Mapped[list[Any]]  # [{source, views, minutes}]
+    analytics_ok: Mapped[bool] = mapped_column(Boolean, default=False)
+    error: Mapped[str | None] = mapped_column(Text)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

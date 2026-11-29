@@ -8,6 +8,7 @@ import type { Profile } from "@/lib/profiles";
 
 import ThumbnailSetter from "./ThumbnailSetter";
 import YouTubeComments from "./YouTubeComments";
+import YouTubeStats from "./YouTubeStats";
 import {
   errorText,
   PRIVACY_VI,
@@ -113,6 +114,15 @@ export default function YouTubePanel() {
             <span>
               Đã kết nối: <strong>{st.channel_title ?? "(không đọc được tên kênh)"}</strong>
               {st.verified === true && <span className="muted"> · đã xác minh</span>}
+              {!st.analytics && (
+                <span className="muted">
+                  {" "}
+                  · chưa có quyền đọc số liệu:{" "}
+                  <button className="linklike" onClick={() => void connect()}>
+                    kết nối lại
+                  </button>
+                </span>
+              )}
             </span>
             <span style={{ flex: 1 }} />
             {confirmOff ? (
@@ -185,6 +195,9 @@ export default function YouTubePanel() {
         </p>
       </section>
 
+      {st?.connected && profileId && (
+        <YouTubeStats key={`s${profileId}`} profileId={profileId} onReconnect={() => void connect()} />
+      )}
       {st?.connected && profileId && <YouTubeComments key={profileId} profileId={profileId} />}
 
       <section className="card" aria-labelledby="yt-list">

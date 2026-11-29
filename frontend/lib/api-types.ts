@@ -1413,6 +1413,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/youtube/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Channel Stats
+         * @description The stored numbers of a profile's channel (refreshed daily by the cpu worker).
+         */
+        get: operations["channel_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/youtube/stats/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync Stats
+         * @description Read the numbers again now (read only on YouTube, a few quota units).
+         */
+        post: operations["sync_stats"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -2020,6 +2060,42 @@ export interface components {
             replaced: number;
             /** @description New timeline (not dry_run) */
             state?: components["schemas"]["TimelineStateOut"] | null;
+        };
+        /** ChannelStatsOut */
+        ChannelStatsOut: {
+            /**
+             * Profile Id
+             * Format: uuid
+             */
+            profile_id: string;
+            /**
+             * Fetched At
+             * @description None: never fetched yet
+             */
+            fetched_at: string | null;
+            /** Analytics Ok */
+            analytics_ok: boolean;
+            /** Error */
+            error: string | null;
+            /** Period Days */
+            period_days: number;
+            /**
+             * Totals
+             * @description views, minutes, subs_gained, subs_lost
+             */
+            totals: {
+                [key: string]: number;
+            };
+            /** Days */
+            days: {
+                [key: string]: unknown;
+            }[];
+            /** Traffic */
+            traffic: {
+                [key: string]: unknown;
+            }[];
+            /** Videos */
+            videos: components["schemas"]["VideoStatsOut"][];
         };
         /**
          * ClaudeStatus
@@ -3908,6 +3984,34 @@ export interface components {
              */
             created_at: string;
         };
+        /** VideoStatsOut */
+        VideoStatsOut: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Published At */
+            published_at: string | null;
+            /** Privacy */
+            privacy: string;
+            /** Publish At */
+            publish_at: string | null;
+            /** Duration S */
+            duration_s: number;
+            /** Views */
+            views: number;
+            /** Likes */
+            likes: number;
+            /** Comments */
+            comments: number;
+            /**
+             * Analytics
+             * @description last 28 days: views, minutes, avg_view_s, avg_view_pct, subs_gained…
+             */
+            analytics: {
+                [key: string]: unknown;
+            } | null;
+        };
         /**
          * VoiceCreate
          * @description A voice from a stretch of speech: a project's timeline range (current version), or a
@@ -3990,6 +4094,12 @@ export interface components {
         };
         /** YouTubeStatusOut */
         YouTubeStatusOut: {
+            /**
+             * Analytics
+             * @description the token may read YouTube Analytics (G1)
+             * @default false
+             */
+            analytics: boolean;
             /**
              * Profile Id
              * Format: uuid
@@ -6764,6 +6874,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UploadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    channel_stats: {
+        parameters: {
+            query?: {
+                /** @description channel profile (default if empty) */
+                profile_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelStatsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_stats: {
+        parameters: {
+            query?: {
+                /** @description channel profile (default if empty) */
+                profile_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
                 };
             };
             /** @description Validation Error */

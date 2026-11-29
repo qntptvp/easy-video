@@ -29,6 +29,7 @@ from app.media.tts import TTSCancelled
 from app.models import Job
 from app.services import system
 from app.youtube import comment_job as _youtube_comments
+from app.youtube import stats as _youtube_stats
 from app.youtube import upload as _youtube_upload  # noqa: F401 (registers its job kind)
 
 logger = logging.getLogger("worker")
@@ -167,6 +168,7 @@ async def run_worker(queue: q.Queue, *, once: bool = False) -> None:
 
     beat = None if once else asyncio.create_task(heartbeat())
     next_comments = 0.0  # cpu worker: when to check the "Tự trả lời" schedule (Y4)
+    next_stats = 0.0  # cpu worker: when to check whether the channel numbers are due (G1)
     try:
         while True:
             if queue == "cpu" and not once and time.monotonic() >= next_comments:
@@ -174,6 +176,11 @@ async def run_worker(queue: q.Queue, *, once: bool = False) -> None:
                 with contextlib.suppress(Exception):  # never let the schedule stop the worker
                     async with sm() as session:
                         await _youtube_comments.maybe_schedule(session, settings)
+            if queue == "cpu" and not once and time.monotonic() >= next_stats:
+                next_stats = time.monotonic() + _youtube_stats.SCHEDULE_S
+                with contextlib.suppress(Exception):
+                    async with sm() as session:
+                        await _youtube_stats.maybe_schedule(session, settings)
             async with sm() as session:
                 for row in await q.requeue_stale(session, queue, settings.job_stale_after_s):
                     logger.warning("job %s lost its worker → %s", row[0], row[1])

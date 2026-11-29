@@ -21,6 +21,7 @@ KIND_QUEUE: dict[str, Queue] = {
     "narrate": "gpu",
     "youtube_upload": "cpu",
     "youtube_comments": "cpu",
+    "youtube_stats": "cpu",
 }
 
 

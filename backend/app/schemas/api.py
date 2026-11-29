@@ -413,6 +413,7 @@ class AgentChatEvent(BaseModel):
 
 
 class YouTubeStatusOut(BaseModel):
+    analytics: bool = Field(False, description="the token may read YouTube Analytics (G1)")
     profile_id: uuid.UUID = Field(description="the channel profile this connection belongs to")
     has_client: bool = Field(description="data/youtube/client_secret.json is there")
     project_id: str | None
@@ -606,3 +607,35 @@ class ProfilesMetaOut(BaseModel):
     languages: dict[str, str]
     setup_needed: bool = Field(description="Show the setup wizard (no profile set up yet)")
     default_profile_id: uuid.UUID
+
+
+# ------------------------------------------------------------------ channel numbers (G1)
+
+
+class VideoStatsOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    title: str
+    published_at: datetime | None
+    privacy: str
+    publish_at: datetime | None
+    duration_s: int
+    views: int
+    likes: int
+    comments: int
+    analytics: dict[str, Any] | None = Field(
+        description="last 28 days: views, minutes, avg_view_s, avg_view_pct, subs_gained…"
+    )
+
+
+class ChannelStatsOut(BaseModel):
+    profile_id: uuid.UUID
+    fetched_at: datetime | None = Field(description="None: never fetched yet")
+    analytics_ok: bool
+    error: str | None
+    period_days: int
+    totals: dict[str, float] = Field(description="views, minutes, subs_gained, subs_lost")
+    days: list[dict[str, Any]]
+    traffic: list[dict[str, Any]]
+    videos: list[VideoStatsOut]

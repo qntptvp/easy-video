@@ -209,3 +209,74 @@ async def video_snippets(s: auth.Account, ids: list[str]) -> dict[str, dict[str,
     if r.status_code != 200:
         raise _error(r)
     return {v["id"]: v["snippet"] for v in r.json().get("items", [])}
+
+
+# ------------------------------------------------------------------ statistics (G1)
+
+ANALYTICS = "https://youtubeanalytics.googleapis.com/v2/reports"
+
+
+async def channel_videos(s: auth.Account, max_videos: int = 500) -> list[dict[str, Any]]:
+    """Every video of the channel (uploads playlist), with snippet, status, statistics and
+    duration: 1 unit per page of the playlist + 1 per 50 videos."""
+    async with httpx.AsyncClient(timeout=30) as c:
+        h = await _headers(s)
+        r = await c.get(f"{API}/channels", params={"part": "contentDetails", "mine": "true"},
+                        headers=h)  # fmt: skip
+        if r.status_code != 200:
+            raise _error(r)
+        items = r.json().get("items") or []
+        if not items:
+            return []
+        playlist = items[0]["contentDetails"]["relatedPlaylists"]["uploads"]
+        ids: list[str] = []
+        token: str | None = None
+        while len(ids) < max_videos:
+            params = {"part": "contentDetails", "playlistId": playlist, "maxResults": "50"}
+            if token:
+                params["pageToken"] = token
+            r = await c.get(f"{API}/playlistItems", params=params, headers=h)
+            if r.status_code == 404:  # a channel without uploads has no playlist yet
+                break
+            if r.status_code != 200:
+                raise _error(r)
+            data = r.json()
+            ids += [i["contentDetails"]["videoId"] for i in data.get("items", [])]
+            token = data.get("nextPageToken")
+            if not token:
+                break
+        out: list[dict[str, Any]] = []
+        for i in range(0, len(ids), 50):
+            params = {"part": "snippet,status,statistics,contentDetails",
+                      "id": ",".join(ids[i : i + 50])}  # fmt: skip
+            r = await c.get(f"{API}/videos", params=params, headers=h)
+            if r.status_code != 200:
+                raise _error(r)
+            out += r.json().get("items", [])
+    return out
+
+
+async def analytics(
+    s: auth.Account,
+    start: str,
+    end: str,
+    metrics: str,
+    dimensions: str,
+    sort: str | None = None,
+    max_results: int | None = None,
+) -> list[dict[str, Any]]:
+    """One YouTube Analytics report of the own channel, as a list of {column: value}.
+    Needs the yt-analytics.readonly scope (else 403)."""
+    params: dict[str, str] = {"ids": "channel==MINE", "startDate": start, "endDate": end,
+                              "metrics": metrics, "dimensions": dimensions}  # fmt: skip
+    if sort:
+        params["sort"] = sort
+    if max_results:
+        params["maxResults"] = str(max_results)
+    async with httpx.AsyncClient(timeout=60) as c:
+        r = await c.get(ANALYTICS, params=params, headers=await _headers(s))
+    if r.status_code != 200:
+        raise _error(r)
+    data = r.json()
+    cols = [h["name"] for h in data.get("columnHeaders", [])]
+    return [dict(zip(cols, row, strict=False)) for row in data.get("rows") or []]

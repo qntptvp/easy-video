@@ -4367,6 +4367,112 @@
         }
       }
     },
+    "/api/youtube/stats": {
+      "get": {
+        "tags": [
+          "youtube"
+        ],
+        "summary": "Channel Stats",
+        "description": "The stored numbers of a profile's channel (refreshed daily by the cpu worker).",
+        "operationId": "channel_stats",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "channel profile (default if empty)",
+              "title": "Profile Id"
+            },
+            "description": "channel profile (default if empty)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelStatsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/youtube/stats/sync": {
+      "post": {
+        "tags": [
+          "youtube"
+        ],
+        "summary": "Sync Stats",
+        "description": "Read the numbers again now (read only on YouTube, a few quota units).",
+        "operationId": "sync_stats",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "channel profile (default if empty)",
+              "title": "Profile Id"
+            },
+            "description": "channel profile (default if empty)"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -5701,6 +5807,91 @@
           "replaced"
         ],
         "title": "CaptionsFromTranscriptOut"
+      },
+      "ChannelStatsOut": {
+        "properties": {
+          "profile_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Profile Id"
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At",
+            "description": "None: never fetched yet"
+          },
+          "analytics_ok": {
+            "type": "boolean",
+            "title": "Analytics Ok"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "period_days": {
+            "type": "integer",
+            "title": "Period Days"
+          },
+          "totals": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Totals",
+            "description": "views, minutes, subs_gained, subs_lost"
+          },
+          "days": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Days"
+          },
+          "traffic": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Traffic"
+          },
+          "videos": {
+            "items": {
+              "$ref": "#/components/schemas/VideoStatsOut"
+            },
+            "type": "array",
+            "title": "Videos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "profile_id",
+          "fetched_at",
+          "analytics_ok",
+          "error",
+          "period_days",
+          "totals",
+          "days",
+          "traffic",
+          "videos"
+        ],
+        "title": "ChannelStatsOut"
       },
       "ClaudeStatus": {
         "properties": {
@@ -10195,6 +10386,89 @@
         ],
         "title": "VersionOut"
       },
+      "VideoStatsOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "privacy": {
+            "type": "string",
+            "title": "Privacy"
+          },
+          "publish_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publish At"
+          },
+          "duration_s": {
+            "type": "integer",
+            "title": "Duration S"
+          },
+          "views": {
+            "type": "integer",
+            "title": "Views"
+          },
+          "likes": {
+            "type": "integer",
+            "title": "Likes"
+          },
+          "comments": {
+            "type": "integer",
+            "title": "Comments"
+          },
+          "analytics": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analytics",
+            "description": "last 28 days: views, minutes, avg_view_s, avg_view_pct, subs_gained…"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "published_at",
+          "privacy",
+          "publish_at",
+          "duration_s",
+          "views",
+          "likes",
+          "comments",
+          "analytics"
+        ],
+        "title": "VideoStatsOut"
+      },
       "VoiceCreate": {
         "properties": {
           "name": {
@@ -10398,6 +10672,12 @@
       },
       "YouTubeStatusOut": {
         "properties": {
+          "analytics": {
+            "type": "boolean",
+            "title": "Analytics",
+            "description": "the token may read YouTube Analytics (G1)",
+            "default": false
+          },
           "profile_id": {
             "type": "string",
             "format": "uuid",
