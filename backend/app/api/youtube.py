@@ -295,6 +295,22 @@ async def delete_draft(upload_id: uuid.UUID, session: Session) -> None:
     await session.commit()
 
 
+async def approve_and_queue(session: AsyncSession, up: YouTubeUpload) -> None:
+    """The owner approved this draft: check it and queue the upload (caller commits). Only
+    called from routes that require the app's own click (X-EasyVideo header)."""
+    draft = UploadDraft.model_validate(up.draft)
+    if problems := upload_problems(draft, datetime.now(UTC)):
+        raise HTTPException(422, "; ".join(problems))
+    prof = await profiles.for_project(session, get_settings(), up.project_id)
+    if not auth.connected(auth.Account(get_settings(), prof.id)):
+        raise HTTPException(422, f'hồ sơ "{prof.name}" chưa kết nối kênh YouTube')
+    job = new_job("youtube_upload", {"upload_id": str(up.id)}, project_id=up.project_id,
+                  max_attempts=3)  # fmt: skip
+    session.add(job)
+    up.approved, up.approved_at = draft.model_dump(mode="json"), datetime.now(UTC)
+    up.status, up.job_id, up.error = "queued", job.id, None
+
+
 @router.post("/uploads/{upload_id}/publish", response_model=UploadOut, status_code=202)
 async def publish_upload(
     upload_id: uuid.UUID,
@@ -307,17 +323,7 @@ async def publish_upload(
     page (X-EasyVideo header); the assistant has no tool that reaches this."""
     require_user_click(request, x_easyvideo)
     up = await _editable(session, upload_id)
-    draft = UploadDraft.model_validate(up.draft)
-    if problems := upload_problems(draft, datetime.now(UTC)):
-        raise HTTPException(422, "; ".join(problems))
-    prof = await profiles.for_project(session, get_settings(), up.project_id)
-    if not auth.connected(auth.Account(get_settings(), prof.id)):
-        raise HTTPException(422, f'hồ sơ "{prof.name}" chưa kết nối kênh YouTube')
-    job = new_job("youtube_upload", {"upload_id": str(up.id)}, project_id=up.project_id,
-                  max_attempts=3)  # fmt: skip
-    session.add(job)
-    up.approved, up.approved_at = draft.model_dump(mode="json"), datetime.now(UTC)
-    up.status, up.job_id, up.error = "queued", job.id, None
+    await approve_and_queue(session, up)
     await session.commit()
     await session.refresh(up)
     return await _out(session, up)

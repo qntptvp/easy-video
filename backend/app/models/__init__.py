@@ -1,13 +1,14 @@
 """SQLAlchemy models. Must stay compatible with Postgres 12+ (dev machine) and 17 (Docker)."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -316,6 +317,7 @@ class ChannelProfile(Base):
     youtube_defaults: Mapped[dict[str, Any]] = mapped_column(default=dict)
     comment_rules: Mapped[str | None] = mapped_column(Text)  # None: the default rules
     auto_reply: Mapped[bool] = mapped_column(Boolean, default=False)
+    planner_weekly: Mapped[bool] = mapped_column(Boolean, default=True)  # G2
     youtube_channel_id: Mapped[str | None] = mapped_column(String(64), unique=True)
     is_default: Mapped[bool] = mapped_column(Boolean, default=False)
     setup_done: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -360,3 +362,54 @@ class YouTubeChannelStats(Base):
     analytics_ok: Mapped[bool] = mapped_column(Boolean, default=False)
     error: Mapped[str | None] = mapped_column(Text)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+PLAN_KINDS = ("short", "video", "improve")
+PLAN_STATUSES = ("proposed", "approved", "rejected", "building", "rendering", "built",
+                 "published", "failed")  # fmt: skip
+
+
+class PlanItem(Base):
+    """One line of a profile's weekly content plan (G2/G3, docs/content-planner-proposal.md).
+
+    short: a range of a library file or a project to turn into a Short; approved → the app
+    builds it (building → rendering → built: a draft upload waiting for the owner's Đăng).
+    video: an idea for the next long video. improve: a suggestion for a published video.
+    """
+
+    __tablename__ = "plan_items"
+    __table_args__ = (
+        CheckConstraint(_in("kind", PLAN_KINDS), name="ck_plan_items_kind"),
+        CheckConstraint(_in("status", PLAN_STATUSES), name="ck_plan_items_status"),
+        Index("ix_plan_items_week", "profile_id", "week_start"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    profile_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("channel_profiles.id", ondelete="CASCADE")
+    )
+    week_start: Mapped[date] = mapped_column(Date)  # the Monday of the planned week
+    kind: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16), default="proposed")
+    title: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    evidence: Mapped[str | None] = mapped_column(Text)
+    asset_id: Mapped[str | None] = mapped_column(
+        String(40), ForeignKey("assets.id", ondelete="SET NULL")
+    )
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("projects.id", ondelete="SET NULL")
+    )
+    start_ms: Mapped[int | None] = mapped_column(Integer)
+    end_ms: Mapped[int | None] = mapped_column(Integer)
+    video_id: Mapped[str | None] = mapped_column(String(32))  # improve: the published video
+    draft: Mapped[dict[str, Any] | None]  # title, description, tags for the upload
+    publish_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    result: Mapped[dict[str, Any]] = mapped_column(default=dict)  # short/render/upload ids
+    error: Mapped[str | None] = mapped_column(Text)
+    reviewed: Mapped[bool] = mapped_column(Boolean, default=False)  # the owner watched the build
+    created_by: Mapped[str] = mapped_column(String(16), default="user")  # user | agent
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

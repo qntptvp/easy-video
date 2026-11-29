@@ -2333,3 +2333,45 @@ button svg {
 .agent-table td.num {
   text-align: right;
 }
+
+/* ---------- content plan (G2/G3) ---------- */
+.plan-item {
+  border-top: 1px solid var(--border);
+  padding: var(--sp-2) 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.plan-item.plan-rejected {
+  opacity: 0.55;
+}
+
+.plan-status {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.plan-built .plan-status,
+.plan-published .plan-status {
+  color: var(--ok);
+}
+
+.plan-failed .plan-status {
+  color: var(--danger);
+}
+
+.plan-reason {
+  margin: 0;
+}
+
+.plan-add {
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-2);
+}
+
+.plan-publish {
+  margin-top: var(--sp-2);
+  flex-wrap: wrap;
+}

@@ -526,6 +526,147 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
 
         return await logged("get_profile", {"project_id": project_id}, run, project_id=project_id)
 
+    # ------------------------------------------------------------------ content plan (G2)
+
+    @server.tool()
+    async def get_plan(profile_id: str, week_start: str | None = None) -> dict[str, Any]:
+        """The content plan of a week (any date in it, default: the week being planned): lines
+        already there, free Short slots, the long-video slot."""
+
+        async def run() -> dict[str, Any]:
+            q = {"profile_id": profile_id, **({"week": week_start} if week_start else {})}
+            w = await api.call("GET", "/api/plan", params=q)
+            items = [{k: i[k] for k in ("id", "kind", "status", "title", "publish_at",
+                                        "source_name", "start_ms", "end_ms", "created_by")}
+                     for i in w["items"]]  # fmt: skip
+            return {"week_start": w["week_start"], "free_short_slots": w["free_short_slots"],
+                    "long_video_slot": w["long_video_slot"], "items": items}  # fmt: skip
+
+        return await logged("get_plan", {"profile_id": profile_id, "week_start": week_start}, run)
+
+    @server.tool()
+    async def get_channel_stats(profile_id: str) -> dict[str, Any]:
+        """The channel's numbers (last 28 days): totals, traffic sources, and per video its
+        privacy, length, views, average view duration and percentage."""
+
+        async def run() -> dict[str, Any]:
+            st = await api.call("GET", "/api/youtube/stats", params={"profile_id": profile_id})
+            vids = [{"video_id": v["id"], "title": v["title"], "privacy": v["privacy"],
+                     "published_at": v["published_at"], "length": _ms(v["duration_s"] * 1000),
+                     "views": v["views"], "likes": v["likes"], "comments": v["comments"],
+                     "last_28_days": v["analytics"]} for v in st["videos"]]  # fmt: skip
+            return {"fetched_at": st["fetched_at"], "analytics_ok": st["analytics_ok"],
+                    "note": st["error"], "totals_28_days": st["totals"],
+                    "traffic": st["traffic"], "videos": vids}  # fmt: skip
+
+        return await logged("get_channel_stats", {"profile_id": profile_id}, run)
+
+    @server.tool()
+    async def recent_comments(profile_id: str, limit: int = 100) -> dict[str, Any]:
+        """Recent comments of the channel (all, answered or not): what viewers ask about."""
+
+        async def run() -> dict[str, Any]:
+            q = {"profile_id": profile_id, "limit": limit}
+            r = await api.call("GET", "/api/youtube/comments", params=q)
+            return {"comments": [{"video_title": c["video_title"], "text": c["text"],
+                                  "published_at": c["published_at"]}
+                                 for c in r["comments"]]}  # fmt: skip
+
+        return await logged("recent_comments", {"profile_id": profile_id, "limit": limit}, run)
+
+    @server.tool()
+    async def search_library(profile_id: str, query: str | None = None) -> dict[str, Any]:
+        """Video files of the library: id, name, length, vertical or not, whether there is a
+        transcript, Shorts already planned from it. Without query: the first transcript lines;
+        with query: the lines containing it (times are in the file, ms)."""
+
+        async def run() -> dict[str, Any]:
+            q = {"profile_id": profile_id, **({"q": query} if query else {})}
+            files = await api.call("GET", "/api/plan/library", params=q)
+            for f in files:
+                f["length"] = _ms(f.pop("duration_ms"))
+                for ln in f["lines"]:
+                    ln["at"] = f"{_ms(ln['start_ms'])}–{_ms(ln['end_ms'])}"
+            return {"files": files}
+
+        return await logged("search_library", {"profile_id": profile_id, "query": query}, run)
+
+    @server.tool()
+    async def get_file_transcript(
+        asset_id: str, start_ms: int | None = None, end_ms: int | None = None
+    ) -> dict[str, Any]:
+        """What is said in a library file, line by line, in FILE time (ms): use these times for
+        propose_short. Optional range filter."""
+
+        async def run() -> dict[str, Any]:
+            tr = (await api.call("GET", f"/api/assets/{asset_id}/transcript"))["transcript"]
+            if not tr:
+                return {"lines": [], "note": "file này chưa chép lời"}
+            lines = [{"start_ms": sg["start_ms"], "end_ms": sg["end_ms"],
+                      "at": f"{_ms(sg['start_ms'])}–{_ms(sg['end_ms'])}",
+                      "text": sg["text"].strip()} for sg in tr["segments"]
+                     if (start_ms is None or sg["end_ms"] > start_ms)
+                     and (end_ms is None or sg["start_ms"] < end_ms)]  # fmt: skip
+            return {"duration": _ms(tr["duration_ms"]), "language": tr["language"],
+                    "lines": lines[:MAX_LIST], "more": len(lines) > MAX_LIST}  # fmt: skip
+
+        return await logged("get_file_transcript", {"asset_id": asset_id, "start_ms": start_ms,
+                                                    "end_ms": end_ms}, run)  # fmt: skip
+
+    async def _propose(tool: str, body: dict[str, Any]) -> dict[str, Any]:
+        async def run() -> dict[str, Any]:
+            i = await api.call("POST", "/api/plan/items",
+                               json={k: v for k, v in body.items() if v is not None})  # fmt: skip
+            return {"item_id": i["id"], "status": i["status"],
+                    "note": "Đề xuất; chủ kênh duyệt ở tab Kế hoạch."}  # fmt: skip
+
+        return await logged(tool, body, run, summary=f"Đề xuất: {body.get('title')}")
+
+    @server.tool()
+    async def propose_short(
+        profile_id: str,
+        title: str,
+        start_ms: int,
+        end_ms: int,
+        reason: str,
+        evidence: str,
+        asset_id: str | None = None,
+        project_id: str | None = None,
+        publish_at: str | None = None,
+        description: str = "",
+        tags: list[str] | None = None,
+        week_start: str | None = None,
+    ) -> dict[str, Any]:
+        """Propose a Short: a range of a library file (asset_id, file time) OR of a project
+        (project_id, timeline time). publish_at: one of the free slots (ISO time). The app
+        refuses overlaps, more than 3 Shorts per source, and lengths outside 5–180 s."""
+        draft = {"title": title[:100], "description": description, "tags": tags or []}
+        return await _propose("propose_short", {
+            "profile_id": profile_id, "kind": "short", "title": title, "reason": reason,
+            "evidence": evidence, "asset_id": asset_id, "project_id": project_id,
+            "start_ms": start_ms, "end_ms": end_ms, "publish_at": publish_at, "draft": draft,
+            "week_start": week_start})  # fmt: skip
+
+    @server.tool()
+    async def propose_next_video(
+        profile_id: str, title: str, reason: str, shots: str = "", week_start: str | None = None
+    ) -> dict[str, Any]:
+        """Propose the next long video: working title, why (comments, numbers, gaps), and the
+        shots to film."""
+        return await _propose("propose_next_video", {
+            "profile_id": profile_id, "kind": "video", "title": title, "reason": reason,
+            "evidence": shots or None, "week_start": week_start})  # fmt: skip
+
+    @server.tool()
+    async def propose_improvement(
+        profile_id: str, video_id: str, title: str, reason: str, week_start: str | None = None
+    ) -> dict[str, Any]:
+        """Suggest a change to a published video (new title or thumbnail frame, chapters...).
+        Only a suggestion: the owner changes it in YouTube Studio."""
+        return await _propose("propose_improvement", {
+            "profile_id": profile_id, "kind": "improve", "video_id": video_id, "title": title,
+            "reason": reason, "week_start": week_start})  # fmt: skip
+
     # ------------------------------------------------------------------ YouTube (drafts only)
 
     @server.tool()

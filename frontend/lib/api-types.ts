@@ -1453,6 +1453,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Week */
+        get: operations["get_week"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plan/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Item
+         * @description The assistant proposes; a line the owner adds is approved (and a Short is built) at once.
+         */
+        post: operations["add_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plan/items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Item */
+        delete: operations["delete_item"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Item
+         * @description Edit a line not built yet; the owner approves (→ the app builds a Short) or rejects.
+         */
+        patch: operations["update_item"];
+        trace?: never;
+    };
+    "/api/plan/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Week
+         * @description "Duyệt cả tuần": every proposed line of the week (Shorts start building).
+         */
+        post: operations["approve_week"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plan/items/{item_id}/build": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rebuild
+         * @description Build an approved (or failed) Short again.
+         */
+        post: operations["rebuild"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plan/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Planner
+         * @description "Lên kế hoạch tuần": the assistant looks at the library, the numbers and the comments.
+         */
+        post: operations["run_planner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plan/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish Reviewed
+         * @description "Đăng các Short đã xem": the owner's click, from the app's own page only. Each line must
+         *     be built and marked as watched; its draft goes through the same checks as one Đăng.
+         */
+        post: operations["publish_reviewed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plan/library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Library
+         * @description Video files of the library for planning: length, transcript lines (first ones, or those
+         *     matching `q`), Shorts planned from each.
+         */
+        get: operations["library"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -2705,6 +2865,197 @@ export interface components {
              */
             fit: "contain" | "cover" | "blur";
         };
+        /** PlanDraft */
+        PlanDraft: {
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Tags */
+            tags?: string[];
+        };
+        /**
+         * PlanItemIn
+         * @description A new plan line. From the assistant it is a proposal; from the owner it is approved.
+         */
+        PlanItemIn: {
+            /**
+             * Profile Id
+             * @description Default profile if empty
+             */
+            profile_id?: string | null;
+            /**
+             * Week Start
+             * @description Any day of the week; default: the week being planned
+             */
+            week_start?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "short" | "video" | "improve";
+            /** Title */
+            title: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Evidence */
+            evidence?: string | null;
+            /** Asset Id */
+            asset_id?: string | null;
+            /** Project Id */
+            project_id?: string | null;
+            /** Start Ms */
+            start_ms?: number | null;
+            /** End Ms */
+            end_ms?: number | null;
+            /** Video Id */
+            video_id?: string | null;
+            draft?: components["schemas"]["PlanDraft"] | null;
+            /** Publish At */
+            publish_at?: string | null;
+        };
+        /** PlanItemOut */
+        PlanItemOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Profile Id
+             * Format: uuid
+             */
+            profile_id: string;
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "short" | "video" | "improve";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "proposed" | "approved" | "rejected" | "building" | "rendering" | "built" | "published" | "failed";
+            /** Title */
+            title: string;
+            /** Reason */
+            reason: string;
+            /** Evidence */
+            evidence: string | null;
+            /** Asset Id */
+            asset_id: string | null;
+            /** Project Id */
+            project_id: string | null;
+            /** Start Ms */
+            start_ms: number | null;
+            /** End Ms */
+            end_ms: number | null;
+            /** Video Id */
+            video_id: string | null;
+            /** Draft */
+            draft: {
+                [key: string]: unknown;
+            } | null;
+            /** Publish At */
+            publish_at: string | null;
+            /** Result */
+            result: {
+                [key: string]: unknown;
+            };
+            /** Error */
+            error: string | null;
+            /** Reviewed */
+            reviewed: boolean;
+            /** Created By */
+            created_by: string;
+            /**
+             * Source Name
+             * @description File or project name
+             */
+            source_name?: string | null;
+            /** Upload Status */
+            upload_status?: string | null;
+            /** Upload Problems */
+            upload_problems?: string[];
+        };
+        /** PlanItemUpdate */
+        PlanItemUpdate: {
+            /**
+             * Status
+             * @description Only the owner approves or rejects
+             */
+            status?: ("approved" | "rejected" | "proposed") | null;
+            /** Title */
+            title?: string | null;
+            /** Start Ms */
+            start_ms?: number | null;
+            /** End Ms */
+            end_ms?: number | null;
+            draft?: components["schemas"]["PlanDraft"] | null;
+            /** Publish At */
+            publish_at?: string | null;
+            /**
+             * Clear Publish At
+             * @default false
+             */
+            clear_publish_at: boolean;
+            /**
+             * Reviewed
+             * @description The owner watched the built Short
+             */
+            reviewed?: boolean | null;
+        };
+        /** PlanPublishIn */
+        PlanPublishIn: {
+            /** Item Ids */
+            item_ids: string[];
+            /**
+             * Confirm
+             * @description The owner saw the summary and pressed Đăng
+             * @constant
+             */
+            confirm: true;
+        };
+        /** PlanWeekOut */
+        PlanWeekOut: {
+            /**
+             * Profile Id
+             * Format: uuid
+             */
+            profile_id: string;
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
+            /** Free Short Slots */
+            free_short_slots: string[];
+            /**
+             * Long Video Slot
+             * Format: date-time
+             */
+            long_video_slot: string;
+            /** Planner Weekly */
+            planner_weekly: boolean;
+            /** @description The latest planning job of this week */
+            job: components["schemas"]["JobOut"] | null;
+            /** Items */
+            items: components["schemas"]["PlanItemOut"][];
+        };
         /**
          * ProfileIn
          * @description Create (all fields) or update (only the fields sent) a channel profile.
@@ -2735,6 +3086,11 @@ export interface components {
             comment_rules?: string | null;
             /** Setup Done */
             setup_done?: boolean | null;
+            /**
+             * Planner Weekly
+             * @description Let the assistant plan the next week every Sunday evening (G2)
+             */
+            planner_weekly?: boolean | null;
         };
         /** ProfileOut */
         ProfileOut: {
@@ -2780,6 +3136,11 @@ export interface components {
             is_default: boolean;
             /** Setup Done */
             setup_done: boolean;
+            /**
+             * Planner Weekly
+             * @default true
+             */
+            planner_weekly: boolean;
             /**
              * Projects
              * @default 0
@@ -6938,6 +7299,324 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_week: {
+        parameters: {
+            query?: {
+                /** @description channel profile (default if empty) */
+                profile_id?: string | null;
+                /** @description any day of the week; default: the week to plan */
+                week?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanWeekOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_item: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `agent` from the agent's MCP server */
+                "x-actor"?: "user" | "agent";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanItemIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_item: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `agent` from the agent's MCP server */
+                "x-actor"?: "user" | "agent";
+            };
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_item: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `agent` from the agent's MCP server */
+                "x-actor"?: "user" | "agent";
+            };
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanItemUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_week: {
+        parameters: {
+            query?: {
+                /** @description channel profile (default if empty) */
+                profile_id?: string | null;
+                /** @description any day of the week; default: the week to plan */
+                week?: string | null;
+            };
+            header?: {
+                /** @description `agent` from the agent's MCP server */
+                "x-actor"?: "user" | "agent";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanItemOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rebuild: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `agent` from the agent's MCP server */
+                "x-actor"?: "user" | "agent";
+            };
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_planner: {
+        parameters: {
+            query?: {
+                /** @description channel profile (default if empty) */
+                profile_id?: string | null;
+                /** @description any day of the week; default: the week to plan */
+                week?: string | null;
+            };
+            header?: {
+                /** @description `agent` from the agent's MCP server */
+                "x-actor"?: "user" | "agent";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_reviewed: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-easyvideo"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanPublishIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanItemOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    library: {
+        parameters: {
+            query?: {
+                /** @description channel profile (default if empty) */
+                profile_id?: string | null;
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
                 };
             };
             /** @description Validation Error */

@@ -8,6 +8,7 @@ const TABS = [
   { href: "/profiles", label: "Hồ sơ" },
   { href: "/system", label: "Hệ thống" },
   { href: "/agent", label: "Trợ lý" },
+  { href: "/plan", label: "Kế hoạch" },
   { href: "/youtube", label: "YouTube" },
 ] as const;
 

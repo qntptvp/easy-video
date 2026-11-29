@@ -22,6 +22,8 @@ KIND_QUEUE: dict[str, Queue] = {
     "youtube_upload": "cpu",
     "youtube_comments": "cpu",
     "youtube_stats": "cpu",
+    "content_plan": "cpu",
+    "plan_build": "cpu",
 }
 
 

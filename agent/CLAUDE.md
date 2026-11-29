@@ -88,3 +88,12 @@ Sau N1 (hoặc khi người dùng muốn có lời đọc cho phụ đề sẵn 
   - `reply_comment` gửi công khai ngay. Chỉ dùng cho lời cảm ơn, hoặc câu hỏi mà `get_video_context` có câu trả lời, kèm `evidence` (mốc thời gian và câu nói làm căn cứ).
   - Mọi trường hợp khác dùng `queue_for_owner` (lý do, kèm câu trả lời nháp nếu có).
   - App có giới hạn riêng: công tắc Tự trả lời, 30 câu mỗi ngày, bình luận không cũ hơn 14 ngày, mỗi luồng chỉ trả lời một lần, không link hay số điện thoại. Bị từ chối thì không thử lại.
+
+### Kế hoạch nội dung (Short và video tiếp theo)
+
+- Chiến lược kênh: `docs/channel-growth.md`. Job "Lên kế hoạch tuần" đưa sẵn chiến lược và khung giờ trống cho bạn.
+- Tool đọc: `get_plan`, `get_channel_stats` (số liệu 28 ngày), `recent_comments`, `search_library`, `get_file_transcript` (mốc theo thời gian của file).
+- Tool đề xuất: `propose_short`, `propose_next_video`, `propose_improvement`.
+  - Bạn **chỉ đề xuất**. Chủ kênh duyệt ở tab Kế hoạch; app tự dựng Short đã duyệt thành bản nháp có hẹn giờ; chủ kênh xem rồi tự bấm Đăng.
+  - App từ chối: đoạn trùng, quá 3 Short từ một nguồn, Short ngoài 5–180 giây.
+- Người dùng hỏi trong khung chat ("nên làm Short nào?") thì cũng dùng các tool này, với `profile_id` từ `get_profile`.

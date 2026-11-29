@@ -27,8 +27,10 @@ from app.jobs.handlers import HANDLERS, JobContext, PermanentJobError
 from app.media.ffmpeg import FFmpegCancelled
 from app.media.tts import TTSCancelled
 from app.models import Job
+from app.services import plan as _plan_service
 from app.services import system
 from app.youtube import comment_job as _youtube_comments
+from app.youtube import plan_job as _plan
 from app.youtube import stats as _youtube_stats
 from app.youtube import upload as _youtube_upload  # noqa: F401 (registers its job kind)
 
@@ -169,6 +171,8 @@ async def run_worker(queue: q.Queue, *, once: bool = False) -> None:
     beat = None if once else asyncio.create_task(heartbeat())
     next_comments = 0.0  # cpu worker: when to check the "Tự trả lời" schedule (Y4)
     next_stats = 0.0  # cpu worker: when to check whether the channel numbers are due (G1)
+    next_plan = 0.0  # cpu worker: weekly plan due? (G2)
+    next_advance = 0.0  # cpu worker: move built plan lines forward (G3)
     try:
         while True:
             if queue == "cpu" and not once and time.monotonic() >= next_comments:
@@ -181,6 +185,18 @@ async def run_worker(queue: q.Queue, *, once: bool = False) -> None:
                 with contextlib.suppress(Exception):
                     async with sm() as session:
                         await _youtube_stats.maybe_schedule(session, settings)
+            if queue == "cpu" and not once and time.monotonic() >= next_plan:
+                next_plan = time.monotonic() + _plan.SCHEDULE_S
+                with contextlib.suppress(Exception):
+                    async with sm() as session:
+                        await _plan.maybe_schedule(session, settings)
+            if queue == "cpu" and time.monotonic() >= next_advance:
+                next_advance = time.monotonic() + _plan.ADVANCE_S
+                try:
+                    async with sm() as session:
+                        await _plan_service.advance(session)
+                except Exception:  # never let it stop the worker
+                    logger.exception("advancing the content plan failed")
             async with sm() as session:
                 for row in await q.requeue_stale(session, queue, settings.job_stale_after_s):
                     logger.warning("job %s lost its worker → %s", row[0], row[1])

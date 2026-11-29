@@ -1,6 +1,6 @@
 # Trợ lý lên kế hoạch nội dung (Short và video tiếp theo): để người dùng duyệt
 
-> Trạng thái: **CHỜ DUYỆT** (2026-11-29). Chưa viết code.
+> Trạng thái: **ĐÃ DUYỆT mức B và ĐÃ LÀM G1–G3** (2026-11-29). Người dùng duyệt: mức B, làm G1 trước rồi G2, G3; nhịp 1 video dài và 3–4 Short mỗi tuần; YouTube Analytics API đã bật trong project `easy-video-516117`. Quyết định: `docs/decisions/0016-content-planner.md`. G4 (tự đăng) không làm.
 > Yêu cầu của chủ kênh: "app có job cho trợ lý tự tìm trong thư viện và lên kế hoạch cho đăng short lên youtube và gợi ý cho video tiếp theo… cho agent tự tìm video, biên tập và đăng lên youtube?"
 > Chiến lược trợ lý làm theo: `docs/channel-growth.md`.
 

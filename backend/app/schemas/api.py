@@ -1,7 +1,7 @@
 """Request/response models of the REST API (also the source of the frontend's TS types)."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -578,6 +578,9 @@ class ProfileIn(BaseModel):
     youtube_defaults: YouTubeDefaults | None = None
     comment_rules: str | None = Field(default=None, max_length=20_000)
     setup_done: bool | None = None
+    planner_weekly: bool | None = Field(
+        default=None, description="Let the assistant plan the next week every Sunday evening (G2)"
+    )
 
 
 class ProfileOut(BaseModel):
@@ -599,6 +602,7 @@ class ProfileOut(BaseModel):
     youtube_channel_id: str | None
     is_default: bool
     setup_done: bool
+    planner_weekly: bool = True
     projects: int = 0
 
 
@@ -639,3 +643,95 @@ class ChannelStatsOut(BaseModel):
     days: list[dict[str, Any]]
     traffic: list[dict[str, Any]]
     videos: list[VideoStatsOut]
+
+
+# ------------------------------------------------------------------ content plan (G2/G3)
+
+PlanKind = Literal["short", "video", "improve"]
+PlanStatus = Literal["proposed", "approved", "rejected", "building", "rendering", "built",
+                     "published", "failed"]  # fmt: skip
+
+
+class PlanDraft(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(default="", max_length=100)
+    description: str = Field(default="", max_length=5000)
+    tags: list[str] = Field(default_factory=list, max_length=30)
+
+
+class PlanItemIn(BaseModel):
+    """A new plan line. From the assistant it is a proposal; from the owner it is approved."""
+
+    model_config = ConfigDict(extra="forbid")
+    profile_id: uuid.UUID | None = Field(default=None, description="Default profile if empty")
+    week_start: date | None = Field(
+        default=None, description="Any day of the week; default: the week being planned"
+    )
+    kind: PlanKind
+    title: str = Field(min_length=1, max_length=200)
+    reason: str = Field(default="", max_length=2000)
+    evidence: str | None = Field(default=None, max_length=2000)
+    asset_id: str | None = None
+    project_id: uuid.UUID | None = None
+    start_ms: int | None = Field(default=None, ge=0)
+    end_ms: int | None = Field(default=None, gt=0)
+    video_id: str | None = Field(default=None, max_length=32)
+    draft: PlanDraft | None = None
+    publish_at: datetime | None = None
+
+
+class PlanItemUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["approved", "rejected", "proposed"] | None = Field(
+        default=None, description="Only the owner approves or rejects"
+    )
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    start_ms: int | None = Field(default=None, ge=0)
+    end_ms: int | None = Field(default=None, gt=0)
+    draft: PlanDraft | None = None
+    publish_at: datetime | None = None
+    clear_publish_at: bool = False
+    reviewed: bool | None = Field(default=None, description="The owner watched the built Short")
+
+
+class PlanItemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    profile_id: uuid.UUID
+    week_start: date
+    kind: PlanKind
+    status: PlanStatus
+    title: str
+    reason: str
+    evidence: str | None
+    asset_id: str | None
+    project_id: uuid.UUID | None
+    start_ms: int | None
+    end_ms: int | None
+    video_id: str | None
+    draft: dict[str, Any] | None
+    publish_at: datetime | None
+    result: dict[str, Any]
+    error: str | None
+    reviewed: bool
+    created_by: str
+    source_name: str | None = Field(default=None, description="File or project name")
+    upload_status: str | None = None
+    upload_problems: list[str] = Field(default_factory=list)
+
+
+class PlanWeekOut(BaseModel):
+    profile_id: uuid.UUID
+    week_start: date
+    free_short_slots: list[datetime]
+    long_video_slot: datetime
+    planner_weekly: bool
+    job: JobOut | None = Field(description="The latest planning job of this week")
+    items: list[PlanItemOut]
+
+
+class PlanPublishIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    item_ids: list[uuid.UUID] = Field(min_length=1, max_length=20)
+    confirm: Literal[True] = Field(description="The owner saw the summary and pressed Đăng")

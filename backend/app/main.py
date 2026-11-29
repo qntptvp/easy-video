@@ -10,6 +10,7 @@ from app.api import (
     assets,
     glossary,
     jobs,
+    plan,
     profiles,
     projects,
     system,
@@ -49,6 +50,7 @@ def create_app() -> FastAPI:
     app.include_router(voices.router)
     app.include_router(system.router)
     app.include_router(youtube.router)
+    app.include_router(plan.router)
 
     @app.get("/api/health", tags=["meta"])
     async def health() -> dict[str, str]:
