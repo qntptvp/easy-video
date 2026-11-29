@@ -9,12 +9,14 @@ from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.actor import Actor
 from app.config import get_settings
 from app.db import get_session, get_sessionmaker
 from app.jobs import queue as q
 from app.jobs.handlers import from_data
 from app.models import Job, Project
 from app.schemas.api import JobOut
+from app.services import renders
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 Session = Annotated[AsyncSession, Depends(get_session)]
@@ -114,6 +116,8 @@ async def job_output(job_id: uuid.UUID, session: Session) -> FileResponse:
     job = await session.get(Job, job_id)
     if job is None or job.kind != "render" or job.status != "succeeded" or not job.result:
         raise HTTPException(404, "no render output for this job")
+    if job.result.get("file_deleted"):
+        raise HTTPException(404, "render file deleted: render this version again")
     path = from_data(get_settings(), job.result["output_path"])
     if not path.is_file():
         raise HTTPException(404, "render file missing")
@@ -122,3 +126,22 @@ async def job_output(job_id: uuid.UUID, session: Session) -> FileResponse:
         name = "".join(ch if ch.isalnum() or ch in " -_" else "_" for ch in p.name).strip() or name
     filename = f"{name}-v{job.result.get('version', '')}.mp4"
     return FileResponse(path, media_type="video/mp4", filename=filename)
+
+
+@router.delete("/{job_id}/output", response_model=JobOut, responses={409: {}})
+async def delete_output(job_id: uuid.UUID, session: Session, actor: Actor) -> Job:
+    """Delete the MP4 of a finished render (not undoable; the timeline version stays, so it can
+    be rendered again). Refused while a YouTube draft of it is not uploaded yet."""
+    if actor == "agent":
+        raise HTTPException(403, "chỉ chủ kênh mới xoá được file")
+    job = await session.get(Job, job_id)
+    if job is None:
+        raise HTTPException(404, "job not found")
+    try:
+        await renders.delete_output(session, get_settings(), job)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from None
+    except renders.RenderInUse as e:
+        raise HTTPException(409, f"Chưa xoá được: {e}.") from None
+    await session.refresh(job)
+    return job

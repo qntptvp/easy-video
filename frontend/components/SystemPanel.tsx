@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { API_URL, api, errorMessage, type Schemas } from "@/lib/api";
+import { cleanable, formatBytes, type RendersUsage } from "@/lib/renders";
 
 type System = Schemas["SystemOut"];
 type LogName = "api" | "worker-cpu" | "worker-gpu" | "frontend";
@@ -53,6 +54,42 @@ export default function SystemPanel() {
   const pre = useRef<HTMLPreElement>(null);
   const [loggingIn, setLoggingIn] = useState(false);
   const [loginNote, setLoginNote] = useState<string | null>(null);
+  const [usage, setUsage] = useState<RendersUsage | null>(null);
+  const [cleaning, setCleaning] = useState(false);
+  const [cleanNote, setCleanNote] = useState<string | null>(null);
+
+  // scans the disk: on open and after cleaning, not on the 3 s status poll
+  const loadUsage = useCallback(
+    () =>
+      api.GET("/api/system/renders").then(
+        ({ data }) => setUsage(data ?? null),
+        () => setUsage(null),
+      ),
+    [],
+  );
+  useEffect(() => {
+    void loadUsage();
+  }, [loadUsage]);
+
+  // deleting files is not undoable: confirm, and say what stays
+  const cleanRenders = async () => {
+    if (!usage) return;
+    const c = cleanable(usage);
+    if (
+      !window.confirm(
+        `Xoá ${c.files} file (${formatBytes(c.bytes)}): bản render đã đăng lên YouTube và file render dở? ` +
+          "Bản render chưa đăng hoặc đang chờ đăng được giữ lại.",
+      )
+    )
+      return;
+    setCleaning(true);
+    const { data, error } = await api.POST("/api/system/renders/cleanup");
+    setCleaning(false);
+    if (data) {
+      setUsage(data.after);
+      setCleanNote(`Đã xoá ${data.deleted_files} file, lấy lại ${formatBytes(data.freed_bytes)}.`);
+    } else setCleanNote(errorMessage(error));
+  };
 
   // the app only opens Claude Code's own login window; it never sees the login itself
   const login = async () => {
@@ -170,10 +207,31 @@ export default function SystemPanel() {
             <Row ok={sys ? sys.disk_free_gb > 10 : null} name="Ổ đĩa">
               {sys ? `còn trống ${sys.disk_free_gb} GB` : "…"}
             </Row>
+            <Row ok={null} name="Bản render">
+              {!usage ? (
+                "…"
+              ) : (
+                <span className="row">
+                  {usage.total.files} file · {formatBytes(usage.total.bytes)}
+                  {cleanable(usage).files > 0 &&
+                    ` · dọn được ${formatBytes(cleanable(usage).bytes)} (đã đăng lên YouTube hoặc render dở)`}
+                  {cleanable(usage).files > 0 && (
+                    <button className="danger" disabled={cleaning} onClick={() => void cleanRenders()}>
+                      {cleaning ? "Đang dọn…" : "Dọn bản render"}
+                    </button>
+                  )}
+                </span>
+              )}
+            </Row>
           </tbody>
         </table>
       )}
       {loginNote && <p className="muted">{loginNote}</p>}
+      {cleanNote && (
+        <p className="muted" role="status">
+          {cleanNote}
+        </p>
+      )}
       <div className="row" style={{ marginTop: "var(--sp-2)" }}>
         <label className="row">
           Log

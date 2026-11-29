@@ -54,6 +54,19 @@ export default function RenderPanel({
     onChanged();
   }
 
+  // not undoable (a file, not a timeline edit): confirm; the version stays, so it can be rendered again
+  async function deleteFile(id: string, v: number | undefined) {
+    if (
+      !window.confirm(
+        `Xoá file MP4 của bản render v${v ?? "?"}? Phiên bản timeline vẫn còn, muốn có lại thì render lại.`,
+      )
+    )
+      return;
+    const { error } = await api.DELETE("/api/jobs/{job_id}/output", { params: { path: { job_id: id } } });
+    if (error) onError(errorMessage(error));
+    onChanged();
+  }
+
   async function retry(id: string) {
     const { error } = await api.POST("/api/jobs/{job_id}/retry", { params: { path: { job_id: id } } });
     if (error) onError(errorMessage(error));
@@ -94,6 +107,7 @@ export default function RenderPanel({
             duration_ms?: number;
             captions?: number;
             captions_burnt?: boolean;
+            file_deleted?: boolean;
           } | null;
           const v = (j.payload as { version?: number }).version;
           return (
@@ -114,7 +128,10 @@ export default function RenderPanel({
                   </button>
                 </>
               )}
-              {j.status === "succeeded" && r && (
+              {j.status === "succeeded" && r?.file_deleted && (
+                <div className="muted render-hint">File đã xoá. Render lại phiên bản này nếu cần.</div>
+              )}
+              {j.status === "succeeded" && r && !r.file_deleted && (
                 <>
                   <div className="row">
                     <a href={renderOutputUrl(j.id)} download>
@@ -136,6 +153,13 @@ export default function RenderPanel({
                     title="Soạn bản đăng (tiêu đề, mô tả, chế độ…), xem lại rồi mới gửi"
                   >
                     Đăng lên YouTube…
+                  </button>
+                  <button
+                    className="danger"
+                    onClick={() => void deleteFile(j.id, v)}
+                    title="Xoá file MP4 để lấy lại chỗ trống (không xoá được khi bản nháp đăng YouTube của nó chưa đăng xong)"
+                  >
+                    Xoá file
                   </button>
                   {r.captions !== undefined && r.captions > 0 && (
                     <div className="muted render-hint">

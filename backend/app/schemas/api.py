@@ -371,6 +371,25 @@ class SystemOut(BaseModel):
     logs: list[str] = Field(description="Names of the log files that exist")
 
 
+class RenderGroupOut(BaseModel):
+    files: int
+    bytes: int
+
+
+class RendersOut(BaseModel):
+    """Rendered MP4s in DATA_DIR/renders: all of them, and what "Dọn" would delete."""
+
+    total: RenderGroupOut
+    uploaded: RenderGroupOut = Field(description="Every upload of the render is on YouTube")
+    orphan: RenderGroupOut = Field(description="Leftovers no finished render owns")
+
+
+class RendersCleanupOut(BaseModel):
+    deleted_files: int
+    freed_bytes: int
+    after: RendersOut
+
+
 class LogOut(BaseModel):
     name: str
     path: str

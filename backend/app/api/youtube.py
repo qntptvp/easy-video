@@ -256,6 +256,8 @@ async def create_upload(body: UploadCreate, session: Session, actor: Actor) -> U
     if (render is None or render.kind != "render" or render.status != "succeeded"
             or render.project_id != project.id or not render.result):  # fmt: skip
         raise HTTPException(422, "pick a finished render of this project")
+    if render.result.get("file_deleted"):
+        raise HTTPException(422, "File của bản render này đã xoá: render lại phiên bản đó.")
     draft = body.draft or await _default_draft(session, project)
     up = YouTubeUpload(project_id=project.id, render_job_id=render.id,
                        version=int(render.result["version"]), status="draft",
@@ -510,7 +512,9 @@ async def set_upload_thumbnail(
     s = get_settings()
     path = from_data(s, render.result["output_path"])
     if not path.is_file():
-        raise HTTPException(404, "render file missing")
+        raise HTTPException(
+            404, f"File render đã xoá: render lại phiên bản {up.version} để chọn ảnh."
+        )
     try:
         jpeg = await asyncio.to_thread(upload._frame, s, str(path), body.at_ms)
         prof = await profiles.for_project(session, s, up.project_id)

@@ -50,6 +50,10 @@ async def clean(renders: bool, models: bool = False) -> None:
             a.status = "pending"
             session.add(new_job("ingest_asset", {"asset_id": a.id}, asset_id=a.id))
         await session.commit()
+        if renders:
+            from app.services.renders import mark_missing
+
+            await mark_missing(session, s)
     print(f"re-queued proxy generation for {len(assets)} asset(s); run the cpu worker")
 
 

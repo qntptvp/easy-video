@@ -2507,6 +2507,67 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Delete Output",
+        "description": "Delete the MP4 of a finished render (not undoable; the timeline version stays, so it can\nbe rendered again). Refused while a YouTube draft of it is not uploaded yet.",
+        "operationId": "delete_output",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "enum": [
+                "user",
+                "agent"
+              ],
+              "type": "string",
+              "description": "`agent` from the agent's MCP server",
+              "default": "user",
+              "title": "X-Actor"
+            },
+            "description": "`agent` from the agent's MCP server"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/glossary": {
@@ -3078,7 +3139,7 @@
           "system"
         ],
         "summary": "Log Tail",
-        "description": "The end of one service's log (written when scripts\\start.ps1 runs it hidden).",
+        "description": "The end of one service's log (written when scripts/start.ps1 runs it hidden).",
         "operationId": "log_tail",
         "parameters": [
           {
@@ -3116,6 +3177,78 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LogOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/renders": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Renders Usage",
+        "description": "Room taken by rendered MP4s, and how much \"Dọn bản render\" would free.",
+        "operationId": "renders_usage",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RendersOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/system/renders/cleanup": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Renders Cleanup",
+        "description": "Delete renders already uploaded to YouTube and leftover files (not undoable). Renders\nwith a draft not uploaded yet, or not uploaded at all, are kept.",
+        "operationId": "renders_cleanup",
+        "parameters": [
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "enum": [
+                "user",
+                "agent"
+              ],
+              "type": "string",
+              "description": "`agent` from the agent's MCP server",
+              "default": "user",
+              "title": "X-Actor"
+            },
+            "description": "`agent` from the agent's MCP server"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RendersCleanupOut"
                 }
               }
             }
@@ -9128,6 +9261,69 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RenderCreate"
+      },
+      "RenderGroupOut": {
+        "properties": {
+          "files": {
+            "type": "integer",
+            "title": "Files"
+          },
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "files",
+          "bytes"
+        ],
+        "title": "RenderGroupOut"
+      },
+      "RendersCleanupOut": {
+        "properties": {
+          "deleted_files": {
+            "type": "integer",
+            "title": "Deleted Files"
+          },
+          "freed_bytes": {
+            "type": "integer",
+            "title": "Freed Bytes"
+          },
+          "after": {
+            "$ref": "#/components/schemas/RendersOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deleted_files",
+          "freed_bytes",
+          "after"
+        ],
+        "title": "RendersCleanupOut"
+      },
+      "RendersOut": {
+        "properties": {
+          "total": {
+            "$ref": "#/components/schemas/RenderGroupOut"
+          },
+          "uploaded": {
+            "$ref": "#/components/schemas/RenderGroupOut",
+            "description": "Every upload of the render is on YouTube"
+          },
+          "orphan": {
+            "$ref": "#/components/schemas/RenderGroupOut",
+            "description": "Leftovers no finished render owns"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "uploaded",
+          "orphan"
+        ],
+        "title": "RendersOut",
+        "description": "Rendered MP4s in DATA_DIR/renders: all of them, and what \"Dọn\" would delete."
       },
       "SceneAnalysis": {
         "properties": {

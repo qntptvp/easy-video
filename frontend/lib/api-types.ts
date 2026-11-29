@@ -826,7 +826,12 @@ export interface paths {
         get: operations["job_output"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Output
+         * @description Delete the MP4 of a finished render (not undoable; the timeline version stays, so it can
+         *     be rendered again). Refused while a YouTube draft of it is not uploaded yet.
+         */
+        delete: operations["delete_output"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1059,11 +1064,52 @@ export interface paths {
         };
         /**
          * Log Tail
-         * @description The end of one service's log (written when scripts\start.ps1 runs it hidden).
+         * @description The end of one service's log (written when scripts/start.ps1 runs it hidden).
          */
         get: operations["log_tail"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/renders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Renders Usage
+         * @description Room taken by rendered MP4s, and how much "Dọn bản render" would free.
+         */
+        get: operations["renders_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/renders/cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Renders Cleanup
+         * @description Delete renders already uploaded to YouTube and leftover files (not undoable). Renders
+         *     with a draft not uploaded yet, or not uploaded at all, are kept.
+         */
+        post: operations["renders_cleanup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3242,6 +3288,32 @@ export interface components {
              * @description Default: current head version
              */
             version?: number | null;
+        };
+        /** RenderGroupOut */
+        RenderGroupOut: {
+            /** Files */
+            files: number;
+            /** Bytes */
+            bytes: number;
+        };
+        /** RendersCleanupOut */
+        RendersCleanupOut: {
+            /** Deleted Files */
+            deleted_files: number;
+            /** Freed Bytes */
+            freed_bytes: number;
+            after: components["schemas"]["RendersOut"];
+        };
+        /**
+         * RendersOut
+         * @description Rendered MP4s in DATA_DIR/renders: all of them, and what "Dọn" would delete.
+         */
+        RendersOut: {
+            total: components["schemas"]["RenderGroupOut"];
+            /** @description Every upload of the render is on YouTube */
+            uploaded: components["schemas"]["RenderGroupOut"];
+            /** @description Leftovers no finished render owns */
+            orphan: components["schemas"]["RenderGroupOut"];
         };
         /**
          * SceneAnalysis
@@ -6157,6 +6229,47 @@ export interface operations {
             };
         };
     };
+    delete_output: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `agent` from the agent's MCP server */
+                "x-actor"?: "user" | "agent";
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_glossary: {
         parameters: {
             query?: {
@@ -6570,6 +6683,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LogOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    renders_usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RendersOut"];
+                };
+            };
+        };
+    };
+    renders_cleanup: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `agent` from the agent's MCP server */
+                "x-actor"?: "user" | "agent";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RendersCleanupOut"];
                 };
             };
             /** @description Validation Error */
