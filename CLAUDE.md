@@ -140,7 +140,7 @@ docker-compose.yml
 
 Lời đọc cho video không tiếng (AI xem hình → phụ đề → TTS OmniVoice): `docs/narration-proposal.md`, `docs/decisions/0012-narration-tts.md` (N1, N2a, N2b xong 2026-11-28; N3 chờ quyết).
 
-Đề xuất chờ duyệt (2026-11-29): chạy trên macOS — `docs/macos-proposal.md`.
+Đề xuất chờ duyệt (2026-11-29): chạy trên macOS — `docs/macos-proposal.md`; trợ lý lên kế hoạch Short và video tiếp theo — `docs/content-planner-proposal.md` (chiến lược kênh: `docs/channel-growth.md`).
 
 Định hướng dài hạn: `docs/decisions/0006-product-direction.md`. Lớp AI tạo sinh: `docs/generative-proposal.md` (đã duyệt: local trước, API ngoài tuỳ chọn; làm sau giai đoạn 2b, trên máy chính).
 
