@@ -267,7 +267,8 @@ class AddCaption(_Op):
 
 
 class SetCaption(_Op):
-    """Edit a caption. New `text` drops the word timings (they no longer match)."""
+    """Edit a caption. New `text` with the same number of words keeps each word's timing
+    (a spelling or accent fix); otherwise the word timings are dropped (they no longer match)."""
 
     op: Literal["set_caption"] = "set_caption"
     caption_id: CaptionId

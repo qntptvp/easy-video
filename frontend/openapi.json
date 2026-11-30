@@ -5009,6 +5009,66 @@
         }
       }
     },
+    "/api/plan/items/{item_id}/rerender": {
+      "post": {
+        "tags": [
+          "plan"
+        ],
+        "summary": "Rerender",
+        "description": "Render the Short again after the owner edited it (captions, cuts…): the newest version\nof the Short project, attached to the same upload draft once done. Watch it again.",
+        "operationId": "rerender",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "enum": [
+                "user",
+                "agent"
+              ],
+              "type": "string",
+              "description": "`agent` from the agent's MCP server",
+              "default": "user",
+              "title": "X-Actor"
+            },
+            "description": "`agent` from the agent's MCP server"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanItemOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/plan/run": {
       "post": {
         "tags": [
@@ -9389,7 +9449,7 @@
           "caption_id"
         ],
         "title": "SetCaption",
-        "description": "Edit a caption. New `text` drops the word timings (they no longer match)."
+        "description": "Edit a caption. New `text` with the same number of words keeps each word's timing\n(a spelling or accent fix); otherwise the word timings are dropped (they no longer match)."
       },
       "SetCaptionTrack": {
         "properties": {

@@ -4,7 +4,9 @@
 library, the channel numbers and the comments, and writes proposals with propose_* tools. It
 cannot approve, build or publish anything. Out of quota or offline: the job fails with the
 reason and the owner can run it again (CLAUDE.md §4.6).
-`plan_build`: an approved Short, built by the app alone (app.services.plan, no LLM).
+`plan_build`: an approved Short, built by the app (app.services.plan); the assistant only
+proofreads its captions (text of each caption, checked by app.services.proofread). Out of
+quota or offline: the Short is built anyway with a note "phụ đề chưa soát".
 """
 
 import asyncio
@@ -19,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import REPO_ROOT, Settings
 from app.jobs.handlers import HANDLERS, Handler, JobContext, PermanentJobError
 from app.models import ChannelProfile, Job, PlanItem
-from app.services import plan, profiles
+from app.services import plan, profiles, proofread
 from app.youtube import auth
 
 STRATEGY = REPO_ROOT / "docs" / "channel-growth.md"
@@ -99,6 +101,65 @@ async def run_plan(ctx: JobContext) -> dict[str, Any]:
     return {"week_start": week.isoformat(), "proposals": n, "assistant": last.get("result")}
 
 
+PROOFREAD_TIMEOUT_S = 10 * 60
+
+
+async def proofread_captions(profile: ChannelProfile, project_id: str) -> dict[str, Any]:
+    """The assistant proofreads the Short's captions; the app keeps only plain fixes.
+    Returns {"total", "changed", "refused", "error"?} and never raises for the assistant."""
+    version, caps = await plan.captions_of(project_id)
+    out: dict[str, Any] = {"total": len(caps), "changed": 0, "refused": []}
+    if not caps:
+        return out
+    from app.agent import chat  # the only place that knows the LLM (CLAUDE.md §4.6)
+
+    text, _ = profiles.glossary_text(profile)
+    api_url = os.environ.get("EASYVIDEO_API_URL", "http://127.0.0.1:8000")
+
+    run = None
+
+    def drain() -> dict[str, Any]:
+        assert run is not None
+        last: dict[str, Any] = {}
+        for ev in run.events():
+            if ev["type"] in ("done", "error"):
+                last = ev
+        return last
+
+    try:
+        run = await asyncio.to_thread(
+            chat.Run, proofread.message(caps, text), None, api_url, "sonnet", "low",
+            profiles.prompt(profile), str(profile.id),
+        )  # fmt: skip
+        try:
+            last = await asyncio.wait_for(asyncio.to_thread(drain), timeout=PROOFREAD_TIMEOUT_S)
+        finally:
+            run.stop()
+        if last.get("type") != "done":
+            raise ValueError(str(last.get("message") or "trợ lý lỗi"))
+        ops, out["refused"] = proofread.to_ops(caps, proofread.parse_reply(last.get("result")))
+    except (chat.ChatUnavailable, ValueError, TimeoutError) as e:
+        out["error"] = str(e) or "quá thời gian"
+        return out
+    if ops:
+        try:
+            await plan.apply_ops(project_id, version, ops)
+        except plan.PlanError as e:
+            out["error"] = str(e)
+            return out
+    out["changed"] = len(ops)
+    return out
+
+
+def proofread_note(r: dict[str, Any]) -> str:
+    if r.get("error"):
+        return f"phụ đề chưa soát ({r['error'][:200]})"
+    note = f"trợ lý đã sửa {r['changed']}/{r['total']} câu phụ đề"
+    if r["refused"]:
+        note += f", bỏ {len(r['refused'])} chỗ sửa quá tay"
+    return note
+
+
 async def run_build(ctx: JobContext) -> dict[str, Any]:
     async with ctx.sessionmaker() as session:
         item = await session.get(PlanItem, uuid.UUID(ctx.payload["item_id"]))
@@ -107,11 +168,21 @@ async def run_build(ctx: JobContext) -> dict[str, Any]:
         await ctx.progress(0.1, "building the Short")
         try:
             res = await plan.build_short(session, item)
+            profile = await profiles.get(session, ctx.settings, item.profile_id)
+            sid = res["short_project_id"]
+            await ctx.progress(0.4, "assistant proofreads the captions")
+            pr = await proofread_captions(profile, sid)
+            if pr["total"]:
+                res["proofread"] = pr
+                res["notes"].append(proofread_note(pr))
+            res["render_job_id"] = await plan.render_short(sid)
         except plan.PlanError as e:
             item.status, item.error = "failed", str(e)
             await session.commit()
             raise PermanentJobError(str(e)) from e
-        item.result = {**(item.result or {}), **res}
+        # a rebuild makes a new Short project: the old line's draft is not reused
+        old = {k: v for k, v in (item.result or {}).items() if k != "upload_id"}
+        item.result = {**old, **res}
         item.status, item.error = "rendering", None
         await session.commit()
         return res

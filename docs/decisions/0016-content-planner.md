@@ -34,3 +34,17 @@ Ngày: 2026-11-29. Đề xuất: `docs/content-planner-proposal.md`. Người d�
 
 - Tab mới **Kế hoạch** (`/plan`). Trang YouTube có thêm mục **Số liệu**.
 - Lên kế hoạch dùng hạn mức Claude Code (sonnet, effort medium, tối đa 25 phút). Lỗi hoặc hết hạn mức thì job báo lỗi và chủ kênh chạy lại. Dựng và đăng không cần Claude.
+
+## Bổ sung 2026-11-30: soát phụ đề và "Render lại"
+
+Người dùng thấy Short đầu tiên dùng nguyên lời Whisper làm phụ đề, và duyệt thêm hai việc.
+
+- **Soát phụ đề** (giữa bước 3 và bước 4 ở trên): trợ lý (sonnet, effort low, tối đa 10 phút) nhận danh sách câu phụ đề cùng từ điển của kênh, rồi trả về JSON chứa câu đã sửa. Trợ lý không dùng tool nào.
+  - App chỉ giữ chỗ sửa "thuần" (`app/services/proofread.py`): đúng câu đó, không thêm quá 2 chữ, và giống câu gốc ít nhất 50% (so sánh khi đã bỏ dấu, hoa thường và dấu câu).
+  - Các chỗ sửa được giữ áp dụng thành **một** phiên bản `set_caption` của trợ lý, nên hoàn tác được và có ghi log.
+  - Dòng kế hoạch ghi "trợ lý đã sửa N/M câu phụ đề".
+  - Hết hạn mức hoặc lỗi thì vẫn dựng Short, kèm ghi chú "phụ đề chưa soát".
+  - Bước này **không thay** việc chủ kênh xem lại: lần thử thật, trợ lý sửa 13/17 câu đúng nhưng vẫn để sót một từ nghe nhầm.
+- **`set_caption` giữ mốc từng chữ** khi số chữ không đổi (sửa dấu, chính tả), nên phụ đề tô sáng từng chữ vẫn chạy đúng.
+- **"Render lại"** (`POST /api/plan/items/{id}/rerender`): sau khi chủ kênh sửa Short trong editor, app render phiên bản mới nhất. Khi render xong, `advance` gắn file mới vào **đúng bản nháp đăng cũ** (giữ tiêu đề, mô tả, giờ hẹn) và bỏ dấu "Đã xem". Không render lại được khi bản nháp đã gửi đi.
+- Nếu chủ kênh đăng Short từ một bản nháp khác (sửa rồi bấm Đăng trong editor), dòng kế hoạch tự chuyển sang "đã gửi lên YouTube" và bản nháp cũ của kế hoạch bị bỏ (commit `a9a6b4a`).

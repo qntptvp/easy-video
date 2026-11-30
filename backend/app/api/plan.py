@@ -217,6 +217,33 @@ async def rebuild(item_id: uuid.UUID, session: Session, actor: Actor) -> PlanIte
     return await _out(session, i)
 
 
+@router.post("/items/{item_id}/rerender", response_model=PlanItemOut, status_code=202)
+async def rerender(item_id: uuid.UUID, session: Session, actor: Actor) -> PlanItemOut:
+    """Render the Short again after the owner edited it (captions, cuts…): the newest version
+    of the Short project, attached to the same upload draft once done. Watch it again."""
+    _owner_only(actor, "cho render lại")
+    i = await _item(session, item_id)
+    res = dict(i.result or {})
+    sid = res.get("short_project_id")
+    if i.kind != "short" or i.status not in ("built", "failed") or not sid:
+        raise HTTPException(409, "chỉ render lại được Short đã dựng")
+    if uid := res.get("upload_id"):
+        up = await session.get(YouTubeUpload, uuid.UUID(uid))
+        if up is not None and up.status != "draft":
+            raise HTTPException(409, "bản nháp đăng của Short này đã gửi đi: không đổi file nữa")
+    project = await session.get(Project, uuid.UUID(sid))
+    if project is None:
+        raise HTTPException(409, "project Short đã bị xoá: bấm Dựng lại")
+    job = new_job("render", {"project_id": sid, "version": project.head_version},
+                  project_id=project.id, max_attempts=1)  # fmt: skip
+    session.add(job)
+    await session.flush()
+    res["render_job_id"] = str(job.id)
+    i.result, i.status, i.error, i.reviewed = res, "rendering", None, False
+    await session.commit()
+    return await _out(session, i)
+
+
 @router.post("/run", response_model=JobOut, status_code=202)
 async def run_planner(
     session: Session, actor: Actor, profile_id: ProfileQ = None, week: WeekQ = None

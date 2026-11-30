@@ -240,7 +240,8 @@ async def _source_project(session: AsyncSession, c: httpx.AsyncClient, item: Pla
 
 
 async def build_short(session: AsyncSession, item: PlanItem) -> dict[str, Any]:
-    """Steps 1–4 of G3 (the render runs as its own gpu job; `advance` does the rest)."""
+    """Steps 1–3 of G3: the Short project, silence cut, captions. Then the job proofreads the
+    captions (plan_job) and `render_short` queues the render; `advance` does the rest."""
     notes: list[str] = []
     async with _client() as c:
         src = await _source_project(session, c, item)
@@ -255,9 +256,30 @@ async def build_short(session: AsyncSession, item: PlanItem) -> dict[str, Any]:
             r = await c.post(f"/api/projects/{sid}/timeline/{path}", json={"base_version": v})
             if r.status_code >= 400:  # e.g. no analysis or transcript yet: build without it
                 notes.append(f"bỏ qua {what}")
-        job = await _ok(await c.post(f"/api/projects/{sid}/renders", json={}))
-    return {"source_project_id": src, "short_project_id": sid, "render_job_id": job["id"],
-            "notes": notes}  # fmt: skip
+    return {"source_project_id": src, "short_project_id": sid, "notes": notes}
+
+
+async def captions_of(project_id: str) -> tuple[int, list[dict[str, str]]]:
+    """(head version, [{id, text}]) of a project's captions, in timeline order."""
+    async with _client() as c:
+        st = await _ok(await c.get(f"/api/projects/{project_id}/timeline"))
+    items = (st["timeline"].get("captions") or {}).get("items") or []
+    return st["version"], [{"id": i["id"], "text": i["text"]} for i in items]
+
+
+async def apply_ops(project_id: str, base_version: int, ops: list[dict[str, Any]]) -> int:
+    """One new version made by the assistant (X-Actor: agent, logged like its other edits)."""
+    async with _client() as c:
+        st = await _ok(await c.post(f"/api/projects/{project_id}/timeline/ops",
+                                    json={"base_version": base_version, "ops": ops}))  # fmt: skip
+    return int(st["version"])
+
+
+async def render_short(project_id: str) -> str:
+    """Queue the render of the Short's head version; returns the render job id."""
+    async with _client() as c:
+        job = await _ok(await c.post(f"/api/projects/{project_id}/renders", json={}))
+    return str(job["id"])
 
 
 def _draft(base: dict[str, Any], item: PlanItem, now: datetime) -> dict[str, Any]:
@@ -271,6 +293,14 @@ def _draft(base: dict[str, Any], item: PlanItem, now: datetime) -> dict[str, Any
         d["publish_at"] = item.publish_at.astimezone(UTC).isoformat()
         d["privacy"] = "private"  # YouTube publishes it at publish_at
     return d
+
+
+async def _own_draft(session: AsyncSession, res: dict[str, Any]) -> YouTubeUpload | None:
+    """The line's upload draft, while it is still a draft (not approved or sent)."""
+    if not res.get("upload_id"):
+        return None
+    up = await session.get(YouTubeUpload, uuid.UUID(res["upload_id"]))
+    return up if up is not None and up.status == "draft" else None
 
 
 async def _published_elsewhere(session: AsyncSession, res: dict[str, Any]) -> YouTubeUpload | None:
@@ -298,6 +328,12 @@ async def advance(session: AsyncSession) -> int:
             if job is None or job.status in ("failed", "cancelled"):
                 item.status, item.error = "failed", "render lỗi" + (
                     f": {job.error}" if job and job.error else "")  # fmt: skip
+                changed += 1
+            elif job.status == "succeeded" and (draft := await _own_draft(session, res)):
+                # "Render lại" after the owner edited the Short: same draft, the new file
+                draft.render_job_id = job.id
+                draft.version = int((job.result or {}).get("version", draft.version))
+                item.status, item.error = "built", None
                 changed += 1
             elif job.status == "succeeded":
                 async with _client() as c:

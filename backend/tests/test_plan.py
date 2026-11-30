@@ -112,6 +112,21 @@ async def test_propose_approve_build_publish(
     assert datetime.fromisoformat(up["draft"]["publish_at"]) == datetime.fromisoformat(slot)
     assert slot not in (await http.get("/api/plan")).json()["free_short_slots"]  # taken
 
+    # the owner edits the Short, then "Render lại": same draft, the new file, watch it again
+    rr = f"/api/plan/items/{item['id']}/rerender"
+    assert (await http.post(rr, headers=AGENT)).status_code == 403
+    await http.patch(url, json={"reviewed": True})
+    r = await http.post(rr)
+    assert r.status_code == 202 and r.json()["status"] == "rendering", r.text
+    assert r.json()["reviewed"] is False
+    await run_worker("gpu", once=True)
+    await run_worker("cpu", once=True)
+    got = next(x for x in (await http.get("/api/plan")).json()["items"] if x["id"] == item["id"])
+    assert got["status"] == "built" and got["result"]["upload_id"] == up["id"], got
+    ups = (await http.get("/api/youtube/uploads", params={"project_id": short_id})).json()
+    assert len(ups) == 1 and ups[0]["render_job_id"] == got["result"]["render_job_id"]
+    assert ups[0]["render_job_id"] != up["render_job_id"]
+
     # publish: only built + watched lines, only by the owner's click on the app's page
     body = {"item_ids": [item["id"]], "confirm": True}
     assert (await http.post("/api/plan/publish", json=body, headers=H)).status_code == 409

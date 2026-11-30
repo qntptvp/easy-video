@@ -151,7 +151,12 @@ def test_add_caption_is_anchored_and_overlap_refused() -> None:
 def test_set_move_delete_caption() -> None:
     tl = base()
     t = apply_operation(tl, SetCaption(caption_id="cap_00002", text="Xin chào cả nhà"), ctx())
-    assert t.captions.items[0].text == "Xin chào cả nhà" and t.captions.items[0].words == ()
+    # same word count: timings kept, word texts follow the fix
+    assert t.captions.items[0].text == "Xin chào cả nhà"
+    assert [w.text for w in t.captions.items[0].words] == ["Xin", "chào", "cả", "nhà"]
+    assert [w.offset_ms for w in t.captions.items[0].words] == [w.offset_ms for w in HELLO]
+    t = apply_operation(tl, SetCaption(caption_id="cap_00002", text="Chào cả nhà"), ctx())
+    assert t.captions.items[0].words == ()  # other word count: timings dropped
     t = apply_operation(tl, SetCaption(caption_id="cap_00002", duration_ms=1400), ctx())
     assert [w.text for w in t.captions.items[0].words] == ["Xin", "chào", "các"]  # "bạn" no fit
     t = apply_operation(tl, MoveCaption(caption_id="cap_00003", at_ms=7000), ctx())

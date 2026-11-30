@@ -802,7 +802,17 @@ def set_caption(tl: Timeline, op: SetCaption, ctx: OpContext) -> Timeline:
     dur = op.duration_ms if op.duration_ms is not None else old.duration_ms
     words: tuple[CaptionWord, ...]
     if op.text is not None and op.text != old.text:
-        text, words = op.text, ()
+        # same number of words (a spelling, accent or punctuation fix): keep each word's timing
+        # so word highlighting still works; otherwise the timings no longer match
+        tokens = op.text.split()
+        text = op.text
+        words = (
+            tuple(
+                w.model_copy(update={"text": tok}) for w, tok in zip(old.words, tokens, strict=True)
+            )
+            if old.words and len(tokens) == len(old.words) and op.duration_ms is None
+            else ()
+        )
     else:
         text = old.text
         words = tuple(w for w in old.words if w.offset_ms + w.duration_ms <= dur)

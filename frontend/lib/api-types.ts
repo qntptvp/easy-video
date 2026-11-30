@@ -1597,6 +1597,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/plan/items/{item_id}/rerender": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rerender
+         * @description Render the Short again after the owner edited it (captions, cuts…): the newest version
+         *     of the Short project, attached to the same upload draft once done. Watch it again.
+         */
+        post: operations["rerender"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/plan/run": {
         parameters: {
             query?: never;
@@ -3325,7 +3346,8 @@ export interface components {
         };
         /**
          * SetCaption
-         * @description Edit a caption. New `text` drops the word timings (they no longer match).
+         * @description Edit a caption. New `text` with the same number of words keeps each word's timing
+         *     (a spelling or accent fix); otherwise the word timings are dropped (they no longer match).
          */
         SetCaption: {
             /**
@@ -7655,6 +7677,40 @@ export interface operations {
         };
     };
     rebuild: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `agent` from the agent's MCP server */
+                "x-actor"?: "user" | "agent";
+            };
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rerender: {
         parameters: {
             query?: never;
             header?: {

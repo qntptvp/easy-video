@@ -201,6 +201,9 @@ export default function PlanPanel() {
             {i.reason && <p className="plan-reason">{i.reason}</p>}
             {i.evidence && <p className="muted">Căn cứ: {i.evidence}</p>}
             {i.error && <p className="error">{i.error}</p>}
+            {Array.isArray(i.result.notes) && i.result.notes.length > 0 && (
+              <p className="muted">Khi dựng: {(i.result.notes as string[]).join("; ")}.</p>
+            )}
             {i.status === "built" && (i.upload_problems ?? []).length > 0 && (
               <p className="error">
                 Bản nháp đăng còn thiếu: {(i.upload_problems ?? []).join("; ")} (sửa trong project Short → Xuất video).
@@ -239,6 +242,16 @@ export default function PlanPanel() {
                   }
                 >
                   Dựng lại
+                </button>
+              )}
+              {(i.status === "built" || i.status === "failed") && typeof i.result.short_project_id === "string" && (
+                <button
+                  onClick={() =>
+                    void call(api.POST("/api/plan/items/{item_id}/rerender", { params: { path: { item_id: i.id } } }))
+                  }
+                  title="Sau khi sửa Short trong editor: render phiên bản mới nhất và gắn vào đúng bản nháp đăng này"
+                >
+                  Render lại
                 </button>
               )}
               {typeof i.result.short_project_id === "string" && (
