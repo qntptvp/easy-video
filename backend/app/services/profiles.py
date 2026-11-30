@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.analysis.glossary import DEFAULT_GLOSSARY, Glossary, parse_glossary
@@ -79,6 +80,17 @@ async def default_profile(session: AsyncSession, s: Settings) -> ChannelProfile:
     p = await session.scalar(select(ChannelProfile).where(ChannelProfile.is_default.is_(True)))
     if p is not None:
         return p
+    try:
+        return await _make_default(session, s)
+    except IntegrityError:  # another request made it at the same moment (one default: 0012)
+        await session.rollback()
+        p = await session.scalar(select(ChannelProfile).where(ChannelProfile.is_default.is_(True)))
+        if p is None:
+            raise
+        return p
+
+
+async def _make_default(session: AsyncSession, s: Settings) -> ChannelProfile:
     p = await session.scalar(select(ChannelProfile).order_by(ChannelProfile.created_at).limit(1))
     if p is not None:
         p.is_default = True

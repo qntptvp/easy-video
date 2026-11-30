@@ -105,6 +105,7 @@ async def make_default(profile_id: uuid.UUID, session: Session) -> ProfileOut:
     p = await _get(session, profile_id)
     for other in await session.scalars(select(ChannelProfile).where(ChannelProfile.is_default)):
         other.is_default = False
+    await session.flush()  # unset first: at most one default at any moment (0012)
     p.is_default = True
     await session.commit()
     return await _out(session, p)

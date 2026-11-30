@@ -109,3 +109,30 @@ async def test_upload_drafts_take_the_profile_defaults(client: httpx.AsyncClient
     assert (d["privacy"], d["category_id"], d["tags"], d["made_for_kids"]) == (
         "unlisted", "20", ["game"], False)  # fmt: skip
     assert d["title"] == "Trận 1" and up["problems"] == []
+
+
+@pytest.mark.db
+async def test_two_first_requests_make_one_default_profile(db: None) -> None:
+    """Two requests at the very first start used to create two default profiles (0012)."""
+    import asyncio
+
+    from sqlalchemy import func, select
+
+    from app.config import get_settings
+    from app.db import get_sessionmaker
+    from app.models import ChannelProfile
+    from app.services import profiles
+
+    sm = get_sessionmaker()
+    async with sm() as s:
+        await s.execute(ChannelProfile.__table__.delete())
+        await s.commit()
+
+    async def first() -> object:
+        async with sm() as s:
+            return (await profiles.default_profile(s, get_settings())).id
+
+    ids = await asyncio.gather(*(first() for _ in range(4)))
+    assert len(set(ids)) == 1
+    async with sm() as s:
+        assert await s.scalar(select(func.count()).select_from(ChannelProfile)) == 1

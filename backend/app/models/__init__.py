@@ -19,6 +19,7 @@ from sqlalchemy import (
     Text,
     Uuid,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -299,6 +300,10 @@ class ChannelProfile(Base):
     profile is connected to at most one YouTube channel (its token: data/youtube/<id>/)."""
 
     __tablename__ = "channel_profiles"
+    __table_args__ = (  # one default profile (0012)
+        Index("uq_channel_profiles_default", "is_default", unique=True,
+              postgresql_where=text("is_default")),
+    )  # fmt: skip
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(100))
