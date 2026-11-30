@@ -104,3 +104,4 @@ Thứ tự ưu tiên:
 | Ngày | Video | Số liệu | Bài học |
 |---|---|---|---|
 | 2026-11-30 | Short "Trứng cá muối quá mặn? Ngâm 12 tiếng là hết" (36 giây) | 11 giờ đầu: 609 lượt xem, **47,2% đã xem trung bình** (khoảng 17 giây), 4 lượt thích, chưa có bình luận của người xem | Tiếp cận tốt (YouTube đã đẩy ra feed Shorts), giữ chân kém: mở bằng câu dẫn, đoạn giữa là thao tác chậm, tiêu đề nói hết đáp án. Từ Short sau: 20–30 giây, mở bằng thành phẩm, tiêu đề gợi tò mò, kết vòng (mục 4). |
+| 2026-11-30 | Short "Vì sao cá Kinmedai có mắt to như vậy?" (22 giây, mở bằng cảnh cá) | Khoảng 5 giờ đầu: 1,1 nghìn lượt xem (gần 300 trong giờ đầu), **56,5% đã xem trung bình** (khoảng 13 giây) | Mở bằng cảnh đẹp và tiêu đề hỏi giúp: tiếp cận nhanh gấp khoảng 4 lần Short đầu, % đã xem tăng 9 điểm nhưng vẫn dưới 60%. Thử tiếp: câu hỏi của tiêu đề phải được trả lời ở cuối Short (người xem ở lại để nghe đáp án), cắt bớt câu đệm giữa đoạn. |
