@@ -67,7 +67,7 @@ async def test_delete_one_render(http: httpx.AsyncClient) -> None:
 
     assert (await http.delete(url, headers=AGENT)).status_code == 403
     r = await http.delete(url)  # a draft waits on this file
-    assert r.status_code == 409 and "chưa đăng xong" in r.json()["detail"]
+    assert r.status_code == 409 and "vẫn dùng file này" in r.json()["detail"]
     assert path.is_file()
 
     await _set_upload(uid, "uploaded")

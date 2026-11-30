@@ -14,7 +14,7 @@ from app.config import get_settings
 from app.db import get_sessionmaker
 from app.jobs.worker import run_worker
 from app.main import app
-from app.models import Job, PlanItem
+from app.models import Job, PlanItem, YouTubeUpload
 from app.services import plan
 from app.youtube import auth, plan_job
 from tests.media_helpers import make_color_video
@@ -123,6 +123,35 @@ async def test_propose_approve_build_publish(
     r = await http.post("/api/plan/publish", json=body, headers=H)
     assert r.status_code == 202 and r.json()[0]["upload_status"] == "queued", r.text
     assert (await _job(http, "youtube_upload"))["status"] == "queued"
+
+
+@pytest.mark.db
+async def test_owner_published_a_newer_render_of_the_short(http: httpx.AsyncClient) -> None:
+    """Edited after the build, rendered again, published from a new draft: the line is
+    published and the plan's superseded draft goes (so its render file can be deleted)."""
+    pid = uuid.UUID((await http.post("/api/projects", json={"name": "Short"})).json()["id"])
+    prof = uuid.UUID((await http.get("/api/profiles")).json()[0]["id"])
+    async with get_sessionmaker()() as s:
+        old = YouTubeUpload(project_id=pid, render_job_id=uuid.uuid4(), version=4,
+                            status="draft", draft={"title": "cũ"})  # fmt: skip
+        new = YouTubeUpload(project_id=pid, render_job_id=uuid.uuid4(), version=11,
+                            status="uploaded", video_id="vid_new",
+                            draft={"title": "mới"})  # fmt: skip
+        s.add_all([old, new])
+        await s.flush()
+        item = PlanItem(profile_id=prof, week_start=date(2026, 11, 30), kind="short",
+                        status="built", title="x", reason="r",
+                        result={"short_project_id": str(pid), "upload_id": str(old.id),
+                                "render_job_id": str(old.render_job_id)})  # fmt: skip
+        s.add(item)
+        await s.commit()
+        assert await plan.advance(s) == 1
+    async with get_sessionmaker()() as s:
+        i = await s.get(PlanItem, item.id)
+        assert i is not None and i.status == "published"
+        assert i.result["video_id"] == "vid_new" and i.result["upload_id"] == str(new.id)
+        assert await s.get(YouTubeUpload, old.id) is None
+        assert await plan.advance(s) == 0
 
 
 class FakeRun:

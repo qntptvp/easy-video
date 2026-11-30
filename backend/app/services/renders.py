@@ -34,8 +34,13 @@ async def in_use(session: AsyncSession, job_id: uuid.UUID) -> str | None:
     """Why this render's file must stay, or None when it can go."""
     ups = list(await session.scalars(select(YouTubeUpload).where(
         YouTubeUpload.render_job_id == job_id)))  # fmt: skip
-    if any(u.status in PENDING_UPLOAD for u in ups):
-        return "bản render đang dùng cho một bản nháp đăng YouTube chưa đăng xong"
+    for u in ups:
+        if u.status == "draft":
+            title = (u.draft or {}).get("title") or "không tên"
+            return (f'bản nháp đăng YouTube "{title}" vẫn dùng file này: đăng nó, hoặc xoá bản '
+                    "nháp đó (chỉ xoá trong app) rồi xoá file")  # fmt: skip
+        if u.status in PENDING_UPLOAD:
+            return "bản render đang dùng cho một bản đăng YouTube chưa đăng xong"
     waiting = await session.scalars(select(PlanItem).where(PlanItem.status == "rendering"))
     if any((i.result or {}).get("render_job_id") == str(job_id) for i in waiting):
         return "một Short trong kế hoạch đang chờ bản render này"

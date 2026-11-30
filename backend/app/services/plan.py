@@ -273,6 +273,17 @@ def _draft(base: dict[str, Any], item: PlanItem, now: datetime) -> dict[str, Any
     return d
 
 
+async def _published_elsewhere(session: AsyncSession, res: dict[str, Any]) -> YouTubeUpload | None:
+    """Another upload of the line's Short project that is already on YouTube."""
+    if not res.get("short_project_id"):
+        return None
+    return await session.scalar(select(YouTubeUpload).where(
+        YouTubeUpload.project_id == uuid.UUID(res["short_project_id"]),
+        YouTubeUpload.id != uuid.UUID(res["upload_id"]),
+        YouTubeUpload.status == "uploaded", YouTubeUpload.video_id.is_not(None),
+    ).order_by(YouTubeUpload.created_at.desc()).limit(1))  # fmt: skip
+
+
 async def advance(session: AsyncSession) -> int:
     """Move built lines forward: render done → draft upload; upload done → published.
     Cheap; called often by the cpu worker. Returns how many lines changed."""
@@ -308,6 +319,15 @@ async def advance(session: AsyncSession) -> int:
             up = await session.get(YouTubeUpload, uuid.UUID(res["upload_id"]))
             if up is not None and up.status == "uploaded" and up.video_id:
                 res["video_id"] = up.video_id
+                item.result, item.status = res, "published"
+                changed += 1
+            elif (other := await _published_elsewhere(session, res)) is not None:
+                # the owner edited the Short, rendered again and published from a new draft:
+                # the plan's draft of the older render is superseded (it only lived in the app)
+                if up is not None and up.status == "draft":
+                    await session.delete(up)
+                res.update(upload_id=str(other.id), video_id=other.video_id,
+                           render_job_id=str(other.render_job_id))  # fmt: skip
                 item.result, item.status = res, "published"
                 changed += 1
     if changed:
