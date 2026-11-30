@@ -40,12 +40,15 @@ Cách làm:
 4. Gọi search_library(profile_id) (và với query khi cần) rồi get_file_transcript(asset_id, …) \
 để đọc lời thoại của file có thể làm Short.
 5. Đề xuất Short bằng propose_short, mỗi khung giờ trống ở trên tối đa một Short (tổng 3–4 \
-Short/tuần): đoạn 15–60 giây tự đứng được, mở đầu bằng hình hoặc câu hấp dẫn, không cắt giữa \
-câu (start_ms/end_ms theo mốc lời thoại). Mỗi file nguồn tối đa 3 Short, không trùng đoạn. \
+Short/tuần): đoạn 20–30 giây (tối đa 40) tự đứng được; giây đầu phải là thành phẩm, cảnh đẹp \
+nhất hoặc vấn đề của người xem, không phải câu dẫn hay thao tác chậm (chiến lược §4 Short); \
+không cắt giữa câu (start_ms/end_ms theo mốc lời thoại). Tiêu đề gợi tò mò, không nói hết \
+đáp án. Mỗi file nguồn tối đa 3 Short, không trùng đoạn. \
 evidence = mốc và câu thoại làm căn cứ. Viết tiêu đề, mô tả theo hồ sơ kênh và chiến lược §4.
 6. Đề xuất 1–2 video dài tiếp theo bằng propose_next_video (lý do: bình luận nào, video nào \
 đang tốt, mảng nào chưa có; liệt kê cảnh cần quay).
-7. Nếu có video đã đăng cần sửa (theo chiến lược §6): propose_improvement.
+7. Nếu có video đã đăng cần sửa (theo chiến lược §6): propose_improvement. Short đã đăng có \
+avg_view_pct dưới 60: nói rõ trong lý do của Short mới là đã sửa gì so với Short đó.
 8. Không có file nào hợp để làm Short thì nói rõ, đừng đề xuất cho đủ số.
 9. Cuối cùng trả lời một dòng: đã đề xuất mấy Short, mấy video.
 

@@ -2,7 +2,8 @@
 
 > Viết 2026-11-29, sau khi video đầu chỉ có 4 lượt xem (đều của chủ kênh). Áp dụng cho mọi hồ sơ kênh; phần ví dụ lấy từ hồ sơ "Kênh của tôi" (món Nhật nấu tại nhà).
 > Trợ lý đọc file này khi soạn tiêu đề, mô tả, chọn đoạn làm Short và gợi ý video tiếp theo. Chủ kênh sửa file này là đổi cách trợ lý làm.
-> Các mốc số (tỉ lệ nhấp, nhịp đăng) là kinh nghiệm phổ biến của người làm YouTube, không phải con số YouTube công bố. Xem lại sau 2–3 tháng theo số liệu thật của kênh.
+> Cập nhật 2026-11-30 theo số liệu Short đầu tiên (mục 10): Short ngắn hơn, mở bằng thành phẩm, tiêu đề không nói hết đáp án, kết vòng.
+> Các mốc số (tỉ lệ nhấp, nhịp đăng, % đã xem) là kinh nghiệm phổ biến của người làm YouTube, không phải con số YouTube công bố. Xem lại sau 2–3 tháng theo số liệu thật của kênh.
 
 ## 0. Việc phải làm trước
 
@@ -20,7 +21,7 @@
 | Trụ | Mục đích | Ví dụ |
 |---|---|---|
 | **Video tìm kiếm** (dài 5–12 phút) | Trả lời đúng câu người ta gõ tìm | "Cách làm cá Kinmedai nướng muối tại nhà" |
-| **Short** (15–45 giây) | Để người lạ thấy kênh | Một mẹo, một khoảnh khắc đẹp, thành phẩm |
+| **Short** (20–30 giây, tối đa 40) | Để người lạ thấy kênh | Một mẹo, một khoảnh khắc đẹp, thành phẩm |
 | **Video cộng đồng** | Giữ người đã xem | Trả lời câu hỏi trong bình luận, "mình thử theo gợi ý của bạn" |
 
 Mỗi video dài cắt ra 2–3 Short. Mỗi Short phải tự đứng được (người xem không cần biết video gốc), và trỏ về video dài trong mô tả hoặc bình luận ghim.
@@ -47,10 +48,14 @@ Mỗi video dài cắt ra 2–3 Short. Mỗi Short phải tự đứng được 
 - Có chương (mốc thời gian từ lời thoại), nguyên liệu, và link tới video hoặc danh sách phát liên quan.
 - Có phụ đề (app đã đăng kèm file SRT).
 
-**Short**
-- Tiêu đề ngắn, nói thẳng điều xem được.
-- 1–2 giây đầu phải có hình đẹp nhất hoặc câu hỏi, không chào hỏi.
-- Có phụ đề in vào hình (nhiều người xem không bật tiếng).
+**Short** (bài học từ Short đầu, mục 10)
+- **Dài 20–30 giây**, tối đa 40. Short ngắn dễ được xem hết và xem lại; mỗi giây thừa là một chỗ người xem vuốt đi.
+- **Giây đầu tiên là thành phẩm** (món đã xong, cảnh cắn thử, cận cảnh đẹp nhất) hoặc **vấn đề** người xem gặp ("Trứng cá muối mặn chát thế này thì ăn sao?"). Không mở bằng câu dẫn ("Đây là…", "Hôm nay mình sẽ…"), không chào hỏi.
+- **Bỏ thao tác chậm**: lấy nồi, đổ nước, chờ… mỗi bước tối đa 1–2 giây, hoặc cắt hẳn. Chỉ giữ bước làm nên điểm khác biệt.
+- **Tiêu đề gợi tò mò, không nói hết đáp án.** "Trứng cá muối mặn chát? Mẹo của người Nhật" tốt hơn "… Ngâm 12 tiếng là hết": người đọc tiêu đề đã biết đáp án thì không còn lý do xem.
+- **Kết vòng**: cảnh cuối nối được về cảnh đầu (thành phẩm → thành phẩm), câu cuối không chào tạm biệt; người xem dễ xem lại, và lượt xem lại tính vào % đã xem.
+- Có phụ đề in vào hình (nhiều người xem không bật tiếng), đã soát chính tả.
+- Khi chọn đoạn từ video dài: ưu tiên đoạn có thành phẩm ở gần đầu, hoặc ghép thành phẩm lên đầu rồi mới tới cách làm. Đoạn không có cảnh hút ở giây đầu thì đừng chọn chỉ vì lời thoại hay.
 
 ## 5. Giữ người xem
 
@@ -68,9 +73,12 @@ Sau mỗi video (sau 48 giờ và sau 7 ngày) xem trong Studio:
 | **Tỉ lệ nhấp** (CTR) | Dưới khoảng 3–4% | Đổi ảnh thu nhỏ trước, rồi tới tiêu đề |
 | **Thời lượng xem trung bình** | Rơi mạnh trong 30 giây đầu | Sửa phần mở đầu cho video sau |
 | **Nguồn lượt xem** | Hầu như chỉ từ "Tìm kiếm" hoặc "Bên ngoài" | Bình thường với kênh mới; đề xuất đến sau |
-| **Short: tỉ lệ xem hết / vuốt qua** | Vuốt qua nhiều | Hình đầu chưa đủ hút |
+| **Short: % đã xem trung bình** | Dưới 60% (tốt: từ 70%, Short hay vượt 100% nhờ xem lại) | Mở đầu chưa hút hoặc Short quá dài: Short sau ngắn hơn, mở bằng thành phẩm |
+| **Short: "Đã xem" so với "Đã lướt qua"** (chỉ có trong Studio) | "Đã xem" dưới khoảng 60% | Hình hoặc câu ở giây đầu chưa đủ hút |
 
 Kênh mới thường cần vài tháng và vài chục video mới có đà. Đánh giá theo xu hướng 4–8 tuần, không theo một video.
+
+Khi lên kế hoạch, trợ lý xem `avg_view_pct` của từng Short đã đăng (get_channel_stats). Short nào **dưới 60%** thì ghi rõ trong lý do của Short đề xuất tiếp theo: sửa gì so với Short đó (mở đầu, độ dài, tiêu đề), và dùng propose_improvement nếu cần đổi tiêu đề của chính nó.
 
 ## 7. Chọn video tiếp theo
 
@@ -90,3 +98,9 @@ Thứ tự ưu tiên:
 - Không dùng nhạc, hình của người khác khi không có quyền. Nhạc nền chỉ lấy từ nguồn được phép (ví dụ thư viện âm thanh của YouTube).
 - Không đăng hàng loạt Short gần giống nhau. YouTube hạn chế nội dung lặp lại hoặc làm hàng loạt ít công sức (chính sách "nội dung không nguyên bản").
 - Dùng giọng đọc AI hoặc hình tạo bằng AI trông như thật thì đánh dấu "nội dung tổng hợp" khi đăng (app có ô này).
+
+## 10. Nhật ký số liệu
+
+| Ngày | Video | Số liệu | Bài học |
+|---|---|---|---|
+| 2026-11-30 | Short "Trứng cá muối quá mặn? Ngâm 12 tiếng là hết" (36 giây) | 11 giờ đầu: 609 lượt xem, **47,2% đã xem trung bình** (khoảng 17 giây), 4 lượt thích, chưa có bình luận của người xem | Tiếp cận tốt (YouTube đã đẩy ra feed Shorts), giữ chân kém: mở bằng câu dẫn, đoạn giữa là thao tác chậm, tiêu đề nói hết đáp án. Từ Short sau: 20–30 giây, mở bằng thành phẩm, tiêu đề gợi tò mò, kết vòng (mục 4). |
