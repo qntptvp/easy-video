@@ -16,7 +16,7 @@ from app.config import Settings
 from app.jobs.handlers import HANDLERS, Handler, JobContext, PermanentJobError, from_data
 from app.models import Job, YouTubeUpload
 from app.schemas.api import UploadDraft, upload_problems
-from app.services import captions, profiles
+from app.services import captions, profiles, thumbnails
 from app.youtube import auth, client
 
 
@@ -141,9 +141,15 @@ async def run_upload(ctx: JobContext) -> dict[str, Any]:
     if draft.thumbnail_ms is not None:
         await ctx.progress(0.98, "setting the thumbnail")
         try:
-            jpeg = await asyncio.to_thread(_frame, s, str(path), draft.thumbnail_ms)
+            if draft.thumbnail_text is not None:  # E5e: frame + big words
+                async with ctx.sessionmaker() as session:
+                    jpeg = await thumbnails.thumbnail_jpeg(
+                        session, s, project_id, version, draft.thumbnail_ms, draft.thumbnail_text
+                    )
+            else:
+                jpeg = await asyncio.to_thread(_frame, s, str(path), draft.thumbnail_ms)
             await client.set_thumbnail(acct, video_id, jpeg)
-        except (RuntimeError, client.YouTubeApiError) as e:
+        except (RuntimeError, thumbnails.ThumbnailError, client.YouTubeApiError) as e:
             warnings.append(thumbnail_problem(e))
 
     async with ctx.sessionmaker() as session:

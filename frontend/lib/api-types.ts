@@ -196,6 +196,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/thumbnail-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Thumbnail Preview
+         * @description E5e: the YouTube thumbnail (frame of the original file plus the text), as a JPEG.
+         */
+        post: operations["thumbnail_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/timeline/events": {
         parameters: {
             query?: never;
@@ -3914,6 +3934,20 @@ export interface components {
             at_ms: number;
         };
         /**
+         * ThumbnailPreviewIn
+         * @description E5e: the thumbnail a draft would get (frame of the version at at_ms, plus the text).
+         */
+        ThumbnailPreviewIn: {
+            /**
+             * Version
+             * @description Default: the head version
+             */
+            version?: number | null;
+            /** At Ms */
+            at_ms: number;
+            text?: components["schemas"]["ThumbnailText"] | null;
+        };
+        /**
          * ThumbnailSheet
          * @description Layout of `thumbs.jpg` (and the poster time).
          */
@@ -3932,6 +3966,28 @@ export interface components {
             tile_height: number;
             /** Poster Ms */
             poster_ms: number;
+        };
+        /**
+         * ThumbnailText
+         * @description E5e: big words on the thumbnail (chiến lược §4: 3–4 words, not the title again).
+         */
+        ThumbnailText: {
+            /** Text */
+            text: string;
+            /** Subtitle */
+            subtitle?: string | null;
+            /**
+             * Look
+             * @default yellow
+             * @enum {string}
+             */
+            look: "yellow" | "outline" | "white_box" | "red_banner";
+            /**
+             * Position
+             * @default left
+             * @enum {string}
+             */
+            position: "left" | "right" | "center" | "bottom";
         };
         /** Timeline */
         Timeline: {
@@ -4591,6 +4647,8 @@ export interface components {
              * @description Frame of the render
              */
             thumbnail_ms?: number | null;
+            /** @description E5e: words on the thumbnail (needs thumbnail_ms) */
+            thumbnail_text?: components["schemas"]["ThumbnailText"] | null;
         };
         /** UploadOut */
         UploadOut: {
@@ -5289,6 +5347,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    thumbnail_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThumbnailPreviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description no picture there */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

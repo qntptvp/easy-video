@@ -688,6 +688,49 @@
         }
       }
     },
+    "/api/projects/{project_id}/thumbnail-preview": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Thumbnail Preview",
+        "description": "E5e: the YouTube thumbnail (frame of the original file plus the text), as a JPEG.",
+        "operationId": "thumbnail_preview",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThumbnailPreviewIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "422": {
+            "description": "no picture there"
+          }
+        }
+      }
+    },
     "/api/projects/{project_id}/timeline/events": {
       "get": {
         "tags": [
@@ -10761,6 +10804,45 @@
         ],
         "title": "ThumbnailIn"
       },
+      "ThumbnailPreviewIn": {
+        "properties": {
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version",
+            "description": "Default: the head version"
+          },
+          "at_ms": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "At Ms"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThumbnailText"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "at_ms"
+        ],
+        "title": "ThumbnailPreviewIn",
+        "description": "E5e: the thumbnail a draft would get (frame of the version at at_ms, plus the text)."
+      },
       "ThumbnailSheet": {
         "properties": {
           "interval_ms": {
@@ -10812,6 +10894,57 @@
         ],
         "title": "ThumbnailSheet",
         "description": "Layout of `thumbs.jpg` (and the poster time)."
+      },
+      "ThumbnailText": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "look": {
+            "type": "string",
+            "enum": [
+              "yellow",
+              "outline",
+              "white_box",
+              "red_banner"
+            ],
+            "title": "Look",
+            "default": "yellow"
+          },
+          "position": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right",
+              "center",
+              "bottom"
+            ],
+            "title": "Position",
+            "default": "left"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "ThumbnailText",
+        "description": "E5e: big words on the thumbnail (chiến lược §4: 3–4 words, not the title again)."
       },
       "Timeline": {
         "properties": {
@@ -12173,6 +12306,17 @@
             ],
             "title": "Thumbnail Ms",
             "description": "Frame of the render"
+          },
+          "thumbnail_text": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThumbnailText"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "E5e: words on the thumbnail (needs thumbnail_ms)"
           }
         },
         "additionalProperties": false,

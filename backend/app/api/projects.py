@@ -4,7 +4,13 @@ from collections.abc import AsyncIterator
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import (
+    FileResponse,
+    JSONResponse,
+    PlainTextResponse,
+    Response,
+    StreamingResponse,
+)
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -47,6 +53,7 @@ from app.schemas.api import (
     ShortCreate,
     SilenceCutIn,
     SilenceCutOut,
+    ThumbnailPreviewIn,
     TimelineHeadEvent,
     TimelineScenesOut,
     TimelineStateOut,
@@ -57,7 +64,7 @@ from app.schemas.api import (
 )
 from app.schemas.operations import OperationBatch
 from app.schemas.timeline import Timeline
-from app.services import captions, filler_cut, frames, profiles, shorts, silence_cut
+from app.services import captions, filler_cut, frames, profiles, shorts, silence_cut, thumbnails
 from app.services import narration as nar
 from app.services import timeline_service as ts
 
@@ -310,6 +317,25 @@ async def timeline_frame_route(
     except frames.FrameError as e:
         raise HTTPException(404, str(e)) from e
     return FileResponse(path, media_type="image/jpeg")
+
+
+@router.post(
+    "/{project_id}/thumbnail-preview",
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}}}, 422: {"description": "no picture there"}},
+)
+async def thumbnail_preview(
+    project_id: uuid.UUID, body: ThumbnailPreviewIn, session: Session
+) -> Response:
+    """E5e: the YouTube thumbnail (frame of the original file plus the text), as a JPEG."""
+    v, _ = await _timeline_at(session, project_id, body.version)
+    try:
+        jpeg = await thumbnails.thumbnail_jpeg(
+            session, get_settings(), project_id, v, body.at_ms, body.text
+        )
+    except thumbnails.ThumbnailError as e:
+        raise HTTPException(422, str(e)) from e
+    return Response(jpeg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
 @router.get(

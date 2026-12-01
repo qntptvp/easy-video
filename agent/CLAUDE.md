@@ -68,6 +68,8 @@ Chọn 3–5 đoạn dài 30–60 giây, mỗi đoạn tự đứng được: c�
 
 Việc này chỉ trả lời bằng văn bản, không sửa timeline. Nhắc người dùng rằng nếu cắt thêm sau đó thì phải tạo lại chapter.
 
+
+**Ảnh thu nhỏ** (cùng `prepare_upload`): chọn `thumbnail_ms` là khung đẹp nhất (cận cảnh món đã xong, màu rõ), rồi `thumbnail_text` 2–4 chữ to, không lặp lại tiêu đề, gợi tò mò (ví dụ "3 món từ 1 con cá", "Mắt to thế này?"). Đặt `position` ở phía không có món ăn; `look` "yellow" hợp nền tối, "white_box"/"red_banner" hợp nền rối. Người dùng xem trước trong khung đăng rồi mới đăng.
 ### N1. Viết lời cho video không tiếng
 
 Dùng khi video không có lời nói (`get_transcript` trống, hoặc người dùng nói video quay không tiếng). Lời bạn viết thành **phụ đề thường**; sau này có thể đọc thành giọng nói.

@@ -39,6 +39,7 @@ from app.schemas.api import (
     CommentsOut,
     JobOut,
     ThumbnailIn,
+    ThumbnailText,
     UploadCreate,
     UploadDraft,
     UploadOut,
@@ -48,7 +49,7 @@ from app.schemas.api import (
     YouTubeStatusOut,
     upload_problems,
 )
-from app.services import profiles
+from app.services import profiles, thumbnails
 from app.youtube import auth, client, comments, stats, upload
 
 router = APIRouter(prefix="/api/youtube", tags=["youtube"])
@@ -515,11 +516,24 @@ async def set_upload_thumbnail(
         raise HTTPException(
             404, f"File render đã xoá: render lại phiên bản {up.version} để chọn ảnh."
         )
+    text = (up.draft or {}).get("thumbnail_text")
     try:
-        jpeg = await asyncio.to_thread(upload._frame, s, str(path), body.at_ms)
+        if text:  # E5e: frame + big words
+            jpeg = await thumbnails.thumbnail_jpeg(
+                session,
+                s,
+                up.project_id,
+                up.version,
+                body.at_ms,
+                ThumbnailText.model_validate(text),
+            )
+        else:
+            jpeg = await asyncio.to_thread(upload._frame, s, str(path), body.at_ms)
         prof = await profiles.for_project(session, s, up.project_id)
         await client.set_thumbnail(auth.Account(s, prof.id), up.video_id, jpeg)
-    except (RuntimeError, client.YouTubeApiError, auth.YouTubeAuthError) as e:
+    except (
+        RuntimeError, thumbnails.ThumbnailError, client.YouTubeApiError, auth.YouTubeAuthError
+    ) as e:  # fmt: skip
         raise HTTPException(422, upload.thumbnail_problem(e)) from e
     up.warnings = [w for w in up.warnings if not w.startswith("ảnh thu nhỏ")]
     await session.commit()

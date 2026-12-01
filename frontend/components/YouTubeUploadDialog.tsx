@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, errorMessage } from "@/lib/api";
 
+import ThumbnailDesigner from "./ThumbnailDesigner";
 import ThumbnailSetter from "./ThumbnailSetter";
 import { formatMs } from "@/lib/timeline-math";
 import {
@@ -283,23 +284,15 @@ export default function YouTubeUploadDialog(p: Props) {
               <input type="checkbox" checked={d.captions} onChange={(e) => set({ captions: e.target.checked })} />
               Tải kèm phụ đề tiếng Việt (SRT của đúng bản này)
             </label>
-            <label className="row">
-              Ảnh thu nhỏ: khung hình tại giây
-              <input
-                type="number"
-                min={0}
-                step={0.1}
-                style={{ width: 80 }}
-                value={d.thumbnail_ms === null || d.thumbnail_ms === undefined ? "" : d.thumbnail_ms / 1000}
-                onChange={(e) =>
-                  set({ thumbnail_ms: e.target.value === "" ? null : Math.round(Number(e.target.value) * 1000) })
-                }
-                placeholder="tự động"
+            {up && (
+              <ThumbnailDesigner
+                projectId={p.projectId}
+                version={up.version}
+                atMs={d.thumbnail_ms}
+                text={d.thumbnail_text}
+                onChange={(patch) => set(patch)}
               />
-              <span className="muted">
-                (để trống: YouTube tự chọn; ảnh riêng cần kênh đã xác minh số điện thoại tại youtube.com/verify)
-              </span>
-            </label>
+            )}
             <p className="muted">
               Muốn trợ lý viết tiêu đề, mô tả và chapter: mở Trợ lý, nhờ &quot;điền bản đăng YouTube&quot;, rồi bấm Tải
               lại.
@@ -370,7 +363,11 @@ export default function YouTubeUploadDialog(p: Props) {
                 </tr>
                 <tr>
                   <td>Ảnh thu nhỏ</td>
-                  <td>{d.thumbnail_ms != null ? `khung hình tại ${formatMs(d.thumbnail_ms)}` : "YouTube tự chọn"}</td>
+                  <td>
+                    {d.thumbnail_ms != null
+                      ? `khung hình tại ${formatMs(d.thumbnail_ms)}${d.thumbnail_text ? `, chữ "${d.thumbnail_text.text}"` : ""}`
+                      : "YouTube tự chọn"}
+                  </td>
                 </tr>
               </tbody>
             </table>

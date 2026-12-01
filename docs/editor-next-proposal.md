@@ -204,3 +204,11 @@ Câu hỏi lúc viết:
   - render bằng ASS và overlay; xem trước;
   - nhóm "Hoạt ảnh" trong khung thuộc tính.
   - Chưa có: kiểu gõ từng chữ (typewriter), vì nó xung đột với lớp nền của kiểu chữ riêng.
+- **E5e** (2026-12-01):
+  - ảnh thu nhỏ YouTube từ khung hình cộng chữ to;
+  - `UploadDraft.thumbnail_text` (chữ, dòng nhỏ, 4 kiểu, 4 vị trí);
+  - ảnh lấy từ **file gốc** (nét hơn, không dính phụ đề đã in), cỡ 1280×720 (video dọc 720×1280), chữ vẽ bằng libass;
+  - xem trước ngay trong khung đăng (`POST /api/projects/{id}/thumbnail-preview`);
+  - khi tải lên, và khi bấm "Đặt ảnh thu nhỏ" lần nữa, app gửi đúng ảnh đã ghép;
+  - trợ lý điền được qua `prepare_upload`.
+  - Không đổi schema timeline.

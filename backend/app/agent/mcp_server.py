@@ -677,13 +677,19 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
         summary: str,
         tags: list[str] | None = None,
         thumbnail_ms: int | None = None,
+        thumbnail_text: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Fill the YouTube upload DRAFT of the project's latest finished render: title (max
         100 chars), description (chapters "00:00 ..." of THAT render's version), tags. Nothing
         is sent: the user reviews it in the editor (Xuất video → Đăng lên YouTube) and presses
-        Đăng. There is no tool to publish, by design. Never use < or > (YouTube refuses them)."""
+        Đăng. There is no tool to publish, by design. Never use < or > (YouTube refuses them).
+        Thumbnail: `thumbnail_ms` = frame of that render (a close-up of the finished dish, a
+        face); `thumbnail_text` = big words on it, {"text": 2–4 words (max 40 chars, NOT the
+        title again), "subtitle"?: small line, "look": "yellow"|"outline"|"white_box"|
+        "red_banner", "position": "left"|"right"|"center"|"bottom" (the side the food is NOT
+        on)}. The user sees the preview in the upload dialog."""
         params = {"project_id": project_id, "title": title, "tags": tags,
-                  "thumbnail_ms": thumbnail_ms}  # fmt: skip
+                  "thumbnail_ms": thumbnail_ms, "thumbnail_text": thumbnail_text}  # fmt: skip
 
         async def run() -> dict[str, Any]:
             q = {"project_id": project_id, "kind": "render", "limit": 20}
@@ -700,6 +706,8 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
                      "tags": tags if tags is not None else base.get("tags", [])}  # fmt: skip
             if thumbnail_ms is not None:
                 draft["thumbnail_ms"] = thumbnail_ms
+            if thumbnail_text is not None:
+                draft["thumbnail_text"] = thumbnail_text
             if mine:
                 up = await api.call("PATCH", f"/api/youtube/uploads/{mine[0]['id']}",
                                     json={"draft": draft})  # fmt: skip

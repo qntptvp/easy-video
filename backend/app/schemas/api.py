@@ -465,6 +465,16 @@ class YouTubeStatusOut(BaseModel):
     error: str | None
 
 
+class ThumbnailText(BaseModel):
+    """E5e: big words on the thumbnail (chiến lược §4: 3–4 words, not the title again)."""
+
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=40)
+    subtitle: str | None = Field(default=None, max_length=60)
+    look: Literal["yellow", "outline", "white_box", "red_banner"] = "yellow"
+    position: Literal["left", "right", "center", "bottom"] = "left"
+
+
 class UploadDraft(BaseModel):
     """What will be sent to YouTube (checked like YouTube does: no < >, length limits)."""
 
@@ -483,6 +493,9 @@ class UploadDraft(BaseModel):
     )
     captions: bool = Field(default=True, description="Also upload the version's captions (SRT)")
     thumbnail_ms: int | None = Field(default=None, ge=0, description="Frame of the render")
+    thumbnail_text: ThumbnailText | None = Field(
+        default=None, description="E5e: words on the thumbnail (needs thumbnail_ms)"
+    )
 
     @model_validator(mode="after")
     def _youtube_rules(self) -> "UploadDraft":
@@ -585,6 +598,15 @@ class CommentQueueIn(BaseModel):
 
 class ThumbnailIn(BaseModel):
     at_ms: int = Field(ge=0, description="Frame of the render to use")
+
+
+class ThumbnailPreviewIn(BaseModel):
+    """E5e: the thumbnail a draft would get (frame of the version at at_ms, plus the text)."""
+
+    model_config = ConfigDict(extra="forbid")
+    version: int | None = Field(default=None, ge=1, description="Default: the head version")
+    at_ms: int = Field(ge=0)
+    text: ThumbnailText | None = None
 
 
 # ---------------------------------------------------------------- channel profiles
