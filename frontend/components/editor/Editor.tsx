@@ -6,6 +6,7 @@ import {
   Captions,
   Copy,
   Download,
+  Expand,
   FileText,
   FolderOpen,
   Bot,
@@ -20,6 +21,7 @@ import {
   Plus,
   Redo2,
   Scissors,
+  Shrink,
   Smartphone,
   Sparkles,
   Trash,
@@ -140,6 +142,12 @@ const OVERLAY_TRACK = "Lớp phủ";
 type AssetTranscript = { segments: TranscriptSegmentLike[]; language: string | null; model: string };
 
 const VOICE_KEY = "easyvideo.voice"; // the chosen TTS voice (per browser)
+/** Enter full screen with `el`, or leave it (null). The browser may refuse (no user gesture). */
+function toggleFullscreen(el: Element | null): void {
+  const p = el ? el.requestFullscreen?.() : document.exitFullscreen?.();
+  void p?.catch(() => undefined);
+}
+
 const SAFE_KEY = "easyvideo.safearea"; // show where Shorts buttons and captions cover the picture
 const LOCK_KEY = "easyvideo.lockOrder"; // main-track clip order locked against drags ("0" = unlocked)
 
@@ -257,8 +265,12 @@ export default function Editor({ projectId }: { projectId: string }) {
   const stageRef = useRef<HTMLElement>(null);
   // the full-screen button turns into "exit" in the same place (the play bar is shown full screen)
   const [fullscreen, setFullscreen] = useState(false);
+  const [appFull, setAppFull] = useState(false); // the whole editor full screen (the F11 button)
   useEffect(() => {
-    const on = () => setFullscreen(document.fullscreenElement === stageRef.current && !!stageRef.current);
+    const on = () => {
+      setFullscreen(document.fullscreenElement === stageRef.current && !!stageRef.current);
+      setAppFull(document.fullscreenElement === document.documentElement);
+    };
     document.addEventListener("fullscreenchange", on);
     return () => document.removeEventListener("fullscreenchange", on);
   }, []);
@@ -1158,6 +1170,12 @@ export default function Editor({ projectId }: { projectId: string }) {
             Có dịch vụ không chạy
           </Link>
         )}
+        <IconButton
+          icon={appFull ? <Shrink size={16} /> : <Expand size={16} />}
+          label={appFull ? "Thoát toàn màn hình (như F11)" : "Cả trang dựng toàn màn hình (như F11)"}
+          active={appFull}
+          onClick={() => toggleFullscreen(appFull ? null : document.documentElement)}
+        />
         <Menu
           label="Bố cục: cỡ các khung của trang dựng"
           trigger={<LayoutTemplate size={16} aria-hidden="true" />}
@@ -1441,7 +1459,7 @@ export default function Editor({ projectId }: { projectId: string }) {
             icon={fullscreen ? <Minimize size={15} /> : <Maximize size={15} />}
             label={fullscreen ? "Thoát toàn màn hình (Esc)" : "Xem toàn màn hình (Esc để thoát)"}
             active={fullscreen}
-            onClick={() => void (fullscreen ? document.exitFullscreen?.() : stageRef.current?.requestFullscreen?.())}
+            onClick={() => toggleFullscreen(fullscreen ? null : stageRef.current)}
           />
         </div>
       </section>
