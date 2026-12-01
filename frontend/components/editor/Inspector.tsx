@@ -25,8 +25,15 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 import type { Asset, Operation, Schemas, Timeline } from "@/lib/api";
 import { FIT_CHOICES, FPS_CHOICES, lengthWarning, platformOf, PLATFORMS, type Fit } from "@/lib/platforms";
-import { formatMs, type PlacedCaption, type PlacedClip } from "@/lib/timeline-math";
+import { formatMs, type ClipLike, type PlacedCaption, type PlacedClip } from "@/lib/timeline-math";
 import { fullStyle, SWATCHES, TITLE_FONTS, type TitleStyleLike } from "@/lib/title-style";
+import {
+  fittingDuration,
+  maxTransitionMs,
+  TRANSITION_MIN_MS,
+  TRANSITIONS,
+  type TransitionKind,
+} from "@/lib/transitions";
 
 import ColorField from "@/components/ui/ColorField";
 import Field from "@/components/ui/Field";
@@ -38,6 +45,7 @@ import TextField from "@/components/ui/TextField";
 import { TEMPLATE_POS, TEMPLATE_SIZE, TEMPLATES, type PlacedTitle } from "./TitlesPanel";
 
 type Track = Schemas["Track"];
+type Clip = Schemas["Clip"];
 type Item = Schemas["TrackItem"];
 type Transform = NonNullable<Item["transform"]>;
 
@@ -233,6 +241,7 @@ function ClipProps({
           />
         </div>
       </Section>
+      {pc.index > 0 && <TransitionSection clip={c} prev={timeline.main.clips[pc.index - 1]} run={run} />}
       <Section title="Âm thanh">
         <VolumeField
           label="Âm lượng"
@@ -256,6 +265,58 @@ function ClipProps({
         </Section>
       )}
     </>
+  );
+}
+
+/** v7: how this clip comes in over the end of the one before (A1). */
+function TransitionSection({ clip, prev, run }: { clip: ClipLike; prev: Clip; run: Run }) {
+  const t = clip.transition_in ?? null;
+  const cap = maxTransitionMs(prev, clip);
+  const fits = fittingDuration(prev, clip);
+  return (
+    <Section title="Chuyển cảnh vào">
+      <label className="field">
+        <span className="field-label">Kiểu</span>
+        <select
+          value={t?.kind ?? ""}
+          disabled={!t && fits === null}
+          title={fits === null ? "Hai clip quá ngắn để chuyển cảnh" : "Chuyển từ clip trước sang clip này"}
+          onChange={(e) => {
+            const kind = (e.target.value || null) as TransitionKind | null;
+            void run([
+              {
+                op: "set_transition",
+                clip_id: clip.id,
+                kind,
+                duration_ms: t?.duration_ms ?? fits ?? TRANSITION_MIN_MS,
+              },
+            ]);
+          }}
+        >
+          <option value="">Cắt thẳng (không có)</option>
+          {TRANSITIONS.map((x) => (
+            <option key={x.kind} value={x.kind} title={x.hint}>
+              {x.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {t && (
+        <Field
+          label="Thời lượng"
+          unit="s"
+          value={sec(t.duration_ms)}
+          min={sec(TRANSITION_MIN_MS)}
+          max={sec(cap)}
+          step={0.1}
+          decimals={2}
+          hint={`Hai clip chồng lên nhau trong lúc chuyển: video ngắn đi đúng bằng thời lượng này (tối đa ${sec(cap)} s, nửa clip ngắn hơn)`}
+          onCommit={(v) =>
+            void run([{ op: "set_transition", clip_id: clip.id, kind: t.kind as TransitionKind, duration_ms: ms(v) }])
+          }
+        />
+      )}
+    </Section>
   );
 }
 

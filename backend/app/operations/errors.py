@@ -24,6 +24,8 @@ ErrorCode = Literal[
     "no_op",
     "invalid_result",
     "id_in_use",
+    "first_clip",
+    "transition_too_long",
 ]
 
 

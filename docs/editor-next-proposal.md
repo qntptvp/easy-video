@@ -182,3 +182,16 @@ Câu hỏi lúc viết:
 2. Cài môi trường tạo ảnh AI chạy trên máy (B2, khoảng 10–15 GB), hay chỉ làm B1 trước?
 3. Âm thanh tìm được: trợ lý **đề xuất để bạn bấm tải**, hay **được tự tải** bài CC0 và CC BY?
 4. Làm theo thứ tự E5a → E5g, hay làm hiệu ứng trước rồi mới thiết kế lại?
+
+## G. Kết quả
+
+- **E5a** (`6ad63cb`):
+  - menu Bố cục; khung trái tối đa 480 px, khung phải tối đa 520 px;
+  - vùng an toàn Shorts, toàn màn hình;
+  - thư viện dạng lưới; màu tối trung tính.
+- **E5b** (2026-12-01):
+  - schema v7 và `set_transition`; render `xfade` / `acrossfade` (cả khi chia đoạn);
+  - xem trước có chuyển cảnh; dấu ⟩⟨ trên timeline;
+  - nhóm "Chuyển cảnh vào" trong khung thuộc tính; tab **Hiệu ứng** (đặt cho clip đang chọn, hoặc cho mọi chỗ nối);
+  - trợ lý dùng được qua `apply_ops`.
+  - Chưa có marker: để sang bước sau.

@@ -6848,6 +6848,17 @@
             "title": "Frame X",
             "description": "With fit=cover: which part of a too-wide picture stays (0 left .. 1 right)",
             "default": 0.5
+          },
+          "transition_in": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Transition"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "v7: transition from the clip before (None: a straight cut)"
           }
         },
         "additionalProperties": false,
@@ -8047,6 +8058,9 @@
                   "$ref": "#/components/schemas/SetClipVolume"
                 },
                 {
+                  "$ref": "#/components/schemas/SetTransition"
+                },
+                {
                   "$ref": "#/components/schemas/SetClipFrame"
                 },
                 {
@@ -8142,6 +8156,7 @@
                   "set_output": "#/components/schemas/SetOutput",
                   "set_title": "#/components/schemas/SetTitle",
                   "set_track": "#/components/schemas/SetTrack",
+                  "set_transition": "#/components/schemas/SetTransition",
                   "split_caption": "#/components/schemas/SplitCaption",
                   "split_clip": "#/components/schemas/SplitClip",
                   "trim_clip": "#/components/schemas/TrimClip",
@@ -10107,6 +10122,57 @@
         "title": "SetTrack",
         "description": "Change track settings. Omitted fields keep their value; `ducking_off` removes ducking."
       },
+      "SetTransition": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "set_transition",
+            "title": "Op",
+            "default": "set_transition"
+          },
+          "clip_id": {
+            "type": "string",
+            "pattern": "^clp_[A-Za-z0-9]{4,32}$",
+            "title": "Clip Id"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "dissolve",
+                  "dip_black",
+                  "dip_white",
+                  "slide_left",
+                  "slide_right",
+                  "slide_up",
+                  "wipe",
+                  "zoom"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "maximum": 2000.0,
+            "minimum": 100.0,
+            "title": "Duration Ms",
+            "default": 500
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "clip_id",
+          "kind"
+        ],
+        "title": "SetTransition",
+        "description": "v7: the transition into clip `clip_id` from the clip before it, or `kind: null` for a\nstraight cut. The two clips overlap for `duration_ms` (the video gets that much shorter);\nat most half of the shorter of the two clips, 100–2000 ms."
+      },
       "ShortCreate": {
         "properties": {
           "version": {
@@ -10494,9 +10560,9 @@
         "properties": {
           "schema_version": {
             "type": "integer",
-            "const": 6,
+            "const": 7,
             "title": "Schema Version",
-            "default": 6
+            "default": 7
           },
           "output": {
             "$ref": "#/components/schemas/OutputSettings",
@@ -11548,6 +11614,38 @@
         "type": "object",
         "title": "Transform",
         "description": "Where an overlay sits in the output frame (video tracks only). Fractions of the frame:\n(x, y) is the centre of the overlay (anywhere, even partly outside), `scale` its width;\nthe height follows the picture. Rotation is clockwise, around the centre."
+      },
+      "Transition": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "dissolve",
+              "dip_black",
+              "dip_white",
+              "slide_left",
+              "slide_right",
+              "slide_up",
+              "wipe",
+              "zoom"
+            ],
+            "title": "Kind"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "maximum": 2000.0,
+            "minimum": 100.0,
+            "title": "Duration Ms"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "duration_ms"
+        ],
+        "title": "Transition",
+        "description": "v7: how a clip comes in over the end of the clip before it. The two clips overlap for\n`duration_ms`, so the video gets that much shorter (as in Premiere / Final Cut)."
       },
       "TrimClip": {
         "properties": {

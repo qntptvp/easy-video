@@ -24,6 +24,7 @@ from app.schemas.timeline import (
     TitleTemplate,
     TrackId,
     Transform,
+    TransitionKind,
     VolumeDb,
 )
 
@@ -117,6 +118,17 @@ class SetClipFrame(_Op):
     op: Literal["set_clip_frame"] = "set_clip_frame"
     clip_id: ClipId
     frame_x: float = Field(ge=0, le=1)
+
+
+class SetTransition(_Op):
+    """v7: the transition into clip `clip_id` from the clip before it, or `kind: null` for a
+    straight cut. The two clips overlap for `duration_ms` (the video gets that much shorter);
+    at most half of the shorter of the two clips, 100–2000 ms."""
+
+    op: Literal["set_transition"] = "set_transition"
+    clip_id: ClipId
+    kind: TransitionKind | None
+    duration_ms: int = Field(default=500, ge=100, le=2000)
 
 
 class SetClipVolume(_Op):
@@ -403,6 +415,7 @@ Operation = Annotated[
     | TrimClip
     | SetOutput
     | SetClipVolume
+    | SetTransition
     | SetClipFrame
     | AddTrack
     | RemoveTrack

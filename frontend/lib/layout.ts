@@ -13,7 +13,7 @@ export type Layout = {
   leftTab: LeftTab;
 };
 
-export const LEFT_TABS = ["library", "transcript", "captions", "titles"] as const;
+export const LEFT_TABS = ["library", "transcript", "captions", "titles", "effects"] as const;
 export type LeftTab = (typeof LEFT_TABS)[number];
 
 export const DEFAULT_LAYOUT: Layout = {

@@ -1,7 +1,7 @@
-"""Timeline schema v5 — see docs/timeline-schema.md.
+"""Timeline schema v7 — see docs/timeline-schema.md.
 
-All times are integer milliseconds. The main track is magnetic: a clip's
-position on the timeline is the sum of the durations of the clips before it.
+All times are integer milliseconds. The main track is magnetic: a clip starts where the
+clip before it ends, minus the length of its transition (v7: the two overlap while it runs).
 """
 
 from collections.abc import Iterator
@@ -9,7 +9,7 @@ from typing import Annotated, Final, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-SCHEMA_VERSION: Final = 6
+SCHEMA_VERSION: Final = 7
 
 AssetId = Annotated[str, Field(pattern=r"^ast_[A-Za-z0-9]{4,32}$")]
 ClipId = Annotated[str, Field(pattern=r"^clp_[A-Za-z0-9]{4,32}$")]
@@ -87,6 +87,26 @@ class AssetRef(_Frozen):
         return self
 
 
+TransitionKind = Literal[
+    "dissolve", "dip_black", "dip_white", "slide_left", "slide_right", "slide_up", "wipe", "zoom"
+]
+TRANSITION_MIN_MS: Final = 100
+TRANSITION_MAX_MS: Final = 2000
+
+
+class Transition(_Frozen):
+    """v7: how a clip comes in over the end of the clip before it. The two clips overlap for
+    `duration_ms`, so the video gets that much shorter (as in Premiere / Final Cut)."""
+
+    kind: TransitionKind
+    duration_ms: int = Field(ge=TRANSITION_MIN_MS, le=TRANSITION_MAX_MS)
+
+
+def max_transition_ms(prev: "Clip", clip: "Clip") -> int:
+    """Longest transition between two clips: at most half of the shorter one."""
+    return min(TRANSITION_MAX_MS, prev.duration_ms // 2, clip.duration_ms // 2)
+
+
 class Clip(_Frozen):
     id: ClipId
     asset_id: AssetId
@@ -97,6 +117,9 @@ class Clip(_Frozen):
         default=0.5, ge=0, le=1,
         description="With fit=cover: which part of a too-wide picture stays (0 left .. 1 right)",
     )  # fmt: skip
+    transition_in: Transition | None = Field(
+        default=None, description="v7: transition from the clip before (None: a straight cut)"
+    )
 
     @model_validator(mode="after")
     def _ordered(self) -> Self:
@@ -328,7 +351,7 @@ class PlacedClip(_Frozen):
 
 
 class Timeline(_Frozen):
-    schema_version: Literal[6] = 6
+    schema_version: Literal[7] = 7
     output: OutputSettings = DEFAULT_OUTPUT
     assets: dict[AssetId, AssetRef] = Field(default_factory=dict)
     main: MainTrack = MainTrack()
@@ -358,6 +381,17 @@ class Timeline(_Frozen):
                     f"clip {clip.id} is {clip.duration_ms} ms, shorter than one frame ({min_ms} ms)"
                 )
             used.add(clip.asset_id)
+        for i, clip in enumerate(self.main.clips):
+            t = clip.transition_in
+            if t is None:
+                continue
+            if i == 0:
+                raise ValueError(f"clip {clip.id}: the first clip has no transition in")
+            if t.duration_ms > max_transition_ms(self.main.clips[i - 1], clip):
+                raise ValueError(
+                    f"clip {clip.id}: transition of {t.duration_ms} ms is longer than half of "
+                    "a clip it joins"
+                )
         clip_pos = {p.clip.id: p for p in self.placed()}
         for track in self.tracks:
             if track.id in seen:
@@ -427,7 +461,7 @@ class Timeline(_Frozen):
 
     @property
     def duration_ms(self) -> int:
-        return sum(c.duration_ms for c in self.main.clips)
+        return clip_spans(self.main.clips)[-1][1] if self.main.clips else 0
 
     def item_start_ms(self, item: TrackItem) -> int:
         """Timeline position of a track item (resolves anchors)."""
@@ -451,10 +485,40 @@ class Timeline(_Frozen):
         raise KeyError(cap.anchor.clip_id)
 
     def placed(self) -> Iterator[PlacedClip]:
-        t = 0
-        for i, c in enumerate(self.main.clips):
-            yield PlacedClip(index=i, start_ms=t, end_ms=t + c.duration_ms, clip=c)
-            t += c.duration_ms
+        for i, (c, (a, b)) in enumerate(
+            zip(self.main.clips, clip_spans(self.main.clips), strict=True)
+        ):
+            yield PlacedClip(index=i, start_ms=a, end_ms=b, clip=c)
+
+
+def clip_spans(clips: "tuple[Clip, ...] | list[Clip]") -> list[tuple[int, int]]:
+    """(start, end) of each main clip on the timeline: each starts where the one before ends,
+    minus its transition (the overlap)."""
+    out: list[tuple[int, int]] = []
+    end = 0
+    for i, c in enumerate(clips):
+        start = end - (c.transition_in.duration_ms if c.transition_in and i else 0)
+        end = start + c.duration_ms
+        out.append((start, end))
+    return out
+
+
+def fit_transitions(clips: "list[Clip] | tuple[Clip, ...]") -> list[Clip]:
+    """After an edit: the first clip loses its transition, the others are shortened to fit the
+    clips they join (dropped when shorter than TRANSITION_MIN_MS)."""
+    out = list(clips)
+    for i, c in enumerate(out):
+        t = c.transition_in
+        if t is None:
+            continue
+        cap = max_transition_ms(out[i - 1], c) if i else 0
+        if cap < TRANSITION_MIN_MS:
+            out[i] = c.model_copy(update={"transition_in": None})
+        elif t.duration_ms > cap:
+            out[i] = c.model_copy(
+                update={"transition_in": t.model_copy(update={"duration_ms": cap})}
+            )
+    return out
 
 
 def empty_timeline(output: OutputSettings | None = None) -> Timeline:

@@ -83,15 +83,22 @@ def _round_div(a: int, b: int) -> int:
     return (2 * a + b) // (2 * b)
 
 
-def frame_boundaries(tl: Timeline) -> list[int]:
-    """Cumulative clip boundaries in output frames: [0, f1, f2, ..., f_n]."""
+def clip_frames(tl: Timeline) -> list[tuple[int, int]]:
+    """[start, end) of each main clip in output frames, rounded on the timeline position (so
+    rounding never drifts). With v7 transitions a clip starts before the previous one ends."""
     num, den = tl.output.fps.num, tl.output.fps.den
-    out = [0]
-    cum_ms = 0
-    for c in tl.main.clips:
-        cum_ms += c.duration_ms
-        out.append(_round_div(cum_ms * num, 1000 * den))
-    return out
+
+    def f(ms: int) -> int:
+        return _round_div(ms * num, 1000 * den)
+
+    return [(f(p.start_ms), f(p.end_ms)) for p in tl.placed()]
+
+
+def frame_boundaries(tl: Timeline) -> list[int]:
+    """Start frame of each main clip, then the last frame: [s0, s1, ..., total]. Without
+    transitions these are the cumulative clip boundaries."""
+    spans = clip_frames(tl)
+    return [a for a, _ in spans] + ([spans[-1][1]] if spans else [0])
 
 
 def sample_boundaries(frames: list[int], num: int, den: int) -> list[int]:
@@ -173,11 +180,28 @@ def fit_chain(src: str, out: str, w: int, h: int, fit: str, frame_x: float, tail
     ]
 
 
-def chunk_ranges(n_clips: int, max_per_chunk: int) -> list[range]:
-    """Split clip indexes 0..n-1 into consecutive ranges of at most `max_per_chunk`."""
+def chunk_ranges(
+    n_clips: int, max_per_chunk: int, joined: frozenset[int] = frozenset()
+) -> list[range]:
+    """Split clip indexes 0..n-1 into consecutive ranges of at most `max_per_chunk`. A clip in
+    `joined` (it has a transition in) stays in the same range as the clip before it, so a
+    range may grow past the limit rather than cut a transition in two."""
     if max_per_chunk < 1:
         raise ValueError("max_per_chunk must be >= 1")
-    return [range(i, min(i + max_per_chunk, n_clips)) for i in range(0, n_clips, max_per_chunk)]
+    out: list[range] = []
+    start = 0
+    for i in range(1, n_clips + 1):
+        if i == n_clips or (i - start >= max_per_chunk and i not in joined):
+            out.append(range(start, i))
+            start = i
+    return out
+
+
+XFADE: dict[str, str] = {
+    "dissolve": "fade", "dip_black": "fadeblack", "dip_white": "fadewhite",
+    "slide_left": "slideleft", "slide_right": "slideright", "slide_up": "slideup",
+    "wipe": "wipeleft", "zoom": "zoomin",
+}  # fmt: skip
 
 
 def build_render_plan(
@@ -213,8 +237,12 @@ def build_render_plan(
     w, h = tl.output.width, tl.output.height
     num, den = tl.output.fps.num, tl.output.fps.den
     rate = f"{num}/{den}"
+    spans = clip_frames(tl)
     frames = frame_boundaries(tl)
     samples = sample_boundaries(frames, num, den)
+
+    def smp(frame: int) -> int:  # audio sample at an output frame
+        return _round_div(frame * den * AUDIO_RATE, num)
 
     inputs: list[str] = []
     graph: list[str] = []
@@ -224,8 +252,8 @@ def build_render_plan(
         src = sources.get(clip.asset_id)
         if src is None:
             raise RenderPlanError(f"no source file for asset {clip.asset_id}")
-        n_frames = frames[i + 1] - frames[i]
-        n_samples = samples[i + 1] - samples[i]
+        n_frames = spans[i][1] - spans[i][0]
+        n_samples = smp(spans[i][1]) - smp(spans[i][0])
         if n_frames <= 0:  # guaranteed by Timeline.min_clip_ms, kept as a safety net
             raise RenderPlanError(f"clip {clip.id} rounds to zero frames")
         # read a little past the end; trim/atrim below decide the exact length
@@ -265,7 +293,33 @@ def build_render_plan(
     cat_a = "maina" if mix else "outa"
     vout = "subin" if subtitles is not None else "outv"  # last label before captions
     cat_v = "catv" if active else vout
-    graph.append(f"{''.join(pairs)}concat=n={len(pairs)}:v=1:a=1[{cat_v}][{cat_a}]")
+    fades = [(j, i) for j, i in enumerate(idx) if j and tl.main.clips[i].transition_in]
+    if not fades:
+        graph.append(f"{''.join(pairs)}concat=n={len(pairs)}:v=1:a=1[{cat_v}][{cat_a}]")
+    else:
+        # v7: clip by clip; a clip with a transition comes in over the end of what came before
+        # (xfade / acrossfade), the others are joined with a plain concat
+        acc_v, acc_a = "v0", "a0"
+        for j, i in enumerate(idx):
+            if j == 0:
+                continue
+            last = j == len(idx) - 1
+            ov, oa = (cat_v, cat_a) if last else (f"xv{j}", f"xa{j}")
+            t = tl.main.clips[i].transition_in
+            overlap = spans[i - 1][1] - spans[i][0]
+            if t is None or overlap <= 0:
+                graph.append(f"[{acc_v}][{acc_a}][v{j}][a{j}]concat=n=2:v=1:a=1[{ov}][{oa}]")
+            else:
+                off = (spans[i][0] - frames[idx.start]) * den / num
+                graph.append(
+                    f"[{acc_v}][v{j}]xfade=transition={XFADE[t.kind]}:"
+                    f"duration={overlap * den / num:.6f}:offset={off:.6f}[{ov}]"
+                )
+                ns = smp(spans[i - 1][1]) - smp(spans[i][0])
+                graph.append(f"[{acc_a}][a{j}]acrossfade=ns={ns}:c1=tri:c2=tri[{oa}]")
+            acc_v, acc_a = ov, oa
+        if len(idx) == 1:  # nothing to join (cannot happen with a transition, kept for safety)
+            graph.append(f"[v0][a0]concat=n=1:v=1:a=1[{cat_v}][{cat_a}]")
     base = cat_v
     for n_ov, (a, b, o) in enumerate(active):
         k = len(idx) + n_ov

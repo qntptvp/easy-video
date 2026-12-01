@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 
 import type { Asset, Operation, Schemas } from "@/lib/api";
+import { TRANSITION_LABEL, type TransitionKind } from "@/lib/transitions";
 import {
   assetColor,
   clamp,
@@ -327,87 +328,104 @@ export default function TimelineView(p: Props) {
               const classes = ["tl-clip"];
               if (pc.clip.id === p.selectedId || p.selectedIds.has(pc.clip.id)) classes.push("selected");
               if (dropIndex === pc.index && dragId && dragId !== pc.clip.id) classes.push("drop-target");
+              const tr = pc.clip.transition_in;
               return (
-                <div
-                  key={pc.clip.id}
-                  className={classes.join(" ")}
-                  style={{
-                    left: pc.start * pxPerMs,
-                    width: Math.max((pc.end - pc.start) * pxPerMs, 2),
-                    background: assetColor(pc.clip.asset_id),
-                  }}
-                  title={`${asset?.original_name ?? pc.clip.asset_id}\nnguồn ${formatMs(pc.clip.in_ms)} → ${formatMs(pc.clip.out_ms)}\n${p.orderLocked ? "thứ tự đang khoá (ổ khoá ở đầu làn)" : "kéo thả để đổi thứ tự"}`}
-                  draggable={!trim && !p.orderLocked}
-                  onDragStart={(e) => {
-                    if (trim) return e.preventDefault();
-                    setDragId(pc.clip.id);
-                    e.dataTransfer.effectAllowed = "move";
-                    e.dataTransfer.setData("text/plain", pc.clip.id);
-                  }}
-                  onDragOver={(e) => {
-                    if (isAssetDrag([...e.dataTransfer.types])) return; // a library file: the track handles it
-                    e.preventDefault();
-                    setDropIndex(pc.index);
-                  }}
-                  onDragLeave={() => setDropIndex((d) => (d === pc.index ? null : d))}
-                  onDrop={(e) => {
-                    if (isAssetDrag([...e.dataTransfer.types])) return;
-                    e.preventDefault();
-                    const id = e.dataTransfer.getData("text/plain");
-                    setDropIndex(null);
-                    setDragId(null);
-                    if (id && id !== pc.clip.id) p.onMove(id, pc.index);
-                  }}
-                  onDragEnd={() => {
-                    setDragId(null);
-                    setDropIndex(null);
-                  }}
-                  onClick={(e) => {
-                    const mod = e.ctrlKey || e.metaKey ? "toggle" : e.shiftKey ? "range" : undefined;
-                    p.onSelect(pc.clip.id, mod);
-                    if (!mod) p.onSeek(msAtEvent(e));
-                  }}
-                  onContextMenu={context({ kind: "clip", id: pc.clip.id }, () => p.onSelect(pc.clip.id))}
-                >
-                  {(() => {
-                    const an = p.analyses.get(pc.clip.asset_id);
-                    return (
-                      <>
-                        {an?.thumbs &&
-                          filmstripTiles(pc.clip, pxPerMs, an.thumbs.sheet, FILM_H).map((t) => (
-                            <div
-                              key={`f${t.left}`}
-                              className="tl-film"
-                              style={{
-                                left: t.left,
-                                width: t.width,
-                                height: FILM_H,
-                                backgroundImage: `url(${an.thumbs!.url})`,
-                                backgroundSize: `${an.thumbs!.sheet.cols * t.width}px ${an.thumbs!.sheet.rows * FILM_H}px`,
-                                backgroundPosition: `-${(t.k % an.thumbs!.sheet.cols) * t.width}px -${Math.floor(t.k / an.thumbs!.sheet.cols) * FILM_H}px`,
-                              }}
-                            />
-                          ))}
-                        {an?.speech &&
-                          silentOffsets(pc.clip, an.speech).map(([a, b]) => (
-                            <div
-                              key={`s${a}`}
-                              className="tl-silence"
-                              style={{ left: a * pxPerMs, width: (b - a) * pxPerMs }}
-                            />
-                          ))}
-                        {an?.scenes &&
-                          cutOffsets(pc.clip, an.scenes).map((t) => (
-                            <div key={`c${t}`} className="tl-scene" style={{ left: t * pxPerMs }} />
-                          ))}
-                      </>
-                    );
-                  })()}
-                  {handle(pc, "in")}
-                  <div>{asset?.original_name ?? pc.clip.asset_id}</div>
-                  <div style={{ opacity: 0.8 }}>{formatMs(pc.end - pc.start)}</div>
-                  {handle(pc, "out")}
-                </div>
+                <Fragment key={pc.clip.id}>
+                  <div
+                    className={classes.join(" ")}
+                    style={{
+                      left: pc.start * pxPerMs,
+                      width: Math.max((pc.end - pc.start) * pxPerMs, 2),
+                      background: assetColor(pc.clip.asset_id),
+                    }}
+                    title={`${asset?.original_name ?? pc.clip.asset_id}\nnguồn ${formatMs(pc.clip.in_ms)} → ${formatMs(pc.clip.out_ms)}\n${p.orderLocked ? "thứ tự đang khoá (ổ khoá ở đầu làn)" : "kéo thả để đổi thứ tự"}`}
+                    draggable={!trim && !p.orderLocked}
+                    onDragStart={(e) => {
+                      if (trim) return e.preventDefault();
+                      setDragId(pc.clip.id);
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", pc.clip.id);
+                    }}
+                    onDragOver={(e) => {
+                      if (isAssetDrag([...e.dataTransfer.types])) return; // a library file: the track handles it
+                      e.preventDefault();
+                      setDropIndex(pc.index);
+                    }}
+                    onDragLeave={() => setDropIndex((d) => (d === pc.index ? null : d))}
+                    onDrop={(e) => {
+                      if (isAssetDrag([...e.dataTransfer.types])) return;
+                      e.preventDefault();
+                      const id = e.dataTransfer.getData("text/plain");
+                      setDropIndex(null);
+                      setDragId(null);
+                      if (id && id !== pc.clip.id) p.onMove(id, pc.index);
+                    }}
+                    onDragEnd={() => {
+                      setDragId(null);
+                      setDropIndex(null);
+                    }}
+                    onClick={(e) => {
+                      const mod = e.ctrlKey || e.metaKey ? "toggle" : e.shiftKey ? "range" : undefined;
+                      p.onSelect(pc.clip.id, mod);
+                      if (!mod) p.onSeek(msAtEvent(e));
+                    }}
+                    onContextMenu={context({ kind: "clip", id: pc.clip.id }, () => p.onSelect(pc.clip.id))}
+                  >
+                    {(() => {
+                      const an = p.analyses.get(pc.clip.asset_id);
+                      return (
+                        <>
+                          {an?.thumbs &&
+                            filmstripTiles(pc.clip, pxPerMs, an.thumbs.sheet, FILM_H).map((t) => (
+                              <div
+                                key={`f${t.left}`}
+                                className="tl-film"
+                                style={{
+                                  left: t.left,
+                                  width: t.width,
+                                  height: FILM_H,
+                                  backgroundImage: `url(${an.thumbs!.url})`,
+                                  backgroundSize: `${an.thumbs!.sheet.cols * t.width}px ${an.thumbs!.sheet.rows * FILM_H}px`,
+                                  backgroundPosition: `-${(t.k % an.thumbs!.sheet.cols) * t.width}px -${Math.floor(t.k / an.thumbs!.sheet.cols) * FILM_H}px`,
+                                }}
+                              />
+                            ))}
+                          {an?.speech &&
+                            silentOffsets(pc.clip, an.speech).map(([a, b]) => (
+                              <div
+                                key={`s${a}`}
+                                className="tl-silence"
+                                style={{ left: a * pxPerMs, width: (b - a) * pxPerMs }}
+                              />
+                            ))}
+                          {an?.scenes &&
+                            cutOffsets(pc.clip, an.scenes).map((t) => (
+                              <div key={`c${t}`} className="tl-scene" style={{ left: t * pxPerMs }} />
+                            ))}
+                        </>
+                      );
+                    })()}
+                    {handle(pc, "in")}
+                    <div>{asset?.original_name ?? pc.clip.asset_id}</div>
+                    <div style={{ opacity: 0.8 }}>{formatMs(pc.end - pc.start)}</div>
+                    {handle(pc, "out")}
+                  </div>
+                  {tr && (
+                    <button
+                      type="button"
+                      className="tl-trans"
+                      style={{ left: pc.start * pxPerMs, width: Math.max(tr.duration_ms * pxPerMs, 10) }}
+                      title={`Chuyển cảnh: ${TRANSITION_LABEL[tr.kind as TransitionKind] ?? tr.kind}, ${tr.duration_ms / 1000} s (bấm để sửa ở khung thuộc tính)`}
+                      aria-label={`Chuyển cảnh ${TRANSITION_LABEL[tr.kind as TransitionKind] ?? tr.kind} vào clip ${pc.index + 1}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        p.onSelect(pc.clip.id);
+                      }}
+                    >
+                      ⟩⟨
+                    </button>
+                  )}
+                </Fragment>
               );
             })}
           </div>

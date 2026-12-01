@@ -20,6 +20,7 @@ import {
   Redo2,
   Scissors,
   Smartphone,
+  Sparkles,
   Trash,
   Type,
   Undo2,
@@ -32,6 +33,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AssetPanel from "./AssetPanel";
 import CaptionOverlay from "./CaptionOverlay";
 import CaptionsPanel from "./CaptionsPanel";
+import EffectsPanel from "./EffectsPanel";
 import FillerCutBar from "./FillerCutBar";
 import MultiClipPanel from "./MultiClipPanel";
 import NarrateBar, { type Narration, type TTSStatus, type Voice } from "./NarrateBar";
@@ -128,6 +130,7 @@ const RAIL: { tab: LeftTab; label: string; icon: React.ReactNode }[] = [
   { tab: "transcript", label: "Sửa theo lời", icon: <FileText size={18} aria-hidden="true" /> },
   { tab: "captions", label: "Phụ đề", icon: <Captions size={18} aria-hidden="true" /> },
   { tab: "titles", label: "Chữ", icon: <Type size={18} aria-hidden="true" /> },
+  { tab: "effects", label: "Hiệu ứng", icon: <Sparkles size={18} aria-hidden="true" /> },
 ];
 
 type ToastAction = { label: string; run: () => void };
@@ -1448,6 +1451,9 @@ export default function Editor({ projectId }: { projectId: string }) {
                 })
               }
             />
+          )}
+          {layout.leftTab === "effects" && (
+            <EffectsPanel placed={placed} selected={selected ?? undefined} busy={busy} run={run} />
           )}
           {layout.leftTab === "titles" && (
             <TitlesPanel

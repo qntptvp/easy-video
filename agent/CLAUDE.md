@@ -35,6 +35,7 @@ Gọi `operation_help` để xem danh sách, `operation_help(op="...")` để xe
 - `split_caption`, `merge_captions`, `delete_caption`: tách, gộp, xoá câu phụ đề.
 - `move_clip {clip_id, to_index}`: đổi thứ tự clip trên mạch chính.
 - `add_title {at_ms, duration_ms, text, template}`: thêm chữ lên hình.
+- `set_transition {clip_id, kind, duration_ms}`: chuyển cảnh **vào** clip đó từ clip trước (`dissolve` hoà, `dip_black`/`dip_white` qua màn đen/trắng, `slide_left`/`slide_right`/`slide_up`, `wipe`, `zoom`; `kind: null` = cắt thẳng). Hai clip chồng lên nhau trong lúc chuyển nên video ngắn đi đúng `duration_ms` (100–2000, tối đa nửa clip ngắn hơn). Dùng vừa phải: chỗ đổi cảnh, đổi món, nhảy thời gian; không đặt ở mọi chỗ cắt bỏ câu nói hỏng (ở đó cắt thẳng tự nhiên hơn).
 
 Thời gian đều tính bằng mili giây trên timeline, trừ khi tên trường ghi `source_`.
 

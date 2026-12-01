@@ -3180,3 +3180,142 @@ button svg {
 .preview:fullscreen .stage {
   height: calc(100vh - 44px);
 }
+
+/* ---------- transitions (E5b): marker on the timeline, Effects panel ---------- */
+.tl-trans {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  z-index: 3;
+  min-height: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 4px;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.55), rgba(255, 255, 255, 0.35));
+  color: #fff;
+  font-size: var(--fs-sm);
+  line-height: 1;
+}
+
+.tl-trans:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.fx-panel {
+  padding: var(--sp-2) var(--sp-3);
+  overflow: auto;
+}
+
+.fx-title {
+  margin: var(--sp-1) 0;
+  font-size: var(--fs-lg);
+}
+
+.fx-hint {
+  margin: var(--sp-1) 0 var(--sp-2);
+  font-size: var(--fs-sm);
+}
+
+.fx-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: var(--sp-2);
+}
+
+.fx-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-1);
+  min-height: 0;
+  padding: 6px;
+  text-align: left;
+}
+
+.fx-card[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* a tiny picture of each transition: A (warm) to B (cool) */
+.fx-thumb {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #000;
+}
+
+.fx-a,
+.fx-b {
+  position: absolute;
+  inset: 0;
+}
+
+.fx-a {
+  background: linear-gradient(135deg, #e0864a, #b5452f);
+}
+
+.fx-b {
+  background: linear-gradient(135deg, #4a8fe0, #2f5bb5);
+}
+
+.fx-dissolve .fx-b {
+  opacity: 0.5;
+}
+
+.fx-dip_black .fx-a {
+  clip-path: inset(0 50% 0 0);
+}
+
+.fx-dip_black .fx-b {
+  clip-path: inset(0 0 0 50%);
+  box-shadow: inset 12px 0 10px -4px #000;
+}
+
+.fx-dip_white .fx-a {
+  clip-path: inset(0 50% 0 0);
+}
+
+.fx-dip_white .fx-b {
+  clip-path: inset(0 0 0 50%);
+  box-shadow: inset 12px 0 10px -4px #fff;
+}
+
+.fx-slide_left .fx-b {
+  transform: translateX(50%);
+}
+
+.fx-slide_right .fx-b {
+  transform: translateX(-50%);
+}
+
+.fx-slide_up .fx-b {
+  transform: translateY(50%);
+}
+
+.fx-wipe .fx-b {
+  clip-path: inset(0 0 0 55%);
+  border-left: 2px solid #fff;
+}
+
+.fx-zoom .fx-a {
+  transform: scale(1.4);
+  opacity: 0.6;
+}
+
+.fx-zoom .fx-b {
+  opacity: 0.45;
+}
+
+.fx-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-1);
+  margin-top: var(--sp-3);
+}

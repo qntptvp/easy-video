@@ -6,10 +6,13 @@
  * While one element plays, the other is loaded and pre-seeked to the next clip's
  * start, so crossing a clip boundary is just a visibility swap (no seek wait).
  * If the next clip is not ready in time it falls back to a normal seek.
+ * v7 transitions: the next clip starts while the current one still plays (they overlap), and
+ * both pictures are drawn by `transitionStyles` until the current one ends.
  * The render is always exact; this is only the preview.
  */
 
 import { clamp, clipAt, dbToGain, type PlacedClip } from "./timeline-math";
+import { applyLayer, transitionStyles, type TransitionKind } from "./transitions";
 
 export type PreviewCallbacks = {
   onTime: (ms: number) => void;
@@ -46,6 +49,7 @@ export class PreviewPlayer {
   private playing = false;
   private timeMs = 0;
   private generation = 0; // bumps on every seek/timeline change; stale async work bails out
+  private fading = false; // the next clip is playing on the standby element (a transition)
 
   constructor(
     videos: [HTMLVideoElement, HTMLVideoElement],
@@ -77,6 +81,7 @@ export class PreviewPlayer {
   async seek(ms: number, resumePlayback = this.playing): Promise<void> {
     const gen = ++this.generation;
     cancelAnimationFrame(this.raf);
+    if (this.fading) this.show(this.active);
     this.timeMs = clamp(ms, 0, this.duration);
     this.cb.onTime(this.timeMs);
     const p = clipAt(this.placed, this.timeMs) ?? this.placed[this.placed.length - 1];
@@ -120,10 +125,27 @@ export class PreviewPlayer {
   // ------------------------------------------------------------ internals
 
   private show(index: number): void {
+    this.fading = false;
     this.slots.forEach((s, i) => {
       s.el.style.visibility = i === index ? "visible" : "hidden";
+      s.el.style.zIndex = "";
       s.el.muted = i !== index;
+      applyLayer(s.el, null);
     });
+  }
+
+  /** Draw a running transition: the incoming element on top, both styled at progress `t`. */
+  private drawFade(kind: TransitionKind, t: number, gain: [number, number]): void {
+    const out = this.slots[this.active];
+    const inc = this.slots[1 - this.active];
+    const st = transitionStyles(kind, t);
+    inc.el.style.visibility = "visible";
+    inc.el.style.zIndex = "1";
+    inc.el.muted = false;
+    applyLayer(out.el, st.out);
+    applyLayer(inc.el, st.in);
+    out.el.volume = clamp(gain[0] * (1 - t), 0, 1); // the sound crossfades too
+    inc.el.volume = clamp(gain[1] * t, 0, 1);
   }
 
   private unload(s: Slot): void {
@@ -181,6 +203,7 @@ export class PreviewPlayer {
 
   private stop(): void {
     cancelAnimationFrame(this.raf);
+    if (this.fading) this.show(this.active);
     for (const s of this.slots) s.el.pause();
     if (this.playing) {
       this.playing = false;
@@ -193,33 +216,47 @@ export class PreviewPlayer {
     if (!this.playing || !p) return;
     const el = this.slots[this.active].el;
     const srcMs = el.currentTime * 1000;
+    const next = this.placed[p.index + 1];
+    const standby = this.slots[1 - this.active];
     if (srcMs >= p.clip.out_ms - BOUNDARY_SLACK_MS || el.ended) {
-      const next = this.placed[p.index + 1];
       if (!next) {
         this.stop();
         this.timeMs = this.duration;
         this.cb.onTime(this.timeMs);
         return;
       }
-      const standby = this.slots[1 - this.active];
-      if (standby.preparedFor === next.index) {
-        // gapless path: swap elements
+      if (standby.preparedFor === next.index || this.fading) {
+        // gapless path: swap elements (during a transition the next one already plays)
+        const wasFading = this.fading;
         el.pause();
         this.active = 1 - this.active;
         this.show(this.active);
+        this.slots[this.active].el.volume = clamp(dbToGain(next.clip.volume_db ?? 0), 0, 1);
         this.current = next;
-        this.timeMs = next.start;
+        this.timeMs = p.end;
         this.cb.onTime(this.timeMs);
-        standby.el.play().catch(() => undefined);
+        if (!wasFading) standby.el.play().catch(() => undefined);
         this.slots[1 - this.active].preparedFor = -1;
         void this.prepareNext(this.generation);
         this.raf = requestAnimationFrame(this.tick);
       } else {
-        void this.seek(next.start, true); // next clip not ready yet: plain seek
+        void this.seek(p.end, true); // next clip not ready yet: plain seek (to where it continues)
       }
       return;
     }
     this.timeMs = clamp(p.start + (srcMs - p.clip.in_ms), p.start, p.end);
+    const t = next?.clip.transition_in;
+    if (next && t && this.timeMs >= next.start) {
+      if (!this.fading && standby.preparedFor === next.index) {
+        this.fading = true;
+        standby.el.play().catch(() => undefined);
+      }
+      if (this.fading) {
+        const k = (this.timeMs - next.start) / Math.max(1, p.end - next.start);
+        const gains: [number, number] = [dbToGain(p.clip.volume_db ?? 0), dbToGain(next.clip.volume_db ?? 0)];
+        this.drawFade(t.kind as TransitionKind, k, gains);
+      }
+    }
     this.cb.onTime(this.timeMs);
     this.raf = requestAnimationFrame(this.tick);
   };

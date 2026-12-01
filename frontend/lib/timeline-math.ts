@@ -10,6 +10,8 @@ export type ClipLike = {
   out_ms: number;
   volume_db?: number;
   frame_x?: number;
+  /** v7: transition from the clip before; the two overlap for its duration */
+  transition_in?: { kind: string; duration_ms: number } | null;
 };
 
 export type PlacedClip<C extends ClipLike = ClipLike> = {
@@ -19,12 +21,13 @@ export type PlacedClip<C extends ClipLike = ClipLike> = {
   end: number; // timeline ms
 };
 
+/** Each clip starts where the one before ends, minus its transition (as the backend). */
 export function placeClips<C extends ClipLike>(clips: readonly C[]): PlacedClip<C>[] {
-  let t = 0;
+  let end = 0;
   return clips.map((clip, index) => {
-    const start = t;
-    t += clip.out_ms - clip.in_ms;
-    return { index, clip, start, end: t };
+    const start = end - (index && clip.transition_in ? clip.transition_in.duration_ms : 0);
+    end = start + clip.out_ms - clip.in_ms;
+    return { index, clip, start, end };
   });
 }
 

@@ -382,7 +382,7 @@ Chữ có kiểu riêng (`docs/text-styles-proposal.md`, `docs/decisions/0010-te
   - Độ đậm của chữ được gộp vào từng màu, không dùng thẻ `\alpha`.
 - Chưa có: căn lề trái/phải. libass căn chữ theo điểm neo, còn element tự do lấy tâm chữ làm điểm neo.
 
-## 13. Schema v6 (đang dùng)
+## 13. Schema v6
 
 Phụ đề tô sáng từng từ (kiểu karaoke), mục 2d.3 của `docs/next-phases-plan.md`.
 
@@ -392,3 +392,29 @@ Phụ đề tô sáng từng từ (kiểu karaoke), mục 2d.3 của `docs/next-
 - Render (ASS): mỗi từ có cặp thẻ `\t(a,a+1,\1c<màu tô>)\t(b,b+1,\1c<màu chữ>)`, thời gian tính từ đầu dòng. Khi render chia đoạn, dòng bắt đầu giữa câu thì các mốc được dời theo.
 - Preview dùng cùng quy tắc (`frontend/lib/caption-words.ts`).
 - SRT không đổi (SRT không có màu).
+
+## 14. Schema v7 (đang dùng)
+
+Chuyển cảnh giữa hai clip chính (`docs/editor-next-proposal.md` mục A1, chủ kênh duyệt 2026-12-01).
+
+- `Clip.transition_in: Transition | None`. `None` = cắt thẳng, như v6. Migration v6 → v7 không đổi dữ liệu.
+- `Transition`:
+  - `kind`: `dissolve` | `dip_black` | `dip_white` | `slide_left` | `slide_right` | `slide_up` | `wipe` | `zoom`;
+  - `duration_ms`: 100–2000.
+- **Kiểu chồng:** clip có chuyển cảnh bắt đầu sớm hơn chỗ clip trước kết thúc đúng `duration_ms`, nên hai clip chồng lên nhau trong lúc chuyển. Video ngắn đi đúng bằng tổng thời lượng các chuyển cảnh. Vị trí được tính bởi `clip_spans` (backend) và `placeClips` (frontend), cùng một quy tắc.
+- **Bất biến:**
+  - clip đầu không có chuyển cảnh;
+  - `duration_ms` ≤ một nửa của clip ngắn hơn trong hai clip nó nối (`max_transition_ms`).
+- **Sau mỗi lần sửa mạch chính** (`_rebuild` → `fit_transitions`), chuyển cảnh tự ngắn lại cho vừa, hoặc mất nếu còn dưới 100 ms. Cụ thể:
+  - tách clip: phần bên phải là cắt thẳng;
+  - `cut_range` cắt mất đầu clip: chuyển cảnh của clip đó mất. Nếu phần còn lại bên trái chỉ là đoạn đang hiện dần lên clip trước, phần đó cũng bị cắt luôn.
+- **Operation** `set_transition {clip_id, kind | null, duration_ms}`.
+  - Mã lỗi `first_clip`: đặt chuyển cảnh vào clip đầu.
+  - Mã lỗi `transition_too_long`: quá dài; `details.max_ms` cho biết độ dài tối đa.
+- **Render:**
+  - Hình dùng `xfade` (`fade`, `fadeblack`, `fadewhite`, `slideleft`, `slideright`, `slideup`, `wipeleft`, `zoomin`); tiếng dùng `acrossfade`. Vị trí làm tròn theo khung hình trên timeline.
+  - Khi render chia đoạn, ranh giới đoạn không bao giờ rơi vào giữa một chuyển cảnh (`chunk_ranges(…, joined)`).
+- **Xem trước:**
+  - Clip sau bắt đầu phát trên thẻ video thứ hai trong lúc clip trước vẫn chạy.
+  - Hai hình được vẽ bằng CSS: độ đậm, dịch, phóng, độ sáng, `clip-path` (`frontend/lib/transitions.ts`). Tiếng cũng chuyển dần.
+  - Gần giống bản render, không giống từng điểm ảnh.

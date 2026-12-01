@@ -151,7 +151,8 @@ async def _chunked(
     chunk_dir.mkdir(parents=True, exist_ok=True)
     frames = frame_boundaries(tl)
     total = frames[-1]
-    ranges = chunk_ranges(len(tl.main.clips), max_clips_per_pass)
+    joined = frozenset(i for i, c in enumerate(tl.main.clips) if c.transition_in)
+    ranges = chunk_ranges(len(tl.main.clips), max_clips_per_pass, joined)
     paths: list[Path] = []
     overlays = collect_overlays(tl, sources)
     for k, r in enumerate(ranges):

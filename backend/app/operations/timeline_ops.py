@@ -39,6 +39,7 @@ from app.schemas.operations import (
     SetOutput,
     SetTitle,
     SetTrack,
+    SetTransition,
     SplitCaption,
     SplitClip,
     TrimClip,
@@ -60,6 +61,10 @@ from app.schemas.timeline import (
     Title,
     Track,
     TrackItem,
+    Transition,
+    clip_spans,
+    fit_transitions,
+    max_transition_ms,
 )
 
 # ---------------------------------------------------------------- helpers
@@ -69,12 +74,7 @@ Remap = Callable[[Anchor], Anchor | None]
 
 
 def _starts(clips: Sequence[Clip]) -> dict[str, tuple[int, Clip]]:
-    out: dict[str, tuple[int, Clip]] = {}
-    t = 0
-    for c in clips:
-        out[c.id] = (t, c)
-        t += c.duration_ms
-    return out
+    return {c.id: (a, c) for c, (a, _) in zip(clips, clip_spans(list(clips)), strict=True)}
 
 
 def _item_start(item: TrackItem, starts: Mapping[str, tuple[int, Clip]]) -> int:
@@ -211,6 +211,9 @@ def _rebuild(
     follow their clip, see `_follow`.
     """
     pool = {**tl.assets, **(extra_assets or {})}
+    clips = fit_transitions(
+        list(clips)
+    )  # v7: transitions shrink or go when their clips got shorter
     new_tracks = _follow(tracks if tracks is not None else tl.tracks, clips, remap)
     new_captions = _follow_captions(
         captions if captions is not None else tl.captions, clips, caption_remap or remap
@@ -282,7 +285,8 @@ def _split(tl: Timeline, index: int, offset: int, ctx: OpContext) -> tuple[Clip,
         )
     cut = clip.in_ms + offset
     left = clip.model_copy(update={"out_ms": cut})
-    right = clip.model_copy(update={"id": ctx.new_id("clp"), "in_ms": cut})  # keeps volume etc.
+    # keeps volume etc.; a split is a straight cut (the transition stays on the left part)
+    right = clip.model_copy(update={"id": ctx.new_id("clp"), "in_ms": cut, "transition_in": None})
     return left, right
 
 
@@ -369,10 +373,12 @@ def cut_range(tl: Timeline, op: CutRange, ctx: OpContext) -> Timeline:
             left = c.model_copy(update={"out_ms": c.in_ms + (op.start_ms - p.start_ms)})
             if left.duration_ms < min_ms:  # sub-frame sliver: invisible, drop it
                 left = None
+            elif c.transition_in and left.duration_ms <= c.transition_in.duration_ms:
+                left = None  # only the part fading in over the clip before: the cut takes it
         right: Clip | None = None
         if op.end_ms < p.end_ms:
             new_in = c.in_ms + (op.end_ms - p.start_ms)
-            right = c.model_copy(update={"in_ms": new_in})
+            right = c.model_copy(update={"in_ms": new_in, "transition_in": None})
             if right.duration_ms < min_ms:
                 right = None
             elif left is not None:
@@ -524,6 +530,30 @@ def set_clip_volume(tl: Timeline, op: SetClipVolume, ctx: OpContext) -> Timeline
     index = _find(tl, op.clip_id)
     clips = list(tl.main.clips)
     clips[index] = clips[index].model_copy(update={"volume_db": op.volume_db})
+    return _rebuild(tl, clips)
+
+
+def set_transition(tl: Timeline, op: SetTransition, ctx: OpContext) -> Timeline:
+    index = _find(tl, op.clip_id)
+    clips = list(tl.main.clips)
+    if op.kind is None:
+        clips[index] = clips[index].model_copy(update={"transition_in": None})
+        return _rebuild(tl, clips)
+    if index == 0:
+        raise OperationError(
+            "first_clip",
+            "the first clip has nothing before it to transition from",
+            details={"clip_id": op.clip_id},
+        )
+    cap = max_transition_ms(clips[index - 1], clips[index])
+    if op.duration_ms > cap:
+        raise OperationError(
+            "transition_too_long",
+            f"a transition here can be at most {cap} ms (half of the shorter clip)",
+            details={"clip_id": op.clip_id, "max_ms": cap},
+        )
+    t = Transition(kind=op.kind, duration_ms=op.duration_ms)
+    clips[index] = clips[index].model_copy(update={"transition_in": t})
     return _rebuild(tl, clips)
 
 
@@ -1003,6 +1033,7 @@ _HANDLERS: dict[type, Callable[[Timeline, Operation, OpContext], Timeline]] = {
     TrimClip: trim_clip,  # type: ignore[dict-item]
     SetOutput: set_output,  # type: ignore[dict-item]
     SetClipVolume: set_clip_volume,  # type: ignore[dict-item]
+    SetTransition: set_transition,  # type: ignore[dict-item]
     SetClipFrame: set_clip_frame,  # type: ignore[dict-item]
     AddTrack: add_track,  # type: ignore[dict-item]
     RemoveTrack: remove_track,  # type: ignore[dict-item]

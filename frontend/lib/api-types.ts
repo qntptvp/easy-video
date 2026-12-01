@@ -2398,6 +2398,8 @@ export interface components {
              * @default 0.5
              */
             frame_x: number;
+            /** @description v7: transition from the clip before (None: a straight cut) */
+            transition_in?: components["schemas"]["Transition"] | null;
         };
         /** CommentOut */
         CommentOut: {
@@ -2919,7 +2921,7 @@ export interface components {
             /** Base Version */
             base_version: number;
             /** Ops */
-            ops: (components["schemas"]["InsertClip"] | components["schemas"]["CutRange"] | components["schemas"]["SplitClip"] | components["schemas"]["DeleteClip"] | components["schemas"]["MoveClip"] | components["schemas"]["TrimClip"] | components["schemas"]["SetOutput"] | components["schemas"]["SetClipVolume"] | components["schemas"]["SetClipFrame"] | components["schemas"]["AddTrack"] | components["schemas"]["RemoveTrack"] | components["schemas"]["SetTrack"] | components["schemas"]["AddItem"] | components["schemas"]["MoveItem"] | components["schemas"]["TrimItem"] | components["schemas"]["DeleteItem"] | components["schemas"]["SetItemTransform"] | components["schemas"]["SetItemAudio"] | components["schemas"]["AddCaption"] | components["schemas"]["SetCaption"] | components["schemas"]["MoveCaption"] | components["schemas"]["DeleteCaption"] | components["schemas"]["SplitCaption"] | components["schemas"]["MergeCaptions"] | components["schemas"]["SetCaptionTrack"] | components["schemas"]["ClearCaptions"] | components["schemas"]["AddTitle"] | components["schemas"]["SetTitle"] | components["schemas"]["MoveTitle"] | components["schemas"]["DeleteTitle"])[];
+            ops: (components["schemas"]["InsertClip"] | components["schemas"]["CutRange"] | components["schemas"]["SplitClip"] | components["schemas"]["DeleteClip"] | components["schemas"]["MoveClip"] | components["schemas"]["TrimClip"] | components["schemas"]["SetOutput"] | components["schemas"]["SetClipVolume"] | components["schemas"]["SetTransition"] | components["schemas"]["SetClipFrame"] | components["schemas"]["AddTrack"] | components["schemas"]["RemoveTrack"] | components["schemas"]["SetTrack"] | components["schemas"]["AddItem"] | components["schemas"]["MoveItem"] | components["schemas"]["TrimItem"] | components["schemas"]["DeleteItem"] | components["schemas"]["SetItemTransform"] | components["schemas"]["SetItemAudio"] | components["schemas"]["AddCaption"] | components["schemas"]["SetCaption"] | components["schemas"]["MoveCaption"] | components["schemas"]["DeleteCaption"] | components["schemas"]["SplitCaption"] | components["schemas"]["MergeCaptions"] | components["schemas"]["SetCaptionTrack"] | components["schemas"]["ClearCaptions"] | components["schemas"]["AddTitle"] | components["schemas"]["SetTitle"] | components["schemas"]["MoveTitle"] | components["schemas"]["DeleteTitle"])[];
         };
         /** OperationErrorOut */
         OperationErrorOut: {
@@ -3598,6 +3600,28 @@ export interface components {
              */
             ducking_off: boolean;
         };
+        /**
+         * SetTransition
+         * @description v7: the transition into clip `clip_id` from the clip before it, or `kind: null` for a
+         *     straight cut. The two clips overlap for `duration_ms` (the video gets that much shorter);
+         *     at most half of the shorter of the two clips, 100–2000 ms.
+         */
+        SetTransition: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "set_transition";
+            /** Clip Id */
+            clip_id: string;
+            /** Kind */
+            kind: ("dissolve" | "dip_black" | "dip_white" | "slide_left" | "slide_right" | "slide_up" | "wipe" | "zoom") | null;
+            /**
+             * Duration Ms
+             * @default 500
+             */
+            duration_ms: number;
+        };
         /** ShortCreate */
         ShortCreate: {
             /**
@@ -3777,10 +3801,10 @@ export interface components {
         Timeline: {
             /**
              * Schema Version
-             * @default 6
+             * @default 7
              * @constant
              */
-            schema_version: 6;
+            schema_version: 7;
             /**
              * @default {
              *       "width": 1920,
@@ -4303,6 +4327,20 @@ export interface components {
              * @default false
              */
             flip_v: boolean;
+        };
+        /**
+         * Transition
+         * @description v7: how a clip comes in over the end of the clip before it. The two clips overlap for
+         *     `duration_ms`, so the video gets that much shorter (as in Premiere / Final Cut).
+         */
+        Transition: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "dissolve" | "dip_black" | "dip_white" | "slide_left" | "slide_right" | "slide_up" | "wipe" | "zoom";
+            /** Duration Ms */
+            duration_ms: number;
         };
         /**
          * TrimClip
