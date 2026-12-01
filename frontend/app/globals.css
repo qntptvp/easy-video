@@ -3029,3 +3029,94 @@ button svg {
   gap: var(--sp-2);
   margin-top: var(--sp-2);
 }
+
+/* ---------- Profiles page (U5d): contents, two columns when wide, save bar kept in view ---------- */
+.pf-page .pf-list {
+  position: sticky;
+  top: 0;
+}
+
+.pf-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  margin: var(--sp-1) 0 var(--sp-2);
+}
+
+@media (min-width: 1400px) {
+  .pf-page .pf-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .pf-page .pf-form .pf-wide {
+    grid-column: 1 / -1;
+  }
+}
+
+.pf-form fieldset {
+  scroll-margin-top: var(--sp-3);
+}
+
+.pf-page .pf-actions {
+  position: sticky;
+  bottom: 0;
+  margin: var(--sp-3) calc(-1 * var(--sp-3)) -12px;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+}
+
+/* ---------- Assistant page (U5d): the log fills the screen and scrolls inside ---------- */
+.agent-page {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 40px);
+}
+
+.agent-intro {
+  flex: 1 1 360px;
+  min-width: 0;
+}
+
+.agent-term {
+  position: relative;
+}
+
+.agent-term summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.agent-term-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 5;
+  flex-wrap: nowrap;
+  padding: var(--sp-2);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+
+.agent-log {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.agent-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.agent-scroll thead th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+}

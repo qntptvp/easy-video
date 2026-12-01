@@ -24,6 +24,11 @@ Before writing Next.js code, read the matching guide in `frontend/node_modules/n
 If a new control does not fit one role, it is a sign the feature needs rethinking. Do not add a
 new floating bar.
 
+Outer pages (everything but `/projects/…`): a navigation column on the left (`SideNav`), then
+the page with a `page-head` (h1 + the page's main actions). Long lists scroll inside their own
+box; a details or side panel sticks on the right and moves below the main column at 1180 px and
+narrower (`docs/outer-pages-ui-proposal.md`).
+
 ## 2. Interaction rules
 
 - **One selection** across the editor (clip, track item, caption, text). Selecting one clears the

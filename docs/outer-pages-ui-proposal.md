@@ -121,3 +121,9 @@ Mỗi bước chạy được và có test rồi mới sang bước sau, và đ�
 1. Thanh điều hướng **dọc bên trái** như trên, hay giữ **tab ngang** ở trên và chỉ bỏ giới hạn bề ngang?
 2. Trang Kế hoạch dạng **lịch tuần** như trên, hay giữ dạng danh sách và chỉ làm gọn lại?
 3. Làm cả 4 bước, hay làm U5a trước để xem rồi mới quyết các bước sau?
+
+## 6. Kết quả (2026-12-01)
+
+Đã làm xong cả 4 bước: U5a `5f04169`, U5b `c091739`, U5c `2fc0ea4`, U5d (commit này). Đã soát trên màn 1536 px ở cả theme sáng và tối. Từ 1180 px trở xuống, khung phải (bình luận, chi tiết kế hoạch) xuống dưới cột chính.
+
+Chưa làm: ô chọn hồ sơ kênh ở thanh trái (mục 3.1). Hiện chỉ có một hồ sơ; khi có từ hai hồ sơ, mỗi trang vẫn có ô chọn hồ sơ của riêng nó.

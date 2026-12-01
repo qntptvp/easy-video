@@ -6,6 +6,15 @@ import { sampleSentence, type ProfileIn, type ProfilesMeta } from "@/lib/profile
 type Voice = Schemas["VoiceOut"];
 
 /** Every field of a channel profile; used by the "Hồ sơ" page and the setup wizard. */
+/** The form's sections, in order: their fieldset ids are `pf-<key>` (the Hồ sơ page's contents). */
+export const PROFILE_SECTIONS = [
+  { key: "channel", label: "Kênh" },
+  { key: "language", label: "Ngôn ngữ" },
+  { key: "voice", label: "Giọng văn" },
+  { key: "youtube", label: "Đăng YouTube" },
+  { key: "comments", label: "Bình luận" },
+] as const;
+
 export default function ProfileForm({
   value,
   onChange,
@@ -44,7 +53,7 @@ export default function ProfileForm({
   return (
     <div className="pf-form">
       {has("channel") && (
-        <fieldset>
+        <fieldset id="pf-channel">
           <legend>Kênh</legend>
           <label className="yt-field">
             <span>Tên hồ sơ</span>
@@ -83,7 +92,7 @@ export default function ProfileForm({
       )}
 
       {has("language") && (
-        <fieldset>
+        <fieldset id="pf-language">
           <legend>Ngôn ngữ</legend>
           <label className="yt-field">
             <span>Ngôn ngữ chính (chép lời, phụ đề, giọng đọc, YouTube)</span>
@@ -122,7 +131,7 @@ export default function ProfileForm({
       )}
 
       {has("voice") && (
-        <fieldset>
+        <fieldset id="pf-voice">
           <legend>Giọng văn</legend>
           <div className="yt-grid">
             <label className="yt-field">
@@ -187,7 +196,7 @@ export default function ProfileForm({
       )}
 
       {has("youtube") && (
-        <fieldset>
+        <fieldset id="pf-youtube">
           <legend>Mặc định khi đăng YouTube</legend>
           <div className="yt-grid">
             <label className="yt-field">
@@ -246,7 +255,7 @@ export default function ProfileForm({
       )}
 
       {has("comments") && (
-        <fieldset>
+        <fieldset id="pf-comments" className="pf-wide">
           <legend>Quy tắc trả lời bình luận (trợ lý theo đúng văn bản này)</legend>
           <textarea
             rows={10}

@@ -58,34 +58,32 @@ export default function AgentPanel() {
   const shown = (actions ?? []).filter((a) => showReads || !READ_TOOLS.has(a.tool) || !a.ok);
 
   return (
-    <div className="list">
-      <section className="card agent-how" aria-labelledby="agent-how">
-        <h2 id="agent-how">Trợ lý</h2>
-        <p className="muted">
-          Trợ lý là Claude Code của bạn (dùng hạn mức gói Claude), chỉ dùng được các thao tác của app và tra web: không
-          chạy lệnh, không đọc file trên máy. Để nhờ trợ lý, mở một project rồi bấm nút <strong>Trợ lý</strong> trên đầu
-          trang editor.
-        </p>
-      </section>
+    <div className="agent-page">
+      <header className="page-head">
+        <h1 id="agent-how">Trợ lý</h1>
+        <span className="muted agent-intro">
+          Claude Code của bạn (dùng hạn mức gói Claude): chỉ dùng các thao tác của app và tra web, không chạy lệnh,
+          không đọc file trên máy. Mở một project rồi bấm <strong>Trợ lý</strong> trên đầu trang editor.
+        </span>
+        <details className="agent-term">
+          <summary>Mở trong terminal…</summary>
+          <div className="row agent-term-pop">
+            <code className="agent-cmd">{COMMAND}</code>
+            <button
+              onClick={() =>
+                void navigator.clipboard.writeText(COMMAND).then(() => {
+                  setCopied(true);
+                  window.setTimeout(() => setCopied(false), 1500);
+                })
+              }
+            >
+              {copied ? "Đã chép" : "Chép lệnh"}
+            </button>
+          </div>
+        </details>
+      </header>
 
-      <details className="card agent-how">
-        <summary>Hoặc mở trợ lý trong cửa sổ terminal riêng</summary>
-        <div className="row" style={{ marginTop: "var(--sp-2)" }}>
-          <code className="agent-cmd">{COMMAND}</code>
-          <button
-            onClick={() =>
-              void navigator.clipboard.writeText(COMMAND).then(() => {
-                setCopied(true);
-                window.setTimeout(() => setCopied(false), 1500);
-              })
-            }
-          >
-            {copied ? "Đã chép" : "Chép lệnh"}
-          </button>
-        </div>
-      </details>
-
-      <section className="card" aria-labelledby="agent-log">
+      <section className="card agent-log" aria-labelledby="agent-log">
         <div className="row">
           <h2 id="agent-log" style={{ marginRight: "auto" }}>
             Trợ lý đã làm gì
@@ -106,38 +104,40 @@ export default function AgentPanel() {
         {error && <p className="error">{error}</p>}
         {actions && !shown.length && <p className="muted">Chưa có việc gì.</p>}
         {shown.length > 0 && (
-          <table className="agent-table">
-            <thead>
-              <tr>
-                <th>Lúc</th>
-                <th>Project</th>
-                <th>Việc</th>
-                <th>Phiên bản</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((a) => (
-                <tr key={a.id} className={a.ok ? "" : "agent-failed"}>
-                  <td className="mono">{time(a.created_at)}</td>
-                  <td>
-                    {a.project_id ? (
-                      <Link href={`/projects/${a.project_id}`}>{names.get(a.project_id) ?? "project đã xoá"}</Link>
-                    ) : (
-                      <span className="muted">—</span>
-                    )}
-                  </td>
-                  <td>
-                    {a.summary ?? <span className="mono">{a.tool}</span>}
-                    {a.summary && <span className="muted mono"> · {a.tool}</span>}
-                    {!a.ok && <div className="error">Lỗi: {a.error}</div>}
-                  </td>
-                  <td className="mono">
-                    {a.version_after != null ? `${a.version_before ?? "?"} → ${a.version_after}` : ""}
-                  </td>
+          <div className="agent-scroll">
+            <table className="agent-table">
+              <thead>
+                <tr>
+                  <th>Lúc</th>
+                  <th>Project</th>
+                  <th>Việc</th>
+                  <th>Phiên bản</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {shown.map((a) => (
+                  <tr key={a.id} className={a.ok ? "" : "agent-failed"}>
+                    <td className="mono">{time(a.created_at)}</td>
+                    <td>
+                      {a.project_id ? (
+                        <Link href={`/projects/${a.project_id}`}>{names.get(a.project_id) ?? "project đã xoá"}</Link>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
+                    <td>
+                      {a.summary ?? <span className="mono">{a.tool}</span>}
+                      {a.summary && <span className="muted mono"> · {a.tool}</span>}
+                      {!a.ok && <div className="error">Lỗi: {a.error}</div>}
+                    </td>
+                    <td className="mono">
+                      {a.version_after != null ? `${a.version_before ?? "?"} → ${a.version_after}` : ""}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
     </div>

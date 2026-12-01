@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage, type Schemas } from "@/lib/api";
 import type { Profile, ProfileIn, ProfilesMeta } from "@/lib/profiles";
 
-import ProfileForm from "./ProfileForm";
+import ProfileForm, { PROFILE_SECTIONS } from "./ProfileForm";
 
 /** "Hồ sơ" page (P3): the channel profiles, each with its language, voice, publishing defaults
  * and comment rules. Projects pick one; the assistant follows it. */
@@ -78,79 +78,101 @@ export default function ProfilesPanel() {
   }
 
   return (
-    <div className="pf-page">
-      <aside className="card pf-list" aria-label="Danh sách hồ sơ">
-        {list.map((p) => (
-          <button
-            key={p.id}
-            className={`pf-item ${p.id === sel ? "active" : ""}`}
-            aria-current={p.id === sel ? "true" : undefined}
-            onClick={() => {
-              setSel(p.id);
-              setDraft(null);
-              setConfirmDel(false);
-            }}
-          >
-            <strong>{p.name}</strong>
-            <span className="muted">
-              {String(meta?.topics[p.topic]?.label ?? p.topic)} · {p.projects} project
-              {p.is_default ? " · mặc định" : ""}
-            </span>
-          </button>
-        ))}
-        <button onClick={() => void create()}>+ Hồ sơ mới</button>
-      </aside>
+    <>
+      <header className="page-head">
+        <h1>Hồ sơ kênh</h1>
+        <span className="muted">
+          Ngôn ngữ, giọng văn, mặc định khi đăng và quy tắc bình luận của từng kênh. Project mới dùng hồ sơ mặc định.
+        </span>
+      </header>
+      <div className="pf-page">
+        <aside className="card pf-list" aria-label="Danh sách hồ sơ">
+          {list.map((p) => (
+            <button
+              key={p.id}
+              className={`pf-item ${p.id === sel ? "active" : ""}`}
+              aria-current={p.id === sel ? "true" : undefined}
+              onClick={() => {
+                setSel(p.id);
+                setDraft(null);
+                setConfirmDel(false);
+              }}
+            >
+              <strong>{p.name}</strong>
+              <span className="muted">
+                {String(meta?.topics[p.topic]?.label ?? p.topic)} · {p.projects} project
+                {p.is_default ? " · mặc định" : ""}
+              </span>
+            </button>
+          ))}
+          <button onClick={() => void create()}>+ Hồ sơ mới</button>
+        </aside>
 
-      <section className="card pf-edit" aria-label="Sửa hồ sơ">
-        {!value || !meta ? (
-          <p className="muted">…</p>
-        ) : (
-          <>
-            <div className="row">
-              <h2 style={{ marginRight: "auto" }}>{value.name}</h2>
-              {!current?.is_default && <button onClick={() => void makeDefault()}>Đặt làm mặc định</button>}
-              {!current?.is_default &&
-                (confirmDel ? (
-                  <>
-                    <span className="muted">Xoá hồ sơ này?</span>
-                    <button className="danger" onClick={() => void remove()}>
-                      Xoá
+        <section className="card pf-edit" aria-label="Sửa hồ sơ">
+          {!value || !meta ? (
+            <p className="muted">…</p>
+          ) : (
+            <>
+              <div className="row">
+                <h2 style={{ marginRight: "auto" }}>{value.name}</h2>
+                {!current?.is_default && <button onClick={() => void makeDefault()}>Đặt làm mặc định</button>}
+                {!current?.is_default &&
+                  (confirmDel ? (
+                    <>
+                      <span className="muted">Xoá hồ sơ này?</span>
+                      <button className="danger" onClick={() => void remove()}>
+                        Xoá
+                      </button>
+                      <button onClick={() => setConfirmDel(false)}>Thôi</button>
+                    </>
+                  ) : (
+                    <button className="danger" onClick={() => setConfirmDel(true)}>
+                      Xoá…
                     </button>
-                    <button onClick={() => setConfirmDel(false)}>Thôi</button>
-                  </>
-                ) : (
-                  <button className="danger" onClick={() => setConfirmDel(true)}>
-                    Xoá…
+                  ))}
+              </div>
+              <nav className="pf-toc" aria-label="Các phần của hồ sơ">
+                {PROFILE_SECTIONS.map((x) => (
+                  <button
+                    key={x.key}
+                    type="button"
+                    className="linklike"
+                    onClick={() => document.getElementById(`pf-${x.key}`)?.scrollIntoView({ block: "start" })}
+                  >
+                    {x.label}
                   </button>
                 ))}
-            </div>
-            <p className="muted">
-              {current?.youtube_channel_id
-                ? "Đã gắn kênh YouTube (xem tab YouTube)."
-                : "Chưa gắn kênh YouTube (tab YouTube)."}{" "}
-              Project mới dùng hồ sơ mặc định; đổi hồ sơ của project ở trang Project.
-            </p>
-            <ProfileForm
-              value={
-                { ...value, extra_languages: value.extra_languages ?? [] } as Parameters<typeof ProfileForm>[0]["value"]
-              }
-              onChange={(patch) => setDraft((d) => ({ ...(d ?? {}), ...patch }))}
-              meta={meta}
-              voices={voices}
-            />
-            <div className="row pf-actions">
-              {note && <span className="muted">{note}</span>}
-              <span style={{ flex: 1 }} />
-              <button disabled={!dirty} onClick={() => setDraft(null)}>
-                Bỏ thay đổi
-              </button>
-              <button className="primary" disabled={!dirty} onClick={() => void save()}>
-                Lưu hồ sơ
-              </button>
-            </div>
-          </>
-        )}
-      </section>
-    </div>
+              </nav>
+              <p className="muted">
+                {current?.youtube_channel_id
+                  ? "Đã gắn kênh YouTube (xem tab YouTube)."
+                  : "Chưa gắn kênh YouTube (tab YouTube)."}{" "}
+                Project mới dùng hồ sơ mặc định; đổi hồ sơ của project ở trang Project.
+              </p>
+              <ProfileForm
+                value={
+                  { ...value, extra_languages: value.extra_languages ?? [] } as Parameters<
+                    typeof ProfileForm
+                  >[0]["value"]
+                }
+                onChange={(patch) => setDraft((d) => ({ ...(d ?? {}), ...patch }))}
+                meta={meta}
+                voices={voices}
+              />
+              <div className="row pf-actions">
+                {note && <span className="muted">{note}</span>}
+                <span style={{ flex: 1 }} />
+                <button disabled={!dirty} onClick={() => setDraft(null)}>
+                  Bỏ thay đổi
+                </button>
+                <button className="primary" disabled={!dirty} onClick={() => void save()}>
+                  Lưu hồ sơ
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+    </>
   );
 }
