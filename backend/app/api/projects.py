@@ -18,9 +18,12 @@ from app.models import (
     ChannelProfile,
     Job,
     NarrationLine,
+    PlanItem,
     Project,
     TimelineVersion,
     Voice,
+    YouTubeUpload,
+    YouTubeVideo,
 )
 from app.operations import OperationError
 from app.operations.planners import timeline_scenes, timeline_transcript
@@ -36,6 +39,7 @@ from app.schemas.api import (
     NarrationLineOut,
     NarrationOut,
     OperationErrorOut,
+    ProjectCardOut,
     ProjectCreate,
     ProjectOut,
     ProjectUpdate,
@@ -90,6 +94,47 @@ async def _project(session: AsyncSession, project_id: uuid.UUID) -> Project:
 @router.get("", response_model=list[ProjectOut])
 async def list_projects(session: Session) -> list[Project]:
     return list(await session.scalars(select(Project).order_by(Project.updated_at.desc())))
+
+
+@router.get("/cards", response_model=list[ProjectCardOut])
+async def project_cards(session: Session) -> list[ProjectCardOut]:
+    """The Project page's cards, most recently edited first (docs/outer-pages-ui-proposal.md)."""
+    sources = {
+        str((i.result or {}).get("source_project_id"))
+        for i in await session.scalars(select(PlanItem).where(PlanItem.result.is_not(None)))
+    }
+    latest: dict[uuid.UUID, YouTubeUpload] = {}
+    for up in await session.scalars(select(YouTubeUpload).order_by(YouTubeUpload.created_at)):
+        latest[up.project_id] = up  # the newest one wins
+    out = []
+    for p in await session.scalars(select(Project).order_by(Project.updated_at.desc())):
+        t = (await ts.get_state(session, p.id)).timeline
+        # the cover: the thumbnail chosen for YouTube, else the middle of the longest clip (not
+        # the channel intro that opens every video)
+        pos, best, cover_ms = 0, 0, None
+        for c in t.main.clips:
+            if c.duration_ms > best:
+                best, cover_ms = c.duration_ms, pos + c.duration_ms // 2
+            pos += c.duration_ms
+        w, h = t.output.width, t.output.height
+        kind = "source" if str(p.id) in sources else "short" if h > w else "video"
+        last = latest.get(p.id)
+        draft = last.draft if last else {}
+        if cover_ms is not None and isinstance(draft.get("thumbnail_ms"), int):
+            cover_ms = min(draft["thumbnail_ms"], t.duration_ms - 1)
+        # what the channel says now (privacy changed in Studio), when the numbers were fetched
+        yt = await session.get(YouTubeVideo, last.video_id) if last and last.video_id else None
+        out.append(ProjectCardOut(
+            id=p.id, name=p.name, head_version=p.head_version, profile_id=p.profile_id,
+            created_at=p.created_at, updated_at=p.updated_at, kind=kind,
+            duration_ms=t.duration_ms, width=w, height=h, cover_ms=cover_ms,
+            upload_status=last.status if last else None,
+            video_id=last.video_id if last else None,
+            privacy=yt.privacy if yt else draft.get("privacy"),
+            publish_at=yt.publish_at if yt else draft.get("publish_at"),
+            views=yt.views if yt else None,
+        ))  # fmt: skip
+    return out
 
 
 @router.post("", response_model=ProjectOut, status_code=201)

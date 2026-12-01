@@ -22,6 +22,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Project Cards
+         * @description The Project page's cards, most recently edited first (docs/outer-pages-ui-proposal.md).
+         */
+        get: operations["project_cards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}": {
         parameters: {
             query?: never;
@@ -3237,6 +3257,63 @@ export interface components {
              */
             default_profile_id: string;
         };
+        /**
+         * ProjectCardOut
+         * @description A project on the Project page (U5a): what it is, how long, its cover and its YouTube
+         *     state. Read-only facts from the head timeline and the latest upload.
+         */
+        ProjectCardOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Head Version */
+            head_version: number;
+            /** Profile Id */
+            profile_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "short" | "video" | "source";
+            /** Duration Ms */
+            duration_ms: number;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /**
+             * Cover Ms
+             * @description Timeline time of the cover (GET /api/projects/{id}/timeline/frame?t_ms=)
+             */
+            cover_ms: number | null;
+            /** Upload Status */
+            upload_status?: string | null;
+            /** Video Id */
+            video_id?: string | null;
+            /** Privacy */
+            privacy?: string | null;
+            /** Publish At */
+            publish_at?: string | null;
+            /**
+             * Views
+             * @description From the last channel numbers fetch
+             */
+            views?: number | null;
+        };
         /** ProjectCreate */
         ProjectCreate: {
             /** Name */
@@ -4644,6 +4721,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    project_cards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectCardOut"][];
                 };
             };
         };

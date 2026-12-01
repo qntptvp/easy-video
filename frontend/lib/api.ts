@@ -18,6 +18,9 @@ export const api = createClient<paths>({ baseUrl: API_URL });
 
 export const proxyUrl = (assetId: string) => `${API_URL}/api/assets/${assetId}/proxy`;
 export const posterUrl = (assetId: string) => `${API_URL}/api/assets/${assetId}/poster`;
+/** A JPEG of the main track at timeline time t_ms (head version). */
+export const timelineFrameUrl = (projectId: string, tMs: number, width = 480) =>
+  `${API_URL}/api/projects/${projectId}/timeline/frame?t_ms=${tMs}&width=${width}`;
 export const thumbSheetUrl = (assetId: string) => `${API_URL}/api/assets/${assetId}/thumbnails`;
 export const renderOutputUrl = (jobId: string) => `${API_URL}/api/jobs/${jobId}/output`;
 export const jobEventsUrl = () => `${API_URL}/api/jobs/events`;

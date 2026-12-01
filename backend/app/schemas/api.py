@@ -45,6 +45,24 @@ class ProjectOut(BaseModel):
     updated_at: datetime
 
 
+class ProjectCardOut(ProjectOut):
+    """A project on the Project page (U5a): what it is, how long, its cover and its YouTube
+    state. Read-only facts from the head timeline and the latest upload."""
+
+    kind: Literal["short", "video", "source"]
+    duration_ms: int
+    width: int
+    height: int
+    cover_ms: int | None = Field(
+        description="Timeline time of the cover (GET /api/projects/{id}/timeline/frame?t_ms=)"
+    )
+    upload_status: str | None = None
+    video_id: str | None = None
+    privacy: str | None = None
+    publish_at: datetime | None = None
+    views: int | None = Field(default=None, description="From the last channel numbers fetch")
+
+
 class TimelineStateOut(BaseModel):
     project_id: uuid.UUID
     version: int

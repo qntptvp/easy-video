@@ -69,6 +69,32 @@
         }
       }
     },
+    "/api/projects/cards": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Project Cards",
+        "description": "The Project page's cards, most recently edited first (docs/outer-pages-ui-proposal.md).",
+        "operationId": "project_cards",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectCardOut"
+                  },
+                  "type": "array",
+                  "title": "Response Project Cards"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{project_id}": {
       "get": {
         "tags": [
@@ -9135,6 +9161,151 @@
           "default_profile_id"
         ],
         "title": "ProfilesMetaOut"
+      },
+      "ProjectCardOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "head_version": {
+            "type": "integer",
+            "title": "Head Version"
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "short",
+              "video",
+              "source"
+            ],
+            "title": "Kind"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "title": "Duration Ms"
+          },
+          "width": {
+            "type": "integer",
+            "title": "Width"
+          },
+          "height": {
+            "type": "integer",
+            "title": "Height"
+          },
+          "cover_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Ms",
+            "description": "Timeline time of the cover (GET /api/projects/{id}/timeline/frame?t_ms=)"
+          },
+          "upload_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upload Status"
+          },
+          "video_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Id"
+          },
+          "privacy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Privacy"
+          },
+          "publish_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publish At"
+          },
+          "views": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Views",
+            "description": "From the last channel numbers fetch"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "head_version",
+          "profile_id",
+          "created_at",
+          "updated_at",
+          "kind",
+          "duration_ms",
+          "width",
+          "height",
+          "cover_ms"
+        ],
+        "title": "ProjectCardOut",
+        "description": "A project on the Project page (U5a): what it is, how long, its cover and its YouTube\nstate. Read-only facts from the head timeline and the latest upload."
       },
       "ProjectCreate": {
         "properties": {
