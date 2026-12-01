@@ -2445,6 +2445,7 @@ button svg {
 /* ---------- YouTube comments (Y4) ---------- */
 .cm-switch {
   align-items: flex-start;
+  flex-wrap: nowrap;
   margin: var(--sp-2) 0;
 }
 
@@ -2656,4 +2657,162 @@ button svg {
 .plan-publish {
   margin-top: var(--sp-2);
   flex-wrap: wrap;
+}
+
+/* ---------- YouTube page (U5b): numbers on top, videos left, comments right ---------- */
+.yt-conn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+.yt-conn-end {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.yt-setup {
+  max-width: 900px;
+  margin-bottom: var(--sp-3);
+}
+
+.yt-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr);
+  gap: var(--sp-3);
+  align-items: start;
+}
+
+.yt-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+/* the comments keep their place while the videos scroll, and scroll on their own */
+.yt-side > .card {
+  position: sticky;
+  top: 0;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+}
+
+.yt-side:empty {
+  display: none;
+}
+
+.yt-table {
+  overflow-x: auto;
+}
+
+.yt-foot {
+  margin-top: var(--sp-3);
+}
+
+@media (max-width: 1180px) {
+  .yt-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .yt-side > .card {
+    position: static;
+    max-height: none;
+  }
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--sp-2);
+  margin: var(--sp-2) 0;
+}
+
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--panel-2);
+  border-radius: var(--radius);
+}
+
+.kpi-wide {
+  grid-column: span 2;
+}
+
+.kpi-label,
+.kpi-sub {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.kpi-value {
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.kpi-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--sp-3);
+}
+
+.warn-cell {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+/* ---------- System page (U5b): status tiles, log fills the rest ---------- */
+/* one screen high: the log scrolls inside its box */
+.sys-page {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 40px);
+}
+
+.sys-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+}
+
+.sys-tile {
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.sys-tile.bad {
+  border-color: var(--danger);
+}
+
+.sys-tile-name {
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  font-size: var(--fs-lg);
+  margin-bottom: 2px;
+}
+
+.sys-tile-body {
+  color: var(--muted);
+}
+
+.sys-log-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 280px;
+}
+
+.sys-log-card .system-log {
+  flex: 1;
+  max-height: none;
+  min-height: 200px;
 }

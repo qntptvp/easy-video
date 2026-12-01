@@ -77,42 +77,37 @@ export default function YouTubePanel() {
   const ofProfile = new Set(projects.filter((p) => p.profile_id === profileId).map((p) => p.id));
   const shown = uploads.filter((u) => ofProfile.has(u.project_id));
 
+  const profileSelect = profiles.length > 1 && (
+    <label className="row">
+      <span className="muted">Hồ sơ</span>
+      <select
+        value={profileId ?? ""}
+        onChange={(e) => {
+          setProfileId(e.target.value);
+          setSt(null);
+          setConfirmOff(false);
+          setNote(null);
+        }}
+      >
+        {profiles.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+
   return (
-    <div className="list">
-      <section className="card" aria-labelledby="yt-conn">
-        <div className="row">
-          <h2 id="yt-conn" style={{ marginRight: "auto" }}>
-            Kênh YouTube
-          </h2>
-          {profiles.length > 1 && (
-            <label className="row">
-              Hồ sơ
-              <select
-                value={profileId ?? ""}
-                onChange={(e) => {
-                  setProfileId(e.target.value);
-                  setSt(null);
-                  setConfirmOff(false);
-                  setNote(null);
-                }}
-              >
-                {profiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
-        <p className="muted">Mỗi hồ sơ gắn một kênh; video của project đăng lên kênh của hồ sơ project đó.</p>
-        {!st ? (
-          <p className="muted">…</p>
-        ) : st.connected ? (
-          <div className="row">
-            <span className="dot dot-ok" aria-hidden="true" />
-            <span>
-              Đã kết nối: <strong>{st.channel_title ?? "(không đọc được tên kênh)"}</strong>
+    <div className="yt">
+      <header className="page-head">
+        <h1>YouTube</h1>
+        {profileSelect}
+        {st?.connected && (
+          <>
+            <span className="yt-conn">
+              <span className="dot dot-ok" aria-hidden="true" />
+              <strong>{st.channel_title ?? "(không đọc được tên kênh)"}</strong>
               {st.verified === true && <span className="muted"> · đã xác minh</span>}
               {!st.analytics && (
                 <span className="muted">
@@ -124,142 +119,157 @@ export default function YouTubePanel() {
                 </span>
               )}
             </span>
-            <span style={{ flex: 1 }} />
-            {confirmOff ? (
-              <>
-                <span className="muted">Ngắt kết nối và thu hồi quyền của app?</span>
-                <button
-                  className="danger"
-                  onClick={() => void youtubePost(`/api/youtube/disconnect?profile_id=${profileId}`).then(() => load())}
-                >
-                  Ngắt kết nối
-                </button>
-                <button onClick={() => setConfirmOff(false)}>Thôi</button>
-              </>
-            ) : (
-              <button onClick={() => setConfirmOff(true)}>Ngắt kết nối…</button>
-            )}
-          </div>
-        ) : (
-          <>
-            {!st.has_client ? (
-              <p>
-                Bước 1: chọn file <code>client_secret_….json</code> của OAuth client loại <em>Desktop app</em> trong
-                project Google Cloud của bạn (hướng dẫn: <code>docs/youtube-setup.md</code>).{" "}
-                <input
-                  type="file"
-                  accept="application/json,.json"
-                  onChange={(e) => void uploadClient(e.target.files?.[0])}
-                />
-              </p>
-            ) : (
-              <p className="row">
-                <span className="dot dot-bad" aria-hidden="true" />
-                Chưa kết nối{st.project_id ? ` (project Google: ${st.project_id})` : ""}.
-                <button className="primary" disabled={st.login_pending} onClick={() => void connect()}>
-                  {st.login_pending ? "Đang chờ đăng nhập…" : "Kết nối kênh"}
-                </button>
-              </p>
-            )}
+            <span className="yt-conn-end">
+              {confirmOff ? (
+                <>
+                  <span className="muted">Ngắt kết nối và thu hồi quyền của app?</span>
+                  <button
+                    className="danger"
+                    onClick={() =>
+                      void youtubePost(`/api/youtube/disconnect?profile_id=${profileId}`).then(() => load())
+                    }
+                  >
+                    Ngắt kết nối
+                  </button>
+                  <button onClick={() => setConfirmOff(false)}>Thôi</button>
+                </>
+              ) : (
+                <button onClick={() => setConfirmOff(true)}>Ngắt kết nối…</button>
+              )}
+            </span>
           </>
         )}
-        {st?.connected && st.verified === false && (
-          <p className="row">
-            <span>
-              Kênh <strong>chưa xác minh số điện thoại</strong>: chưa đặt được ảnh thu nhỏ tự chọn và chưa đăng được
-              video dài hơn 15 phút.{" "}
-              <a href="https://www.youtube.com/verify" target="_blank" rel="noreferrer">
-                Xác minh tại youtube.com/verify
-              </a>{" "}
-              (bạn tự làm; YouTube có thể mất tới 24 giờ).
-            </span>
-            <button
-              onClick={() =>
-                void api
-                  .GET("/api/youtube/status", {
-                    params: { query: { refresh: true, profile_id: profileId ?? undefined } },
-                  })
-                  .then(({ data }) => data && setSt(data))
-              }
-            >
-              Kiểm tra lại
-            </button>
-          </p>
-        )}
-        {st?.error && <p className="error">{st.error}</p>}
-        {st?.login_error && !st.connected && <p className="error">{st.login_error}</p>}
-        {note && <p className="muted">{note}</p>}
-        <p className="muted">
-          Video: app chỉ đăng khi bạn bấm Đăng sau màn Xem lại (trợ lý chỉ soạn nháp). Bình luận: trợ lý chỉ tự trả lời
-          khi bạn bật Tự trả lời, theo bộ quy tắc. App không xoá gì trên YouTube.
-        </p>
-      </section>
+      </header>
 
-      {st?.connected && profileId && (
-        <YouTubeStats key={`s${profileId}`} profileId={profileId} onReconnect={() => void connect()} />
+      {!st && <p className="muted">Đang tải…</p>}
+      {st && !st.connected && (
+        <section className="card yt-setup" aria-labelledby="yt-conn">
+          <h2 id="yt-conn">Kết nối kênh</h2>
+          <p className="muted">Mỗi hồ sơ gắn một kênh; video của project đăng lên kênh của hồ sơ project đó.</p>
+          {!st.has_client ? (
+            <p>
+              Bước 1: chọn file <code>client_secret_….json</code> của OAuth client loại <em>Desktop app</em> trong
+              project Google Cloud của bạn (hướng dẫn: <code>docs/youtube-setup.md</code>).{" "}
+              <input
+                type="file"
+                accept="application/json,.json"
+                onChange={(e) => void uploadClient(e.target.files?.[0])}
+              />
+            </p>
+          ) : (
+            <p className="row">
+              <span className="dot dot-bad" aria-hidden="true" />
+              Chưa kết nối{st.project_id ? ` (project Google: ${st.project_id})` : ""}.
+              <button className="primary" disabled={st.login_pending} onClick={() => void connect()}>
+                {st.login_pending ? "Đang chờ đăng nhập…" : "Kết nối kênh"}
+              </button>
+            </p>
+          )}
+        </section>
       )}
-      {st?.connected && profileId && <YouTubeComments key={profileId} profileId={profileId} />}
+      {st?.connected && st.verified === false && (
+        <p className="row stats-warn">
+          <span>
+            Kênh <strong>chưa xác minh số điện thoại</strong>: chưa đặt được ảnh thu nhỏ tự chọn và chưa đăng được video
+            dài hơn 15 phút.{" "}
+            <a href="https://www.youtube.com/verify" target="_blank" rel="noreferrer">
+              Xác minh tại youtube.com/verify
+            </a>{" "}
+            (bạn tự làm; YouTube có thể mất tới 24 giờ).
+          </span>
+          <button
+            onClick={() =>
+              void api
+                .GET("/api/youtube/status", {
+                  params: { query: { refresh: true, profile_id: profileId ?? undefined } },
+                })
+                .then(({ data }) => data && setSt(data))
+            }
+          >
+            Kiểm tra lại
+          </button>
+        </p>
+      )}
+      {st?.error && <p className="error">{st.error}</p>}
+      {st?.login_error && !st.connected && <p className="error">{st.login_error}</p>}
+      {note && <p className="muted">{note}</p>}
 
-      <section className="card" aria-labelledby="yt-list">
-        <h2 id="yt-list">Video từ app</h2>
-        {!shown.length && (
-          <p className="muted">Chưa có. Trong editor: Xuất video → bản render đã xong → Đăng lên YouTube…</p>
-        )}
-        {shown.length > 0 && (
-          <table className="agent-table">
-            <thead>
-              <tr>
-                <th>Project</th>
-                <th>Tiêu đề</th>
-                <th>Chế độ</th>
-                <th>Trạng thái</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((u) => (
-                <tr key={u.id}>
-                  <td>
-                    <Link href={`/projects/${u.project_id}`}>{names.get(u.project_id) ?? "project"}</Link>
-                    <span className="muted"> · v{u.version}</span>
-                  </td>
-                  <td>{u.draft.title || <span className="muted">(chưa có tiêu đề)</span>}</td>
-                  <td>
-                    {u.draft.publish_at
-                      ? `hẹn ${new Date(u.draft.publish_at).toLocaleString("vi-VN")}`
-                      : PRIVACY_VI[u.draft.privacy].split(" (")[0]}
-                  </td>
-                  <td className={u.status === "failed" ? "error" : ""}>
-                    {UPLOAD_STATUS_VI[u.status]}
-                    {u.drafted_by === "agent" && u.status === "draft" && <span className="muted"> (trợ lý soạn)</span>}
-                    {u.error && <div className="error">{u.error.slice(-200)}</div>}
-                    {u.warnings.map((w) => (
-                      <div key={w} className="error">
-                        {w}
-                      </div>
-                    ))}
-                  </td>
-                  <td>
-                    {u.video_id && u.warnings.some((w) => w.startsWith("ảnh thu nhỏ")) && (
-                      <ThumbnailSetter upload={u} onDone={() => void load()} />
-                    )}
-                    {u.video_id && (
-                      <span className="row">
-                        <a href={videoUrl(u.video_id)} target="_blank" rel="noreferrer">
-                          Xem
-                        </a>
-                        <a href={studioUrl(u.video_id)} target="_blank" rel="noreferrer">
-                          Studio
-                        </a>
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
+      <div className="yt-grid">
+        <div className="yt-main">
+          {st?.connected && profileId && (
+            <YouTubeStats key={`s${profileId}`} profileId={profileId} onReconnect={() => void connect()} />
+          )}
+          <section className="card" aria-labelledby="yt-list">
+            <h2 id="yt-list">Video đã gửi từ app</h2>
+            {!shown.length && (
+              <p className="muted">Chưa có. Trong editor: Xuất video → bản render đã xong → Đăng lên YouTube…</p>
+            )}
+            {shown.length > 0 && (
+              <table className="agent-table">
+                <thead>
+                  <tr>
+                    <th>Project</th>
+                    <th>Tiêu đề</th>
+                    <th>Chế độ</th>
+                    <th>Trạng thái</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((u) => (
+                    <tr key={u.id}>
+                      <td>
+                        <Link href={`/projects/${u.project_id}`}>{names.get(u.project_id) ?? "project"}</Link>
+                        <span className="muted"> · v{u.version}</span>
+                      </td>
+                      <td>{u.draft.title || <span className="muted">(chưa có tiêu đề)</span>}</td>
+                      <td>
+                        {u.draft.publish_at
+                          ? `hẹn ${new Date(u.draft.publish_at).toLocaleString("vi-VN")}`
+                          : PRIVACY_VI[u.draft.privacy].split(" (")[0]}
+                      </td>
+                      <td className={u.status === "failed" ? "error" : ""}>
+                        {UPLOAD_STATUS_VI[u.status]}
+                        {u.drafted_by === "agent" && u.status === "draft" && (
+                          <span className="muted"> (trợ lý soạn)</span>
+                        )}
+                        {u.error && <div className="error">{u.error.slice(-200)}</div>}
+                        {u.warnings.map((w) => (
+                          <div key={w} className="error">
+                            {w}
+                          </div>
+                        ))}
+                      </td>
+                      <td>
+                        {u.video_id && u.warnings.some((w) => w.startsWith("ảnh thu nhỏ")) && (
+                          <ThumbnailSetter upload={u} onDone={() => void load()} />
+                        )}
+                        {u.video_id && (
+                          <span className="row">
+                            <a href={videoUrl(u.video_id)} target="_blank" rel="noreferrer">
+                              Xem
+                            </a>
+                            <a href={studioUrl(u.video_id)} target="_blank" rel="noreferrer">
+                              Studio
+                            </a>
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+        </div>
+        <aside className="yt-side">
+          {st?.connected && profileId && <YouTubeComments key={profileId} profileId={profileId} />}
+        </aside>
+      </div>
+      <p className="muted yt-foot">
+        Video: app chỉ đăng khi bạn bấm Đăng sau màn Xem lại (trợ lý chỉ soạn nháp). Bình luận: trợ lý chỉ tự trả lời
+        khi bạn bật Tự trả lời, theo bộ quy tắc. App không xoá gì trên YouTube.
+      </p>
     </div>
   );
 }

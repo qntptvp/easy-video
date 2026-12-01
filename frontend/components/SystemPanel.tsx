@@ -30,16 +30,16 @@ export function systemHealthy(s: System | null): boolean | null {
 
 function Row({ ok, name, children }: { ok: boolean | null; name: string; children: React.ReactNode }) {
   return (
-    <tr>
-      <td>
+    <div className={`sys-tile${ok === false ? " bad" : ""}`}>
+      <div className="sys-tile-name">
         <span className={`dot ${ok === null ? "" : ok ? "dot-ok" : "dot-bad"}`} aria-hidden="true" />
         {name}
-      </td>
-      <td>
+      </div>
+      <div className="sys-tile-body">
         <span className="sr-only">{ok === null ? "" : ok ? "chạy: " : "lỗi: "}</span>
         {children}
-      </td>
-    </tr>
+      </div>
+    </div>
   );
 }
 
@@ -161,70 +161,70 @@ export default function SystemPanel() {
   };
 
   return (
-    <section className="card system-panel" aria-labelledby="system-title">
-      <h2 id="system-title">Hệ thống</h2>
+    <div className="sys-page">
+      <header className="page-head">
+        <h1 id="system-title">Hệ thống</h1>
+      </header>
       {down ? (
         <p className="error">{down}. Chạy lại scripts\start.ps1.</p>
       ) : (
-        <table className="system-table">
-          <tbody>
-            <Row ok={sys ? true : null} name="API">
-              {sys ? `chạy (PID ${sys.api_pid})` : "…"}
-            </Row>
-            <Row ok={sys ? sys.db_ok : null} name="Postgres">
-              {sys ? (sys.db_ok ? "kết nối được" : "không kết nối được — bật Docker Desktop") : "…"}
-            </Row>
-            {worker("cpu", "Worker CPU")}
-            {worker("gpu", "Worker GPU")}
-            <Row ok={sys ? !!sys.gpu : null} name="GPU">
-              {sys?.gpu
-                ? `${sys.gpu.name} · ${(sys.gpu.memory_used_mb / 1024).toFixed(1)}/${(sys.gpu.memory_total_mb / 1024).toFixed(1)} GB · ${sys.gpu.utilization}%`
-                : "không thấy GPU NVIDIA (render và chép lời chạy bằng CPU, chậm hơn)"}
-            </Row>
-            <Row ok={sys ? sys.claude.installed && sys.claude.logged_in : null} name="Claude Code">
-              {!sys ? (
-                "…"
-              ) : !sys.claude.installed ? (
-                (sys.claude.error ?? "chưa cài") + " — trợ lý không chạy được"
-              ) : sys.claude.logged_in ? (
-                `đã đăng nhập${sys.claude.plan ? ` (gói ${sys.claude.plan})` : ""}${
-                  sys.claude.expires_at
-                    ? `, phiên tới ${new Date(sys.claude.expires_at).toLocaleDateString("vi-VN")}`
-                    : ""
-                }`
-              ) : (
-                <span className="row">
-                  chưa đăng nhập
-                  <button disabled={loggingIn} onClick={() => void login()}>
-                    Đăng nhập Claude Code
+        <div className="sys-grid" aria-labelledby="system-title">
+          <Row ok={sys ? true : null} name="API">
+            {sys ? `chạy (PID ${sys.api_pid})` : "…"}
+          </Row>
+          <Row ok={sys ? sys.db_ok : null} name="Postgres">
+            {sys ? (sys.db_ok ? "kết nối được" : "không kết nối được — bật Docker Desktop") : "…"}
+          </Row>
+          {worker("cpu", "Worker CPU")}
+          {worker("gpu", "Worker GPU")}
+          <Row ok={sys ? !!sys.gpu : null} name="GPU">
+            {sys?.gpu
+              ? `${sys.gpu.name} · ${(sys.gpu.memory_used_mb / 1024).toFixed(1)}/${(sys.gpu.memory_total_mb / 1024).toFixed(1)} GB · ${sys.gpu.utilization}%`
+              : "không thấy GPU NVIDIA (render và chép lời chạy bằng CPU, chậm hơn)"}
+          </Row>
+          <Row ok={sys ? sys.claude.installed && sys.claude.logged_in : null} name="Claude Code">
+            {!sys ? (
+              "…"
+            ) : !sys.claude.installed ? (
+              (sys.claude.error ?? "chưa cài") + " — trợ lý không chạy được"
+            ) : sys.claude.logged_in ? (
+              `đã đăng nhập${sys.claude.plan ? ` (gói ${sys.claude.plan})` : ""}${
+                sys.claude.expires_at
+                  ? `, phiên tới ${new Date(sys.claude.expires_at).toLocaleDateString("vi-VN")}`
+                  : ""
+              }`
+            ) : (
+              <span className="row">
+                chưa đăng nhập
+                <button disabled={loggingIn} onClick={() => void login()}>
+                  Đăng nhập Claude Code
+                </button>
+              </span>
+            )}
+          </Row>
+          <Row ok={sys ? sys.tts_installed : null} name="Giọng đọc">
+            {sys?.tts_installed ? "đã cài" : "chưa cài (cd tts; uv sync)"}
+          </Row>
+          <Row ok={sys ? sys.disk_free_gb > 10 : null} name="Ổ đĩa">
+            {sys ? `còn trống ${sys.disk_free_gb} GB` : "…"}
+          </Row>
+          <Row ok={null} name="Bản render">
+            {!usage ? (
+              "…"
+            ) : (
+              <span className="row">
+                {usage.total.files} file · {formatBytes(usage.total.bytes)}
+                {cleanable(usage).files > 0 &&
+                  ` · dọn được ${formatBytes(cleanable(usage).bytes)} (đã đăng lên YouTube hoặc render dở)`}
+                {cleanable(usage).files > 0 && (
+                  <button className="danger" disabled={cleaning} onClick={() => void cleanRenders()}>
+                    {cleaning ? "Đang dọn…" : "Dọn bản render"}
                   </button>
-                </span>
-              )}
-            </Row>
-            <Row ok={sys ? sys.tts_installed : null} name="Giọng đọc">
-              {sys?.tts_installed ? "đã cài" : "chưa cài (cd tts; uv sync)"}
-            </Row>
-            <Row ok={sys ? sys.disk_free_gb > 10 : null} name="Ổ đĩa">
-              {sys ? `còn trống ${sys.disk_free_gb} GB` : "…"}
-            </Row>
-            <Row ok={null} name="Bản render">
-              {!usage ? (
-                "…"
-              ) : (
-                <span className="row">
-                  {usage.total.files} file · {formatBytes(usage.total.bytes)}
-                  {cleanable(usage).files > 0 &&
-                    ` · dọn được ${formatBytes(cleanable(usage).bytes)} (đã đăng lên YouTube hoặc render dở)`}
-                  {cleanable(usage).files > 0 && (
-                    <button className="danger" disabled={cleaning} onClick={() => void cleanRenders()}>
-                      {cleaning ? "Đang dọn…" : "Dọn bản render"}
-                    </button>
-                  )}
-                </span>
-              )}
-            </Row>
-          </tbody>
-        </table>
+                )}
+              </span>
+            )}
+          </Row>
+        </div>
       )}
       {loginNote && <p className="muted">{loginNote}</p>}
       {cleanNote && (
@@ -232,26 +232,29 @@ export default function SystemPanel() {
           {cleanNote}
         </p>
       )}
-      <div className="row" style={{ marginTop: "var(--sp-2)" }}>
-        <label className="row">
-          Log
-          <select value={log} onChange={(e) => setLog(e.target.value as LogName)} aria-label="Log của dịch vụ">
-            {(Object.keys(LOG_LABEL) as LogName[]).map((n) => (
-              <option key={n} value={n}>
-                {LOG_LABEL[n]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button onClick={() => void loadLog(log)}>Tải lại</button>
-      </div>
-      {logError ? (
-        <p className="muted">{logError}</p>
-      ) : (
-        <pre ref={pre} className="system-log mono">
-          {(lines ?? []).join("\n") || "…"}
-        </pre>
-      )}
-    </section>
+      <section className="card sys-log-card" aria-label="Log">
+        <div className="row">
+          <h2>Log</h2>
+          <label className="row">
+            <span className="sr-only">Dịch vụ</span>
+            <select value={log} onChange={(e) => setLog(e.target.value as LogName)} aria-label="Log của dịch vụ">
+              {(Object.keys(LOG_LABEL) as LogName[]).map((n) => (
+                <option key={n} value={n}>
+                  {LOG_LABEL[n]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button onClick={() => void loadLog(log)}>Tải lại</button>
+        </div>
+        {logError ? (
+          <p className="muted">{logError}</p>
+        ) : (
+          <pre ref={pre} className="system-log mono">
+            {(lines ?? []).join("\n") || "…"}
+          </pre>
+        )}
+      </section>
+    </div>
   );
 }
