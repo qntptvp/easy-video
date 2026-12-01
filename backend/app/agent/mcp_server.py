@@ -575,6 +575,67 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
         return await logged("recent_comments", {"profile_id": profile_id, "limit": limit}, run)
 
     @server.tool()
+    async def search_free_audio(
+        query: str, kind: str = "music", provider: str = "openverse", max_seconds: int | None = None
+    ) -> dict[str, Any]:
+        """Free music (kind="music") or sound effects (kind="sfx": sizzle, knife, boiling…) from
+        Openverse (no key) or Freesound (provider="freesound", needs the owner's key). Only CC0
+        and CC BY come back (commercial use and changes allowed); the app adds CC BY credits to
+        the YouTube description itself. English words find much more ("calm cooking piano").
+        Each hit: id, title, creator, license, length, page. Then fetch_free_audio(provider, id).
+        The YouTube Audio Library has no API: the owner downloads from Studio."""
+
+        async def run() -> dict[str, Any]:
+            q: dict[str, Any] = {"q": query, "kind": kind, "provider": provider}
+            if max_seconds is not None:
+                q["max_seconds"] = max_seconds
+            hits = await api.call("GET", "/api/free-audio/search", params=q)
+            return {"hits": [
+                {"provider": h["provider"], "id": h["id"], "title": h["title"],
+                 "creator": h["creator"], "license": h["license"],
+                 "length": _ms(h["duration_ms"]) if h["duration_ms"] else None,
+                 "page": h["page_url"]}
+                for h in hits
+            ]}  # fmt: skip
+
+        return await logged("search_free_audio", {"query": query, "kind": kind,
+                                                  "provider": provider}, run)  # fmt: skip
+
+    @server.tool()
+    async def fetch_free_audio(provider: str, id: str) -> dict[str, Any]:
+        """Download one hit of search_free_audio into the library (the owner allowed this for
+        CC0 / CC BY). Waits until it is ready (at most ~60 s) and returns its asset_id: then
+        place it with apply_ops (add_track kind audio, add_item; music is usually -18 dB under
+        speech, or use the track's ducking). Fetching the same file twice reuses it."""
+
+        async def run() -> dict[str, Any]:
+            import asyncio
+
+            job = await api.call("POST", "/api/free-audio/fetch", json={"provider": provider,
+                                                                        "id": id})  # fmt: skip
+            for _ in range(60):
+                j = await api.call("GET", f"/api/jobs/{job['id']}")
+                if j["status"] == "failed":
+                    raise ToolError(f"không tải được: {j.get('error')}")
+                if j["status"] == "succeeded":
+                    aid = j["result"]["asset_id"]
+                    for _ in range(30):  # the library entry is ready once probed
+                        a = await api.call("GET", f"/api/assets/{aid}")
+                        if a["status"] != "pending":
+                            return {"asset_id": aid, "status": a["status"],
+                                    "credit": j["result"].get("credit")}  # fmt: skip
+                        await asyncio.sleep(1)
+                    return {
+                        "asset_id": aid,
+                        "status": "pending",
+                        "credit": j["result"].get("credit"),
+                    }
+                await asyncio.sleep(1)
+            return {"job_id": job["id"], "status": "still downloading: check again later"}
+
+        return await logged("fetch_free_audio", {"provider": provider, "id": id}, run)
+
+    @server.tool()
     async def search_library(profile_id: str, query: str | None = None) -> dict[str, Any]:
         """Video files of the library: id, name, length, vertical or not, whether there is a
         transcript, Shorts already planned from it. Without query: the first transcript lines;

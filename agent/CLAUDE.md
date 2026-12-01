@@ -108,3 +108,11 @@ Sau N1 (hoặc khi người dùng muốn có lời đọc cho phụ đề sẵn 
   - Bạn **chỉ đề xuất**. Chủ kênh duyệt ở tab Kế hoạch; app tự dựng Short đã duyệt thành bản nháp có hẹn giờ; chủ kênh xem rồi tự bấm Đăng.
   - App từ chối: đoạn trùng, quá 3 Short từ một nguồn, Short ngoài 5–180 giây.
 - Người dùng hỏi trong khung chat ("nên làm Short nào?") thì cũng dùng các tool này, với `profile_id` từ `get_profile`.
+
+### Nhạc và tiếng động miễn phí
+
+- `search_free_audio(query, kind, provider, max_seconds)`: tìm nhạc (`kind="music"`) hoặc tiếng động (`kind="sfx"`: tiếng chiên xèo, dao thớt, nước sôi…) trên Openverse; Freesound chỉ dùng được khi chủ kênh đã có khoá. **Dùng từ khoá tiếng Anh** ("calm piano", "frying pan sizzle"). Chỉ có bài CC0 và CC BY.
+- `fetch_free_audio(provider, id)`: tải vào thư viện (chủ kênh đã cho phép), trả `asset_id`. Rồi đặt bằng `apply_ops`: `add_track {kind: "audio"}` nếu chưa có, `add_item`. Nhạc nền nhỏ hơn giọng nói khoảng 18 dB, hoặc bật giảm tiếng tự động của track. Tiếng động đặt `at_ms` đúng lúc hình có hành động đó.
+- Bài CC BY: app tự thêm dòng ghi nguồn vào mô tả YouTube khi đăng; đừng tự viết thêm.
+- Thư viện âm thanh của YouTube không có API: nếu người dùng muốn bài trong đó, nhờ họ tải trong Studio rồi kéo vào app.
+- Chọn ít thôi: một bài nhạc nền hợp không khí, vài tiếng động ở khoảnh khắc chính. Đừng phủ nhạc lên đoạn đang nói quan trọng.

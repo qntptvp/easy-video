@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     tts_model: str = "kjanh/KhanhTTS-OmniVoice"
     tts_steps: int = Field(default=32, ge=4, le=64)
 
+    # --- free audio (E5f): Openverse needs nothing; Freesound needs a free API key ---
+    freesound_api_key: str | None = None
+
     worker_poll_interval_s: float = 1.0
     job_heartbeat_s: float = 10.0
     job_stale_after_s: float = 120.0

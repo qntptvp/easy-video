@@ -212,3 +212,14 @@ Câu hỏi lúc viết:
   - khi tải lên, và khi bấm "Đặt ảnh thu nhỏ" lần nữa, app gửi đúng ảnh đã ghép;
   - trợ lý điền được qua `prepare_upload`.
   - Không đổi schema timeline.
+- **E5f** (2026-12-01):
+  - nhạc và tiếng động miễn phí:
+    - Openverse (không cần khoá; đặc tả API: `docs/reference/openverse-openapi.json`);
+    - Freesound (cần `FREESOUND_API_KEY` trong `.env`; tải bản nghe thử chất lượng cao).
+  - Chỉ CC0 và CC BY (lọc cả lúc tìm lẫn lúc tải: giấy phép được hỏi lại kho trước khi tải).
+  - File tải về là asset thường, có `assets.source` (migration 0013): kho, tác giả, giấy phép, dòng ghi nguồn. Tải lại cùng một bài thì dùng lại file cũ.
+  - Khi đăng YouTube, mô tả tự có khối "Âm thanh:" ghi nguồn các file tải về mà video dùng (`app/services/credits.py`).
+  - Tab **Âm thanh miễn phí** trong trình dựng: tìm, nghe thử, tải.
+  - Trợ lý có `search_free_audio` và `fetch_free_audio`, và được tự tải (chủ kênh duyệt).
+  - Đã thử với Openverse thật: tìm "calm piano", "frying pan sizzle", tải một file CC0.
+  - Lưu ý: trên Openverse, tiếng động từ Freesound không có thể loại, nên khi tìm tiếng động app lọc theo độ dài ngắn thay vì theo thể loại.

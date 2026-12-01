@@ -17,6 +17,7 @@ import {
   Maximize,
   Minimize,
   Minus,
+  Music,
   PictureInPicture2,
   Plus,
   Redo2,
@@ -36,6 +37,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AssetPanel from "./AssetPanel";
 import CaptionOverlay from "./CaptionOverlay";
 import CaptionsPanel from "./CaptionsPanel";
+import AudioSearchPanel from "./AudioSearchPanel";
 import EffectsPanel from "./EffectsPanel";
 import FillerCutBar from "./FillerCutBar";
 import MultiClipPanel from "./MultiClipPanel";
@@ -134,6 +136,7 @@ const RAIL: { tab: LeftTab; label: string; icon: React.ReactNode }[] = [
   { tab: "captions", label: "Phụ đề", icon: <Captions size={18} aria-hidden="true" /> },
   { tab: "titles", label: "Chữ", icon: <Type size={18} aria-hidden="true" /> },
   { tab: "effects", label: "Hiệu ứng", icon: <Sparkles size={18} aria-hidden="true" /> },
+  { tab: "audio", label: "Âm thanh miễn phí", icon: <Music size={18} aria-hidden="true" /> },
 ];
 
 type ToastAction = { label: string; run: () => void };
@@ -1487,6 +1490,7 @@ export default function Editor({ projectId }: { projectId: string }) {
               }
             />
           )}
+          {layout.leftTab === "audio" && <AudioSearchPanel onFetched={() => void loadAssets()} onError={notify} />}
           {layout.leftTab === "effects" && (
             <EffectsPanel placed={placed} selected={selected ?? undefined} busy={busy} run={run} />
           )}

@@ -764,6 +764,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/free-audio/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Free Audio Status */
+        get: operations["free_audio_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/free-audio/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Free Audio Search
+         * @description Up to 20 files (CC0 / CC BY only). English words find much more.
+         */
+        get: operations["free_audio_search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/free-audio/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Free Audio Fetch
+         * @description Download one file into the library (a cpu job; its result has the new `asset_id`).
+         */
+        post: operations["free_audio_fetch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs": {
         parameters: {
             query?: never;
@@ -2662,6 +2719,16 @@ export interface components {
              */
             fade_ms: number;
         };
+        /** FetchIn */
+        FetchIn: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "openverse" | "freesound";
+            /** Id */
+            id: string;
+        };
         /** FillerCutIn */
         FillerCutIn: {
             /** Base Version */
@@ -2709,6 +2776,46 @@ export interface components {
              * @default 40
              */
             padding_ms: number;
+        };
+        /** FreeAudioHit */
+        FreeAudioHit: {
+            /** Provider */
+            provider: string;
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Creator */
+            creator: string;
+            /** License */
+            license: string;
+            /** License Version */
+            license_version: string;
+            /** License Url */
+            license_url: string;
+            /** Page Url */
+            page_url: string;
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Preview Url */
+            preview_url: string | null;
+            /** Attribution */
+            attribution: string;
+            /** Credit */
+            credit: string;
+        };
+        /** FreeAudioStatus */
+        FreeAudioStatus: {
+            /**
+             * Openverse
+             * @default true
+             */
+            openverse: boolean;
+            /**
+             * Freesound
+             * @description FREESOUND_API_KEY is set in .env
+             */
+            freesound: boolean;
         };
         /** GPUStatus */
         GPUStatus: {
@@ -6427,6 +6534,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssetUsageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    free_audio_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreeAudioStatus"];
+                };
+            };
+        };
+    };
+    free_audio_search: {
+        parameters: {
+            query: {
+                q: string;
+                provider?: "openverse" | "freesound";
+                kind?: "music" | "sfx";
+                max_seconds?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreeAudioHit"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    free_audio_fetch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FetchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
                 };
             };
             /** @description Validation Error */

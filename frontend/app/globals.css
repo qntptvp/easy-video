@@ -3392,3 +3392,72 @@ button svg {
   height: 100%;
   object-fit: contain;
 }
+
+/* ---------- free audio (E5f) ---------- */
+.aud-panel {
+  padding: var(--sp-2) var(--sp-3);
+  overflow: auto;
+}
+
+.aud-search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.aud-search .row select {
+  flex: 1;
+}
+
+.aud-hint {
+  font-size: var(--fs-sm);
+}
+
+.aud-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.aud-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 4px;
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+.aud-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.aud-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+
+.aud-meta {
+  font-size: var(--fs-sm);
+}
+
+.aud-lic {
+  font-weight: 600;
+}
+
+.aud-lic.cc0,
+.aud-lic.pdm {
+  color: var(--ok);
+}
+
+.aud-lic.by {
+  color: var(--warn);
+}

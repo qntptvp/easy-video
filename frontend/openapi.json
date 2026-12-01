@@ -2309,6 +2309,164 @@
         }
       }
     },
+    "/api/free-audio/status": {
+      "get": {
+        "tags": [
+          "free-audio"
+        ],
+        "summary": "Free Audio Status",
+        "operationId": "free_audio_status",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreeAudioStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/free-audio/search": {
+      "get": {
+        "tags": [
+          "free-audio"
+        ],
+        "summary": "Free Audio Search",
+        "description": "Up to 20 files (CC0 / CC BY only). English words find much more.",
+        "operationId": "free_audio_search",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Q"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "openverse",
+                "freesound"
+              ],
+              "type": "string",
+              "default": "openverse",
+              "title": "Provider"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "music",
+                "sfx"
+              ],
+              "type": "string",
+              "default": "music",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "max_seconds",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 3600,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Seconds"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FreeAudioHit"
+                  },
+                  "title": "Response Free Audio Search"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/free-audio/fetch": {
+      "post": {
+        "tags": [
+          "free-audio"
+        ],
+        "summary": "Free Audio Fetch",
+        "description": "Download one file into the library (a cpu job; its result has the new `asset_id`).",
+        "operationId": "free_audio_fetch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FetchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/jobs": {
       "get": {
         "tags": [
@@ -7439,6 +7597,29 @@
         "title": "Ducking",
         "description": "Lower this track while there is speech on the main track."
       },
+      "FetchIn": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "openverse",
+              "freesound"
+            ],
+            "title": "Provider"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,64}$",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "id"
+        ],
+        "title": "FetchIn"
+      },
       "FillerCutIn": {
         "properties": {
           "base_version": {
@@ -7503,6 +7684,107 @@
         "type": "object",
         "title": "FillerRule",
         "description": "Which transcript words the automatic filler cut removes.\n\n\"à\"/\"a\"/\"ạ\" are NOT in the default list: in Vietnamese they are often real particles\n(\"vậy à?\", \"dạ\"), not hesitation sounds."
+      },
+      "FreeAudioHit": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "creator": {
+            "type": "string",
+            "title": "Creator"
+          },
+          "license": {
+            "type": "string",
+            "title": "License"
+          },
+          "license_version": {
+            "type": "string",
+            "title": "License Version"
+          },
+          "license_url": {
+            "type": "string",
+            "title": "License Url"
+          },
+          "page_url": {
+            "type": "string",
+            "title": "Page Url"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "preview_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Url"
+          },
+          "attribution": {
+            "type": "string",
+            "title": "Attribution"
+          },
+          "credit": {
+            "type": "string",
+            "title": "Credit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "id",
+          "title",
+          "creator",
+          "license",
+          "license_version",
+          "license_url",
+          "page_url",
+          "duration_ms",
+          "preview_url",
+          "attribution",
+          "credit"
+        ],
+        "title": "FreeAudioHit"
+      },
+      "FreeAudioStatus": {
+        "properties": {
+          "openverse": {
+            "type": "boolean",
+            "title": "Openverse",
+            "default": true
+          },
+          "freesound": {
+            "type": "boolean",
+            "title": "Freesound",
+            "description": "FREESOUND_API_KEY is set in .env"
+          }
+        },
+        "type": "object",
+        "required": [
+          "freesound"
+        ],
+        "title": "FreeAudioStatus"
       },
       "GPUStatus": {
         "properties": {

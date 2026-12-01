@@ -8,6 +8,7 @@ from app.api import (
     agent,
     agent_chat,
     assets,
+    free_audio,
     glossary,
     jobs,
     plan,
@@ -42,6 +43,7 @@ def create_app() -> FastAPI:
     app.include_router(projects.router)
     app.include_router(profiles.router)
     app.include_router(assets.router)
+    app.include_router(free_audio.router)
     app.include_router(jobs.router)
     app.include_router(glossary.router)
     app.include_router(title_presets.router)

@@ -16,7 +16,7 @@ from app.config import Settings
 from app.jobs.handlers import HANDLERS, Handler, JobContext, PermanentJobError, from_data
 from app.models import Job, YouTubeUpload
 from app.schemas.api import UploadDraft, upload_problems
-from app.services import captions, profiles, thumbnails
+from app.services import captions, credits, profiles, thumbnails
 from app.youtube import auth, client
 
 
@@ -82,6 +82,11 @@ async def run_upload(ctx: JobContext) -> dict[str, Any]:
         await session.commit()
         profile = await profiles.for_project(session, s, project_id)
         language = profile.language or "vi"
+        # E5f: credits of fetched music / sounds the video uses (CC BY asks for them)
+        lines = await credits.credit_lines(session, project_id, version)
+        draft = draft.model_copy(
+            update={"description": credits.with_credits(draft.description, lines)}
+        )
     acct = auth.Account(s, profile.id)
     if not path.is_file():
         raise PermanentJobError(f"render file missing: {path.name}")

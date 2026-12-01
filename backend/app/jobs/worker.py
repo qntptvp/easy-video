@@ -30,6 +30,7 @@ from app.models import Job
 from app.services import plan as _plan_service
 from app.services import system
 from app.youtube import comment_job as _youtube_comments
+from app.youtube import free_audio_job as _free_audio  # noqa: F401 (registers its job kind)
 from app.youtube import plan_job as _plan
 from app.youtube import stats as _youtube_stats
 from app.youtube import upload as _youtube_upload  # noqa: F401 (registers its job kind)
