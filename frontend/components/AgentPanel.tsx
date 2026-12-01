@@ -62,8 +62,9 @@ export default function AgentPanel() {
       <section className="card agent-how" aria-labelledby="agent-how">
         <h2 id="agent-how">Trợ lý</h2>
         <p className="muted">
-          Trợ lý là Claude Code của bạn (dùng hạn mức gói Claude), chỉ dùng được các thao tác của app: không chạy lệnh,
-          không đọc file. Để nhờ trợ lý, mở một project rồi bấm nút <strong>Trợ lý</strong> trên đầu trang editor.
+          Trợ lý là Claude Code của bạn (dùng hạn mức gói Claude), chỉ dùng được các thao tác của app và tra web: không
+          chạy lệnh, không đọc file trên máy. Để nhờ trợ lý, mở một project rồi bấm nút <strong>Trợ lý</strong> trên đầu
+          trang editor.
         </p>
       </section>
 

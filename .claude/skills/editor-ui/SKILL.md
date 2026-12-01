@@ -57,6 +57,10 @@ new floating bar.
   to a text label. Check the name exists in the installed version before using it.
 - Properties of a selected thing go in `components/editor/Inspector.tsx` (sections in the fixed order:
   header, Thời gian, Hình, Nội dung, Âm thanh, Khung). Never add a bar above the timeline.
+- Light / dark: the editor (`/projects/…`) is always dark; the outer pages follow the choice
+  in their header ("Giao diện": Theo máy by default; `lib/theme.ts`). Colours come from the CSS
+  variables, which have a light set under `:root[data-theme="light"]`: never hard-code a page
+  colour (hard-coded black/white is only for the video preview).
 - Use the shared components in `components/ui/` (`IconButton`, `Field`, `TextField`, `Section`, `Menu`/`MenuItem`)
   and the CSS variables in `app/globals.css` (`--sp-*`, `--fs*`, `--h-control`, `--kind-*`).
   Do not restyle per component. Lane headers: `LaneHead` / `TrackHeader` in `components/editor/`.
