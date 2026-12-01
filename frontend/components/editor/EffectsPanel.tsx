@@ -6,7 +6,7 @@ import type { ClipLike, PlacedClip } from "@/lib/timeline-math";
 import { fittingDuration, TRANSITION_LABEL, TRANSITIONS, type TransitionKind } from "@/lib/transitions";
 
 /** Left panel "Hiệu ứng" (E5b, E5c): transitions (on the chosen clip or on every join), colour
- * filters and slow zoom for the chosen clip. Animations come next. Every change is undoable. */
+ * filters and slow zoom for the chosen clip (animations: in the inspector). Every change is undoable. */
 export default function EffectsPanel({
   placed,
   selected,
@@ -134,7 +134,10 @@ export default function EffectsPanel({
           </button>
         ))}
       </div>
-      <p className="muted fx-hint">Bấm lại vào ô đang chọn để bỏ. Hoạt ảnh cho chữ và ảnh sẽ có ở bước sau.</p>
+      <p className="muted fx-hint">
+        Bấm lại vào ô đang chọn để bỏ. Hoạt ảnh vào/ra của chữ và ảnh: chọn chữ hoặc ảnh đó, xem nhóm Hoạt ảnh ở khung
+        thuộc tính.
+      </p>
     </div>
   );
 }

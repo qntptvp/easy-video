@@ -2017,6 +2017,24 @@ export interface components {
             offset_ms: number;
         };
         /**
+         * Animation
+         * @description v7 (E5d): how a text or a picture on a video track comes in (or goes out). The out
+         *     animation plays the same movement backwards. Longer than half the element: shortened when
+         *     rendered.
+         */
+        Animation: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "fade" | "pop" | "zoom_in" | "slide_up" | "slide_down" | "slide_left" | "slide_right";
+            /**
+             * Duration Ms
+             * @default 400
+             */
+            duration_ms: number;
+        };
+        /**
          * AssetAnalysisOut
          * @description Local analysis results, in SOURCE time of the asset. null = not analysed (yet).
          */
@@ -2971,7 +2989,7 @@ export interface components {
             /** Base Version */
             base_version: number;
             /** Ops */
-            ops: (components["schemas"]["InsertClip"] | components["schemas"]["CutRange"] | components["schemas"]["SplitClip"] | components["schemas"]["DeleteClip"] | components["schemas"]["MoveClip"] | components["schemas"]["TrimClip"] | components["schemas"]["SetOutput"] | components["schemas"]["SetClipVolume"] | components["schemas"]["SetTransition"] | components["schemas"]["SetClipEffects"] | components["schemas"]["SetClipFrame"] | components["schemas"]["AddTrack"] | components["schemas"]["RemoveTrack"] | components["schemas"]["SetTrack"] | components["schemas"]["AddItem"] | components["schemas"]["MoveItem"] | components["schemas"]["TrimItem"] | components["schemas"]["DeleteItem"] | components["schemas"]["SetItemTransform"] | components["schemas"]["SetItemAudio"] | components["schemas"]["AddCaption"] | components["schemas"]["SetCaption"] | components["schemas"]["MoveCaption"] | components["schemas"]["DeleteCaption"] | components["schemas"]["SplitCaption"] | components["schemas"]["MergeCaptions"] | components["schemas"]["SetCaptionTrack"] | components["schemas"]["ClearCaptions"] | components["schemas"]["AddTitle"] | components["schemas"]["SetTitle"] | components["schemas"]["MoveTitle"] | components["schemas"]["DeleteTitle"])[];
+            ops: (components["schemas"]["InsertClip"] | components["schemas"]["CutRange"] | components["schemas"]["SplitClip"] | components["schemas"]["DeleteClip"] | components["schemas"]["MoveClip"] | components["schemas"]["TrimClip"] | components["schemas"]["SetOutput"] | components["schemas"]["SetClipVolume"] | components["schemas"]["SetTransition"] | components["schemas"]["SetClipEffects"] | components["schemas"]["SetAnimation"] | components["schemas"]["SetClipFrame"] | components["schemas"]["AddTrack"] | components["schemas"]["RemoveTrack"] | components["schemas"]["SetTrack"] | components["schemas"]["AddItem"] | components["schemas"]["MoveItem"] | components["schemas"]["TrimItem"] | components["schemas"]["DeleteItem"] | components["schemas"]["SetItemTransform"] | components["schemas"]["SetItemAudio"] | components["schemas"]["AddCaption"] | components["schemas"]["SetCaption"] | components["schemas"]["MoveCaption"] | components["schemas"]["DeleteCaption"] | components["schemas"]["SplitCaption"] | components["schemas"]["MergeCaptions"] | components["schemas"]["SetCaptionTrack"] | components["schemas"]["ClearCaptions"] | components["schemas"]["AddTitle"] | components["schemas"]["SetTitle"] | components["schemas"]["MoveTitle"] | components["schemas"]["DeleteTitle"])[];
         };
         /** OperationErrorOut */
         OperationErrorOut: {
@@ -3472,6 +3490,22 @@ export interface components {
         SceneAnalysis: {
             /** Cuts Ms */
             cuts_ms: number[];
+        };
+        /**
+         * SetAnimation
+         * @description v7: how a text (`ttl_…`) or a picture on a video track (`itm_…`) comes in and goes out;
+         *     replaces both (null = none). Texts: fade, pop, zoom_in, slide_*; pictures: fade, slide_*.
+         */
+        SetAnimation: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "set_animation";
+            /** Target Id */
+            target_id: string;
+            animation_in?: components["schemas"]["Animation"] | null;
+            animation_out?: components["schemas"]["Animation"] | null;
         };
         /**
          * SetCaption
@@ -4084,6 +4118,8 @@ export interface components {
              */
             opacity: number;
             style?: components["schemas"]["TitleStyle"] | null;
+            animation_in?: components["schemas"]["Animation"] | null;
+            animation_out?: components["schemas"]["Animation"] | null;
         };
         /** TitlePreset */
         TitlePreset: {
@@ -4256,6 +4292,8 @@ export interface components {
             fade_out_ms: number;
             /** @description Video tracks: an overlay at this place; none = full frame */
             transform?: components["schemas"]["Transform"] | null;
+            animation_in?: components["schemas"]["Animation"] | null;
+            animation_out?: components["schemas"]["Animation"] | null;
         };
         /** TranscribeIn */
         TranscribeIn: {

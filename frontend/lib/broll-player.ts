@@ -5,6 +5,7 @@
  */
 
 import type { Schemas } from "./api";
+import { animState, REACH } from "./animations";
 import { clamp, dbToGain } from "./timeline-math";
 
 type Track = Schemas["Track"];
@@ -37,6 +38,15 @@ export class BrollPlayer {
     }
     const el = this.el;
     const still = !!active && this.isStill(active.item.asset_id);
+    // E5d: fade / slide in and out (the render: alpha fade + overlay x/y)
+    const anim = active
+      ? animState(active.item, active.offset, active.item.out_ms - active.item.in_ms, REACH.cutaway)
+      : null;
+    for (const e of [el, this.img]) {
+      if (!e) continue;
+      e.style.opacity = anim && anim.alpha !== 1 ? String(anim.alpha) : "";
+      e.style.transform = anim && (anim.dx || anim.dy) ? `translate(${anim.dx * 100}%, ${anim.dy * 100}%)` : "";
+    }
     if (this.img) {
       this.img.style.visibility = still ? "visible" : "hidden";
       if (still && active) {

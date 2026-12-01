@@ -30,6 +30,7 @@ from app.schemas.operations import (
     MoveTitle,
     Operation,
     RemoveTrack,
+    SetAnimation,
     SetCaption,
     SetCaptionTrack,
     SetClipEffects,
@@ -47,6 +48,7 @@ from app.schemas.operations import (
     TrimItem,
 )
 from app.schemas.timeline import (
+    ITEM_ANIMATIONS,
     MAX_TRACKS,
     STILL_DEFAULT_MS,
     TEMPLATE_PLACE,
@@ -540,6 +542,45 @@ def set_clip_effects(tl: Timeline, op: SetClipEffects, ctx: OpContext) -> Timeli
     fx = None if op.effects is None or op.effects.empty else op.effects
     clips[index] = clips[index].model_copy(update={"effects": fx})
     return _rebuild(tl, clips)
+
+
+def set_animation(tl: Timeline, op: SetAnimation, ctx: OpContext) -> Timeline:
+    upd = {"animation_in": op.animation_in, "animation_out": op.animation_out}
+    if op.target_id.startswith("ttl_"):
+        titles = list(tl.titles)
+        i = next((n for n, t in enumerate(titles) if t.id == op.target_id), None)
+        if i is None:
+            raise OperationError(
+                "title_not_found", f"title {op.target_id} not found",
+                details={"title_id": op.target_id},
+            )  # fmt: skip
+        titles[i] = titles[i].model_copy(update=upd)
+        return _rebuild(tl, tl.main.clips, titles=titles)
+    for ti, track in enumerate(tl.tracks):
+        for ii, item in enumerate(track.items):
+            if item.id != op.target_id:
+                continue
+            ok = track.kind == "video"
+            bad = [
+                a.kind
+                for a in (op.animation_in, op.animation_out)
+                if a is not None and (not ok or a.kind not in ITEM_ANIMATIONS)
+            ]
+            if bad:
+                raise OperationError(
+                    "animation_not_supported",
+                    f"{bad[0]} is not possible for this item (pictures on a video track: fade, "
+                    "slide_up, slide_down, slide_left, slide_right)",
+                    details={"item_id": item.id, "kind": bad[0]},
+                )
+            items = list(track.items)
+            items[ii] = item.model_copy(update=upd)
+            tracks = list(tl.tracks)
+            tracks[ti] = track.model_copy(update={"items": tuple(items)})
+            return _rebuild(tl, tl.main.clips, tracks=tracks)
+    raise OperationError(
+        "item_not_found", f"item {op.target_id} not found", details={"item_id": op.target_id}
+    )
 
 
 def set_transition(tl: Timeline, op: SetTransition, ctx: OpContext) -> Timeline:
@@ -1044,6 +1085,7 @@ _HANDLERS: dict[type, Callable[[Timeline, Operation, OpContext], Timeline]] = {
     SetClipVolume: set_clip_volume,  # type: ignore[dict-item]
     SetTransition: set_transition,  # type: ignore[dict-item]
     SetClipEffects: set_clip_effects,  # type: ignore[dict-item]
+    SetAnimation: set_animation,  # type: ignore[dict-item]
     SetClipFrame: set_clip_frame,  # type: ignore[dict-item]
     AddTrack: add_track,  # type: ignore[dict-item]
     RemoveTrack: remove_track,  # type: ignore[dict-item]

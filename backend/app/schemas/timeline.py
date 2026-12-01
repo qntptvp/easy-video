@@ -196,6 +196,22 @@ class Transform(_Frozen):
     flip_v: bool = False
 
 
+AnimationKind = Literal[
+    "fade", "pop", "zoom_in", "slide_up", "slide_down", "slide_left", "slide_right"
+]
+# what pictures on a video track can do (a size change of a moving overlay is not supported)
+ITEM_ANIMATIONS: Final = frozenset({"fade", "slide_up", "slide_down", "slide_left", "slide_right"})
+
+
+class Animation(_Frozen):
+    """v7 (E5d): how a text or a picture on a video track comes in (or goes out). The out
+    animation plays the same movement backwards. Longer than half the element: shortened when
+    rendered."""
+
+    kind: AnimationKind
+    duration_ms: int = Field(default=400, ge=100, le=3000)
+
+
 class TrackItem(_Frozen):
     """A piece of media on a secondary track.
 
@@ -218,6 +234,8 @@ class TrackItem(_Frozen):
     transform: Transform | None = Field(
         default=None, description="Video tracks: an overlay at this place; none = full frame"
     )
+    animation_in: Animation | None = None  # v7 (E5d), video tracks only
+    animation_out: Animation | None = None
 
     @model_validator(mode="after")
     def _ordered(self) -> Self:
@@ -358,6 +376,8 @@ class Title(_Frozen):
     opacity: float = Field(default=1.0, ge=0.05, le=1)
     # v5: own look; None = the template's built-in look (as before v5)
     style: TitleStyle | None = None
+    animation_in: Animation | None = None  # v7 (E5d)
+    animation_out: Animation | None = None
 
     @property
     def placed(self) -> bool:
@@ -369,6 +389,8 @@ class Title(_Frozen):
             or self.rotation != 0
             or (self.size is not None)
             or self.opacity != 1
+            or self.animation_in is not None  # moving needs a position (the template's place)
+            or self.animation_out is not None
         )
 
 
@@ -445,6 +467,11 @@ class Timeline(_Frozen):
                     raise ValueError(f"item {item.id}: asset {item.asset_id} has no audio")
                 if track.kind == "audio" and item.transform is not None:
                     raise ValueError(f"item {item.id}: only video items have a position")
+                for an in (item.animation_in, item.animation_out):
+                    if an is not None and (track.kind == "audio" or an.kind not in ITEM_ANIMATIONS):
+                        raise ValueError(
+                            f"item {item.id}: animation {an.kind} is not possible here"
+                        )
                 if track.kind == "video" and not asset.has_video:
                     raise ValueError(f"item {item.id}: asset {item.asset_id} has no video")
                 if item.out_ms > asset.duration_ms:

@@ -199,3 +199,8 @@ Câu hỏi lúc viết:
   - màu (sáng, tương phản, bão hoà, độ ấm), 7 bộ lọc dựng sẵn, làm mờ, viền tối, zoom chậm (5 kiểu) cho clip chính: `set_clip_effects`, render bằng FFmpeg, xem trước bằng CSS;
   - nhóm "Màu & hiệu ứng" trong khung thuộc tính; bộ lọc và zoom trong tab Hiệu ứng.
   - Chưa có: hiệu ứng cho b-roll và lớp phủ.
+- **E5d** (2026-12-01):
+  - hoạt ảnh vào và ra cho chữ (7 kiểu) và cho ảnh, b-roll trên track video (5 kiểu): `set_animation`;
+  - render bằng ASS và overlay; xem trước;
+  - nhóm "Hoạt ảnh" trong khung thuộc tính.
+  - Chưa có: kiểu gõ từng chữ (typewriter), vì nó xung đột với lớp nền của kiểu chữ riêng.

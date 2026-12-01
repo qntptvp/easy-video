@@ -19,7 +19,7 @@ from typing import Literal
 
 from app.render.audio import MixTrack, mix_graph
 from app.render.captions import ass_filter
-from app.schemas.timeline import ClipEffects, Timeline, Transform
+from app.schemas.timeline import Animation, ClipEffects, Timeline, Transform
 
 AUDIO_RATE = 48_000
 AAC_BITRATE = "192k"
@@ -119,6 +119,8 @@ class Overlay:
     end_frame: int
     still: bool = False
     transform: Transform | None = None  # None = full frame (cutaway)
+    animation_in: Animation | None = None  # v7 (E5d)
+    animation_out: Animation | None = None
 
 
 def collect_overlays(tl: Timeline, sources: dict[str, RenderSource]) -> list[Overlay]:
@@ -138,7 +140,17 @@ def collect_overlays(tl: Timeline, sources: dict[str, RenderSource]) -> list[Ove
                 continue
             still = tl.assets[item.asset_id].still
             out.append(
-                Overlay(src.path, src.video_stream, item.in_ms, sf, ef, still, item.transform)
+                Overlay(
+                    src.path,
+                    src.video_stream,
+                    item.in_ms,
+                    sf,
+                    ef,
+                    still,
+                    item.transform,
+                    item.animation_in,
+                    item.animation_out,
+                )
             )
     return out
 
@@ -220,6 +232,44 @@ def effects_chain(fx: ClipEffects | None, w: int, h: int, n_frames: int, rate: s
     if fx.vignette:
         out += f"vignette=angle={fx.vignette * 0.9:.3f},"
     return out
+
+
+# where a sliding picture starts / ends, as a fraction of the frame: (dx, dy). A full-frame
+# cutaway slides the whole width (it pushes in); a small overlay only a little.
+ITEM_SLIDE: dict[str, tuple[float, float]] = {
+    "slide_up": (0, 1), "slide_down": (0, -1), "slide_left": (1, 0), "slide_right": (-1, 0),
+}  # fmt: skip
+
+
+def item_motion(
+    o: Overlay, f0: int, num: int, den: int, base_x: str, base_y: str
+) -> tuple[str, str, str]:
+    """v7 (E5d) animations of a video-track item in this pass: (alpha fades to add to its
+    stream, x expression, y expression) for the overlay filter. Times are pass seconds."""
+    ts = (o.start_frame - f0) * den / num
+    te = (o.end_frame - f0) * den / num
+    half = (te - ts) / 2
+    a = min(o.animation_in.duration_ms / 1000, half) if o.animation_in else 0
+    b = min(o.animation_out.duration_ms / 1000, half) if o.animation_out else 0
+    fades = ""
+    if a:
+        fades += f",fade=t=in:st={ts:.4f}:d={a:.4f}:alpha=1"
+    if b:
+        fades += f",fade=t=out:st={te - b:.4f}:d={b:.4f}:alpha=1"
+    x, y = base_x, base_y
+    reach = 1.0 if o.transform is None else 0.15
+    for an, d, ramp in (
+        (o.animation_in, a, f"(1-clip((t-{ts:.4f})/{max(a, 0.001):.4f},0,1))"),
+        (o.animation_out, b, f"clip((t-{te - b:.4f})/{max(b, 0.001):.4f},0,1)"),
+    ):
+        if an is None or not d or an.kind not in ITEM_SLIDE:
+            continue
+        dx, dy = ITEM_SLIDE[an.kind]
+        if dx:
+            x += f"+{dx * reach:.3f}*W*{ramp}"
+        if dy:
+            y += f"+{dy * reach:.3f}*H*{ramp}"
+    return fades, x, y
 
 
 def chunk_ranges(
@@ -380,10 +430,13 @@ def build_render_plan(
             f"setpts=PTS-STARTPTS+{a - f0}/({rate})/TB"
         )
         tf = o.transform
+        animated = o.animation_in is not None or o.animation_out is not None
         if tf is None:  # full-frame cutaway
+            afade, mx, my = item_motion(o, f0, num, den, "0", "0")
+            fmt = "yuva420p" if animated else "yuv420p"
             graph += fit_chain(f"[ovin{n_ov}]", f"[ov{n_ov}]", w, h, tl.output.fit, 0.5,
-                               f"{timing},format=yuv420p")  # fmt: skip
-            place = ""
+                               f"{timing},format={fmt}{afade}")  # fmt: skip
+            place = f":x='{mx}':y='{my}'" if (mx, my) != ("0", "0") else ""
         else:  # overlay: scaled to `scale` of the frame width, alpha kept (PNG logos)
             ow = max(2, round(w * tf.scale / 2) * 2)
             flip = (",hflip" if tf.flip_h else "") + (",vflip" if tf.flip_v else "")
@@ -392,9 +445,12 @@ def build_render_plan(
                 ang = f"{tf.rotation:.3f}*PI/180"
                 rot = f",rotate=a={ang}:c=none:ow=rotw({ang}):oh=roth({ang})"
             alpha = f",colorchannelmixer=aa={tf.opacity:.3f}" if tf.opacity < 1 else ""
+            afade, mx, my = item_motion(
+                o, f0, num, den, f"{w * tf.x:.1f}-w/2", f"{h * tf.y:.1f}-h/2"
+            )
             graph.append(f"[ovin{n_ov}]scale={ow}:-2,setsar=1,format=yuva420p{flip}{rot}{alpha},"
-                         f"{timing}[ov{n_ov}]")  # fmt: skip
-            place = f":x={w * tf.x:.1f}-w/2:y={h * tf.y:.1f}-h/2"
+                         f"{timing}{afade}[ov{n_ov}]")  # fmt: skip
+            place = f":x='{mx}':y='{my}'" if animated else f":x={mx}:y={my}"
         out_v = vout if n_ov == len(active) - 1 else f"base{n_ov}"
         graph.append(
             f"[{base}][ov{n_ov}]overlay=eof_action=pass{place}:"

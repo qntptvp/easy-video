@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from app.schemas.timeline import TEMPLATE_PLACE, CaptionStyle, Timeline, TitleStyle
+from app.schemas.timeline import TEMPLATE_PLACE, Animation, CaptionStyle, Timeline, TitleStyle
 
 REFERENCE_HEIGHT = 1080  # CaptionStyle sizes are given for a 1080-pixel-high frame
 
@@ -32,6 +32,8 @@ class TitleEvent:
     size: int | None = None
     opacity: float = 1.0
     style: TitleStyle | None = None  # v5: own look (None = the template's)
+    animation_in: Animation | None = None  # v7 (E5d)
+    animation_out: Animation | None = None
 
 
 def title_events(tl: Timeline) -> list[TitleEvent]:
@@ -49,6 +51,7 @@ def title_events(tl: Timeline) -> list[TitleEvent]:
                     x=dx if t.x is None else t.x, y=dy if t.y is None else t.y,
                     rotation=t.rotation, size=dsize if t.size is None else t.size,
                     opacity=t.opacity, style=t.style,
+                    animation_in=t.animation_in, animation_out=t.animation_out,
                 ))  # fmt: skip
             else:
                 out.append(TitleEvent(s, e, t.template, t.text, t.subtitle))
@@ -186,21 +189,80 @@ def _own_styles(
     ]
 
 
-def _title_text(ev: TitleEvent, k: float, width: int, height: int) -> str:
+SLIDE: dict[str, tuple[float, float]] = {  # where a sliding text starts, in frame fractions
+    "slide_up": (0, 0.08), "slide_down": (0, -0.08),
+    "slide_left": (0.12, 0), "slide_right": (-0.12, 0),
+}  # fmt: skip
+SCALE_FROM = {"pop": 70, "zoom_in": 160}  # %, the size a popping / zooming text starts at
+
+
+def _anim_ms(ev: TitleEvent) -> tuple[int, int]:
+    """Lengths of the in and out animations, each at most half of the text's time."""
+    half = (ev.end_ms - ev.start_ms) // 2
+    a = min(ev.animation_in.duration_ms, half) if ev.animation_in else 0
+    b = min(ev.animation_out.duration_ms, half) if ev.animation_out else 0
+    return a, b
+
+
+def _title_segments(ev: TitleEvent, k: float, width: int, height: int) -> list[tuple[int, str]]:
+    """(start offset in ms, text) of the Dialogue lines of one text element: one line, or two
+    when it slides both in and out (ASS allows one move per line)."""
+    dur = ev.end_ms - ev.start_ms
+    ain, aout = ev.animation_in, ev.animation_out
+    if ain is not None and aout is not None and ain.kind in SLIDE and aout.kind in SLIDE:
+        mid = dur // 2
+        return [(0, _title_text(ev, k, width, height, 0, mid, part="in")),
+                (mid, _title_text(ev, k, width, height, mid, dur, part="out"))]  # fmt: skip
+    return [(0, _title_text(ev, k, width, height))]
+
+
+def _title_text(
+    ev: TitleEvent, k: float, width: int, height: int, t0: int = 0, t1: int | None = None,
+    part: str = "all",
+) -> str:  # fmt: skip
+    """ASS text of the part [t0, t1) ms (inside the element) of a text element."""
+    span = (ev.end_ms - ev.start_ms if t1 is None else t1) - t0
     text = _ass_text(ev.text)
+    a, b = _anim_ms(ev)
+    ain = ev.animation_in if part in ("all", "in") else None
+    aout = ev.animation_out if part in ("all", "out") else None
     if ev.style is not None:
-        f = ev.style.fade_ms
-        fade = f"\\fad({f},{f})" if f else ""
+        fi = fo = ev.style.fade_ms
     else:
-        fade = "\\fad(250,250)" if ev.template == "title" else ""
+        fi = fo = 250 if ev.template == "title" else 0
+    if ev.animation_in is not None:  # an animation brings its own fade
+        fi = a
+    if ev.animation_out is not None:
+        fo = b
+    if part == "in":
+        fo = 0
+    if part == "out":
+        fi = 0
+    fade = f"\\fad({fi},{fo})" if fi or fo else ""
     sub_size = 38
     if ev.x is not None and ev.y is not None:
         # free element: centred on (x, y), rotated clockwise (ASS \frz is counter-clockwise)
         size = ev.size or 54
         sub_size = max(8, round(size * 0.7))
         alpha = round(255 * (1 - ev.opacity))
-        tags = (f"\\an5\\pos({ev.x * width:.1f},{ev.y * height:.1f})"
-                f"\\frz{-ev.rotation:.2f}\\fs{max(1, round(size * k))}")  # fmt: skip
+        px, py = ev.x * width, ev.y * height
+        pos = f"\\pos({px:.1f},{py:.1f})"
+        if ain is not None and ain.kind in SLIDE:
+            dx, dy = SLIDE[ain.kind]
+            pos = f"\\move({px + dx * width:.1f},{py + dy * height:.1f},{px:.1f},{py:.1f},0,{a})"
+        elif aout is not None and aout.kind in SLIDE:
+            dx, dy = SLIDE[aout.kind]
+            pos = (f"\\move({px:.1f},{py:.1f},{px + dx * width:.1f},{py + dy * height:.1f},"
+                   f"{span - b},{span})")  # fmt: skip
+        motion = ""
+        if ain is not None and ain.kind in SCALE_FROM:
+            sc = SCALE_FROM[ain.kind]
+            motion += f"\\fscx{sc}\\fscy{sc}\\t(0,{a},\\fscx100\\fscy100)"
+        if aout is not None and aout.kind in SCALE_FROM:
+            sc = SCALE_FROM[aout.kind]
+            motion += f"\\t({span - b},{span},\\fscx{sc}\\fscy{sc})"
+        tags = (f"\\an5{pos}"
+                f"\\frz{-ev.rotation:.2f}\\fs{max(1, round(size * k))}{motion}")  # fmt: skip
         if alpha and ev.style is None:  # own look: the opacity is in its colours
             tags += f"\\alpha&H{alpha:02X}&"
         head = "{" + tags + fade + "}"
@@ -267,16 +329,18 @@ def to_ass(
             text = _ass_text(ev.text)
         lines.append(f"Dialogue: 0,{when},Default,,0,0,0,,{text}")
     for n, tev in enumerate(titles or []):
-        s, e = tev.start_ms - offset_ms, tev.end_ms - offset_ms
-        if e <= 0:
-            continue
-        when = f"{_ass_time(max(0, s))},{_ass_time(e)}"
-        body = _title_text(tev, k, width, height)
-        if n in own:
-            for layer, (name, _) in enumerate(own[n], start=1):
-                lines.append(f"Dialogue: {layer},{when},{name},,0,0,0,,{body}")
-        else:
-            lines.append(f"Dialogue: 1,{when},{TITLE_STYLE[tev.template]},,0,0,0,,{body}")
+        segs = _title_segments(tev, k, width, height)
+        for j, (rel, body) in enumerate(segs):
+            s = tev.start_ms + rel - offset_ms
+            e = (tev.start_ms + segs[j + 1][0] if j + 1 < len(segs) else tev.end_ms) - offset_ms
+            if e <= 0:
+                continue
+            when = f"{_ass_time(max(0, s))},{_ass_time(e)}"
+            if n in own:
+                for layer, (name, _) in enumerate(own[n], start=1):
+                    lines.append(f"Dialogue: {layer},{when},{name},,0,0,0,,{body}")
+            else:
+                lines.append(f"Dialogue: 1,{when},{TITLE_STYLE[tev.template]},,0,0,0,,{body}")
     return header + "\n".join(lines) + ("\n" if lines else "")
 
 

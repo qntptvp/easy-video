@@ -1,5 +1,7 @@
 "use client";
 
+import { animState, isAnimated, REACH } from "@/lib/animations";
+
 import { useEffect, useState } from "react";
 
 import FreeElement from "./FreeElement";
@@ -146,18 +148,24 @@ export function TitleOverlay({
   const shown = titles.filter((t) => t.start <= playheadMs && playheadMs < t.end);
   return (
     <div className="title-layer">
-      {shown.map(({ title }) => {
-        const free = title.x != null && title.y != null;
+      {shown.map(({ title, start, end }) => {
+        // E5d: an animated text moves around its place (the template's place when it has none)
+        const anim = animState(title, playheadMs - start, end - start, REACH.text);
+        const animated = isAnimated(title);
+        const free = (title.x != null && title.y != null) || animated;
+        const [tx, ty] = TEMPLATE_POS[title.template];
+        const bx = title.x ?? tx;
+        const by = title.y ?? ty;
         const size = title.size ?? TEMPLATE_SIZE[title.template];
         const fontSize = `${(size / 1080) * 100}cqh`;
         const own = title.style ?? null;
         return (
           <FreeElement
             key={title.id}
-            x={free ? title.x! : null}
-            y={free ? title.y! : null}
+            x={free ? bx + anim.dx : null}
+            y={free ? by + anim.dy : null}
             rotation={title.rotation ?? 0}
-            opacity={title.opacity ?? 1}
+            opacity={(title.opacity ?? 1) * anim.alpha}
             className={own ? "title-own" : free ? `title-look ${title.template}` : `title-el ${title.template}`}
             selected={title.id === selectedId}
             onSelect={() => onSelect(title.id)}
@@ -175,23 +183,25 @@ export function TitleOverlay({
               ])
             }
           >
-            {own ? (
-              <div style={titleCss(own, size)}>
-                {title.text}
-                {title.template === "lower_third" && title.subtitle && (
-                  <div style={{ fontSize: "0.7em", fontWeight: 400 }}>{title.subtitle}</div>
-                )}
-              </div>
-            ) : (
-              <>
-                <div style={free ? { fontSize } : undefined}>{title.text}</div>
-                {title.template === "lower_third" && title.subtitle && (
-                  <div className="sub" style={free ? { fontSize: `${(size * 0.7 * 100) / 1080}cqh` } : undefined}>
-                    {title.subtitle}
-                  </div>
-                )}
-              </>
-            )}
+            <div style={anim.scale !== 1 ? { transform: `scale(${anim.scale})` } : undefined}>
+              {own ? (
+                <div style={titleCss(own, size)}>
+                  {title.text}
+                  {title.template === "lower_third" && title.subtitle && (
+                    <div style={{ fontSize: "0.7em", fontWeight: 400 }}>{title.subtitle}</div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div style={free ? { fontSize } : undefined}>{title.text}</div>
+                  {title.template === "lower_third" && title.subtitle && (
+                    <div className="sub" style={free ? { fontSize: `${(size * 0.7 * 100) / 1080}cqh` } : undefined}>
+                      {title.subtitle}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
           </FreeElement>
         );
       })}

@@ -28,6 +28,13 @@ import { FIT_CHOICES, FPS_CHOICES, lengthWarning, platformOf, PLATFORMS, type Fi
 import { formatMs, type ClipLike, type PlacedCaption, type PlacedClip } from "@/lib/timeline-math";
 import { fullStyle, SWATCHES, TITLE_FONTS, type TitleStyleLike } from "@/lib/title-style";
 import {
+  ANIMATION_DEFAULT_MS,
+  ITEM_ANIMATIONS,
+  TEXT_ANIMATIONS,
+  type Animation,
+  type AnimationKind,
+} from "@/lib/animations";
+import {
   COLOR_PRESETS,
   colorPresetOf,
   NEUTRAL_COLOR,
@@ -403,6 +410,76 @@ function EffectsSection({ clip, run }: { clip: ClipLike; run: Run }) {
   );
 }
 
+/** v7 (E5d): how a text or a picture comes in and goes out (one set_animation edit). */
+function AnimationSection({
+  target,
+  el,
+  kinds,
+  run,
+}: {
+  target: string;
+  el: { animation_in?: Animation | null; animation_out?: Animation | null };
+  kinds: readonly { kind: AnimationKind; label: string }[];
+  run: Run;
+}) {
+  const cur = { animation_in: el.animation_in ?? null, animation_out: el.animation_out ?? null };
+  const set = (patch: Partial<typeof cur>) => void run([{ op: "set_animation", target_id: target, ...cur, ...patch }]);
+  const pick = (which: "animation_in" | "animation_out", label: string) => (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      <select
+        value={cur[which]?.kind ?? ""}
+        onChange={(e) =>
+          set({
+            [which]: e.target.value
+              ? { kind: e.target.value as AnimationKind, duration_ms: cur[which]?.duration_ms ?? ANIMATION_DEFAULT_MS }
+              : null,
+          })
+        }
+      >
+        <option value="">Không</option>
+        {kinds.map((k) => (
+          <option key={k.kind} value={k.kind}>
+            {k.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  return (
+    <Section title="Hoạt ảnh">
+      {pick("animation_in", "Vào")}
+      {cur.animation_in && (
+        <Field
+          label="Thời lượng vào"
+          unit="s"
+          value={sec(cur.animation_in.duration_ms)}
+          min={0.1}
+          max={3}
+          step={0.1}
+          decimals={2}
+          hint="Dài hơn nửa thời gian hiện thì được rút ngắn khi render"
+          onCommit={(v) => set({ animation_in: { ...cur.animation_in!, duration_ms: ms(v) } })}
+        />
+      )}
+      {pick("animation_out", "Ra")}
+      {cur.animation_out && (
+        <Field
+          label="Thời lượng ra"
+          unit="s"
+          value={sec(cur.animation_out.duration_ms)}
+          min={0.1}
+          max={3}
+          step={0.1}
+          decimals={2}
+          hint="Chạy ngược chuyển động vào: trượt về chỗ cũ, mờ đi"
+          onCommit={(v) => set({ animation_out: { ...cur.animation_out!, duration_ms: ms(v) } })}
+        />
+      )}
+    </Section>
+  );
+}
+
 /** v7: how this clip comes in over the end of the one before (A1). */
 function TransitionSection({ clip, prev, run }: { clip: ClipLike; prev: Clip; run: Run }) {
   const t = clip.transition_in ?? null;
@@ -603,6 +680,7 @@ function ItemProps({
           )}
         </Section>
       )}
+      {video && <AnimationSection target={item.id} el={item} kinds={ITEM_ANIMATIONS} run={run} />}
       {!still && (
         <Section title="Âm thanh">
           <VolumeField
@@ -765,6 +843,7 @@ function TitleProps({ pt, run, onDelete, onDeselect }: Props & { pt: PlacedTitle
           />
         </div>
       </Section>
+      <AnimationSection target={t.id} el={t} kinds={TEXT_ANIMATIONS} run={run} />
       <Section title="Hình">
         <div className="insp-grid">
           <Field

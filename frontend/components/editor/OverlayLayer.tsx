@@ -1,5 +1,7 @@
 "use client";
 
+import { animState, REACH } from "@/lib/animations";
+
 import { useEffect, useRef } from "react";
 
 import FreeElement from "./FreeElement";
@@ -45,17 +47,18 @@ export default function OverlayLayer(p: Props) {
     <div className="overlay-layer">
       {active.map(({ track, item, offset }) => {
         const t = item.transform as Transform;
+        const anim = animState(item, offset, item.out_ms - item.in_ms, REACH.overlay);
         const aspect = p.aspectOf(item.asset_id) || 16 / 9;
         const scale = t.scale ?? 0.3;
         return (
           <FreeElement
             key={item.id}
-            x={t.x ?? 0.5}
-            y={t.y ?? 0.5}
+            x={(t.x ?? 0.5) + anim.dx}
+            y={(t.y ?? 0.5) + anim.dy}
             rotation={t.rotation ?? 0}
             flipH={!!t.flip_h}
             flipV={!!t.flip_v}
-            opacity={t.opacity ?? 1}
+            opacity={(t.opacity ?? 1) * anim.alpha}
             width={`${scale * 100}%`}
             height={`${((scale * p.outputAspect) / aspect) * 100}%`}
             className="overlay-item"

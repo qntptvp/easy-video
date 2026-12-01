@@ -26,6 +26,7 @@ ErrorCode = Literal[
     "id_in_use",
     "first_clip",
     "transition_too_long",
+    "animation_not_supported",
 ]
 
 

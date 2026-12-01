@@ -439,3 +439,20 @@ Chuyển cảnh giữa hai clip chính (`docs/editor-next-proposal.md` mục A1,
   - Gần giống bản render, không giống từng điểm ảnh.
 - Bộ lọc dựng sẵn (Ấm, Lạnh, Rực, Nhạt, Đen trắng, Cổ điển, Món ăn) và zoom dựng sẵn (Phóng vào, Lùi ra, Lia trái/phải/lên) chỉ điền giá trị; timeline lưu giá trị.
 - Chưa có: hiệu ứng cho b-roll và lớp phủ (track phụ).
+
+### v7, bổ sung E5d: hoạt ảnh vào và ra
+
+- `Title.animation_in`, `Title.animation_out`, `TrackItem.animation_in`, `TrackItem.animation_out`: kiểu `Animation | None`.
+  - `Animation`: `kind` cộng `duration_ms` (100–3000, mặc định 400).
+  - Mặc định là `None`, nên không tăng số phiên bản.
+- Kiểu hoạt ảnh:
+  - Chữ: `fade`, `pop` (từ 70%), `zoom_in` (từ 160%), `slide_up`, `slide_down`, `slide_left`, `slide_right`.
+  - Ảnh và b-roll trên track video: `fade` và các `slide_*` (không đổi cỡ). Track âm thanh không có hoạt ảnh (bất biến của `Timeline`).
+- Lúc ra chạy ngược chuyển động lúc vào. Hoạt ảnh nào cũng mờ dần theo chuyển động.
+- Mỗi hoạt ảnh được rút ngắn còn tối đa nửa thời gian hiện của phần tử, lúc render và lúc xem trước.
+- Chữ có hoạt ảnh được đặt tự do (`Title.placed`): chữ chưa có vị trí dùng chỗ của mẫu (`TEMPLATE_PLACE`).
+- **Operation** `set_animation {target_id: ttl_… | itm_…, animation_in, animation_out}`: thay cả hai. Mã lỗi `animation_not_supported` khi đặt `pop`/`zoom_in` cho ảnh, hoặc đặt hoạt ảnh cho âm thanh.
+- **Render:**
+  - Chữ dùng thẻ ASS: `ad`, `\move` (chữ trượt cả lúc vào lẫn lúc ra thì chia làm hai dòng, vì ASS chỉ cho một `\move` mỗi dòng), `scx`/`scy` với `	`.
+  - Ảnh dùng `fade=…:alpha=1` trên luồng ảnh, và biểu thức `x`/`y` theo `t` của `overlay`. Khoảng trượt: cảnh chèn toàn khung trượt cả khung hình; lớp phủ trượt 15% khung.
+- **Xem trước:** cùng các con số (`frontend/lib/animations.ts`).

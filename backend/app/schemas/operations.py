@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.timeline import (
     MAX_CAPTION_CHARS,
+    Animation,
     AssetId,
     CaptionId,
     CaptionStyle,
@@ -139,6 +140,16 @@ class SetClipEffects(_Op):
     op: Literal["set_clip_effects"] = "set_clip_effects"
     clip_id: ClipId
     effects: ClipEffects | None
+
+
+class SetAnimation(_Op):
+    """v7: how a text (`ttl_…`) or a picture on a video track (`itm_…`) comes in and goes out;
+    replaces both (null = none). Texts: fade, pop, zoom_in, slide_*; pictures: fade, slide_*."""
+
+    op: Literal["set_animation"] = "set_animation"
+    target_id: str = Field(pattern=r"^(ttl|itm)_[A-Za-z0-9]{4,32}$")
+    animation_in: Animation | None = None
+    animation_out: Animation | None = None
 
 
 class SetClipVolume(_Op):
@@ -427,6 +438,7 @@ Operation = Annotated[
     | SetClipVolume
     | SetTransition
     | SetClipEffects
+    | SetAnimation
     | SetClipFrame
     | AddTrack
     | RemoveTrack

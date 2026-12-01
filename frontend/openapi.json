@@ -6117,6 +6117,37 @@
         "title": "Anchor",
         "description": "Attachment point on the main storyline: `offset_ms` after the start of clip `clip_id`."
       },
+      "Animation": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "fade",
+              "pop",
+              "zoom_in",
+              "slide_up",
+              "slide_down",
+              "slide_left",
+              "slide_right"
+            ],
+            "title": "Kind"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "maximum": 3000.0,
+            "minimum": 100.0,
+            "title": "Duration Ms",
+            "default": 400
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "Animation",
+        "description": "v7 (E5d): how a text or a picture on a video track comes in (or goes out). The out\nanimation plays the same movement backwards. Longer than half the element: shortened when\nrendered."
+      },
       "AssetAnalysisOut": {
         "properties": {
           "speech": {
@@ -8157,6 +8188,9 @@
                   "$ref": "#/components/schemas/SetClipEffects"
                 },
                 {
+                  "$ref": "#/components/schemas/SetAnimation"
+                },
+                {
                   "$ref": "#/components/schemas/SetClipFrame"
                 },
                 {
@@ -8243,6 +8277,7 @@
                   "move_item": "#/components/schemas/MoveItem",
                   "move_title": "#/components/schemas/MoveTitle",
                   "remove_track": "#/components/schemas/RemoveTrack",
+                  "set_animation": "#/components/schemas/SetAnimation",
                   "set_caption": "#/components/schemas/SetCaption",
                   "set_caption_track": "#/components/schemas/SetCaptionTrack",
                   "set_clip_effects": "#/components/schemas/SetClipEffects",
@@ -9686,6 +9721,48 @@
         "title": "SceneAnalysis",
         "description": "Source times where a new shot starts."
       },
+      "SetAnimation": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "set_animation",
+            "title": "Op",
+            "default": "set_animation"
+          },
+          "target_id": {
+            "type": "string",
+            "pattern": "^(ttl|itm)_[A-Za-z0-9]{4,32}$",
+            "title": "Target Id"
+          },
+          "animation_in": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Animation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "animation_out": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Animation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "target_id"
+        ],
+        "title": "SetAnimation",
+        "description": "v7: how a text (`ttl_…`) or a picture on a video track (`itm_…`) comes in and goes out;\nreplaces both (null = none). Texts: fade, pop, zoom_in, slide_*; pictures: fade, slide_*."
+      },
       "SetCaption": {
         "properties": {
           "op": {
@@ -11089,6 +11166,26 @@
                 "type": "null"
               }
             ]
+          },
+          "animation_in": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Animation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "animation_out": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Animation"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -11408,6 +11505,26 @@
               }
             ],
             "description": "Video tracks: an overlay at this place; none = full frame"
+          },
+          "animation_in": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Animation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "animation_out": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Animation"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
