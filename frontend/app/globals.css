@@ -2649,11 +2649,6 @@ button svg {
   margin: 0;
 }
 
-.plan-add {
-  flex-wrap: wrap;
-  margin-bottom: var(--sp-2);
-}
-
 .plan-publish {
   margin-top: var(--sp-2);
   flex-wrap: wrap;
@@ -2815,4 +2810,222 @@ button svg {
   flex: 1;
   max-height: none;
   min-height: 200px;
+}
+
+/* ---------- Plan page (U5c): a week calendar, details of the chosen card on the right ---------- */
+.plan-weeknav {
+  gap: var(--sp-1);
+}
+
+.plan-weekly {
+  margin-left: auto;
+}
+
+.plan-note {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: baseline;
+  margin: 0 0 var(--sp-2);
+}
+
+.plan-note span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.plan-note.open span {
+  white-space: normal;
+}
+
+.plan-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--sp-3);
+  align-items: start;
+}
+
+.plan-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.plan-side > .card {
+  position: sticky;
+  top: 0;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+}
+
+@media (max-width: 1180px) {
+  .plan-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .plan-side > .card {
+    position: static;
+    max-height: none;
+  }
+}
+
+.pc-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+.pc-day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-height: 200px;
+  padding: var(--sp-2);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.pc-day.today {
+  border-color: var(--accent);
+}
+
+.pc-day-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-1);
+}
+
+.pc-today {
+  margin-left: auto;
+  color: var(--accent);
+  font-size: var(--fs-sm);
+}
+
+.pc-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  min-height: 0;
+  padding: 6px var(--sp-2);
+  text-align: left;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--muted);
+  border-radius: var(--radius);
+}
+
+.pc-card[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.pc-card.plan-approved,
+.pc-card.plan-building,
+.pc-card.plan-rendering {
+  border-left-color: var(--warn);
+}
+
+.pc-card.plan-built,
+.pc-card.plan-published {
+  border-left-color: var(--ok);
+}
+
+.pc-card.plan-failed {
+  border-left-color: var(--danger);
+}
+
+.pc-card.plan-proposed {
+  border-left-color: var(--accent);
+}
+
+.pc-card.plan-rejected {
+  opacity: 0.55;
+}
+
+.pc-top {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.pc-kind {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.pc-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-weight: 600;
+}
+
+.pc-free {
+  padding: 4px var(--sp-2);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.pc-long {
+  border-color: var(--accent);
+}
+
+.pc-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.pc-row .pc-card {
+  width: 220px;
+}
+
+.plan-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--sp-3);
+}
+
+.pc-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin-top: var(--sp-2);
+}
+
+.plan-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.plan-detail p {
+  margin: 0;
+}
+
+.plan-detail h2 {
+  font-size: 15px;
+}
+
+.plan-actions {
+  flex-wrap: wrap;
+}
+
+.plan-add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
 }

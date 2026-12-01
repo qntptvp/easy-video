@@ -55,3 +55,47 @@ export function slotLabel(iso: string): string {
 /** Lines the owner can publish in one go (built and marked as watched, draft complete). */
 export const publishable = (items: PlanItem[]) =>
   items.filter((i) => i.status === "built" && i.reviewed && !(i.upload_problems ?? []).length);
+
+/** Local calendar day "YYYY-MM-DD" of an instant. */
+export function dayKey(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+const SHORT_DAYS = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+
+/** The 7 days of a week (Monday first) for the calendar: key, "T2", "30/11", today? */
+export function weekDays(
+  weekStart: string,
+  now: Date = new Date(),
+): { key: string; day: string; date: string; today: boolean }[] {
+  const today = dayKey(now.toISOString());
+  return Array.from({ length: 7 }, (_, n) => {
+    const d = new Date(`${weekStart}T12:00:00`);
+    d.setDate(d.getDate() + n);
+    const key = dayKey(d.toISOString());
+    return { key, day: SHORT_DAYS[d.getDay()], date: `${d.getDate()}/${d.getMonth() + 1}`, today: key === today };
+  });
+}
+
+/** "18:00" in local time. */
+export function hourLabel(iso: string): string {
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+/** Items of the calendar by day; the ones without a time go to "unscheduled". */
+export function byDay(items: PlanItem[]): { days: Map<string, PlanItem[]>; unscheduled: PlanItem[] } {
+  const days = new Map<string, PlanItem[]>();
+  const unscheduled: PlanItem[] = [];
+  for (const i of items) {
+    if (!i.publish_at) {
+      unscheduled.push(i);
+      continue;
+    }
+    const k = dayKey(i.publish_at);
+    days.set(k, [...(days.get(k) ?? []), i]);
+  }
+  for (const list of days.values()) list.sort((a, b) => (a.publish_at ?? "").localeCompare(b.publish_at ?? ""));
+  return { days, unscheduled };
+}
