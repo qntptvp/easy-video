@@ -1357,6 +1357,14 @@ export default function Editor({ projectId }: { projectId: string }) {
           >
             <video ref={videoA} playsInline preload="auto" style={videoFit} />
             <video ref={videoB} playsInline preload="auto" style={videoFit} />
+            {(() => {
+              // E5c: dark corners of the clip under the playhead (the render uses FFmpeg vignette)
+              const v = (clipAt(placed, playhead)?.clip as { effects?: { vignette?: number } | null } | undefined)
+                ?.effects?.vignette;
+              return v ? (
+                <div className="fx-vignette" style={{ opacity: Math.min(1, v * 1.1) }} aria-hidden="true" />
+              ) : null;
+            })()}
             <video ref={videoBroll} className="broll" playsInline preload="auto" style={videoFit} />
             {/* eslint-disable-next-line @next/next/no-img-element -- a local proxy, not a page image */}
             <img ref={imgBroll} className="broll-img" alt="" style={videoFit} />

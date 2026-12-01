@@ -13,6 +13,7 @@ from app.schemas.timeline import (
     CaptionId,
     CaptionStyle,
     CaptionWord,
+    ClipEffects,
     ClipId,
     Ducking,
     Fit,
@@ -129,6 +130,15 @@ class SetTransition(_Op):
     clip_id: ClipId
     kind: TransitionKind | None
     duration_ms: int = Field(default=500, ge=100, le=2000)
+
+
+class SetClipEffects(_Op):
+    """v7: colour (brightness, contrast, saturation, warmth), blur, vignette and slow zoom of
+    clip `clip_id`; replaces all of its effects. `effects: null` removes them."""
+
+    op: Literal["set_clip_effects"] = "set_clip_effects"
+    clip_id: ClipId
+    effects: ClipEffects | None
 
 
 class SetClipVolume(_Op):
@@ -416,6 +426,7 @@ Operation = Annotated[
     | SetOutput
     | SetClipVolume
     | SetTransition
+    | SetClipEffects
     | SetClipFrame
     | AddTrack
     | RemoveTrack

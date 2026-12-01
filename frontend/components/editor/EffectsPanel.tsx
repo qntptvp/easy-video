@@ -1,11 +1,12 @@
 "use client";
 
 import type { Operation } from "@/lib/api";
+import { COLOR_PRESETS, colorPresetOf, cssFilter, ZOOM_PRESETS, zoomPresetOf, type ClipEffects } from "@/lib/effects";
 import type { ClipLike, PlacedClip } from "@/lib/timeline-math";
 import { fittingDuration, TRANSITION_LABEL, TRANSITIONS, type TransitionKind } from "@/lib/transitions";
 
-/** Left panel "Hiệu ứng" (E5b): transitions, put on the chosen clip or on every join. Colour,
- * slow zoom and animations come in the next steps. Every change is a normal undoable edit. */
+/** Left panel "Hiệu ứng" (E5b, E5c): transitions (on the chosen clip or on every join), colour
+ * filters and slow zoom for the chosen clip. Animations come next. Every change is undoable. */
 export default function EffectsPanel({
   placed,
   selected,
@@ -32,6 +33,11 @@ export default function EffectsPanel({
         duration_ms: selected.clip.transition_in?.duration_ms ?? fits ?? 100,
       },
     ]);
+  const fx = ((selected?.clip as { effects?: ClipEffects | null } | undefined)?.effects ?? {}) as ClipEffects;
+  const setFx = (patch: Partial<ClipEffects>) =>
+    selected && void run([{ op: "set_clip_effects", clip_id: selected.clip.id, effects: { ...fx, ...patch } }]);
+  const colorNow = colorPresetOf(fx);
+  const zoomNow = zoomPresetOf(fx);
   const onAll = (kind: TransitionKind) =>
     void run(
       joins.map((p) => ({
@@ -88,7 +94,47 @@ export default function EffectsPanel({
           </button>
         )}
       </div>
-      <p className="muted fx-hint">Màu, bộ lọc, zoom chậm và hoạt ảnh sẽ có ở đây trong các bước sau.</p>
+      <h3 className="fx-title">Bộ lọc màu</h3>
+      {!selected && <p className="muted fx-hint">Chọn một clip để đổi màu của nó.</p>}
+      <div className="fx-grid">
+        {COLOR_PRESETS.map((x) => (
+          <button
+            key={x.key}
+            type="button"
+            className="fx-card"
+            aria-pressed={colorNow === x.key}
+            disabled={busy || !selected}
+            onClick={() =>
+              colorNow === x.key
+                ? setFx({ color: null, vignette: 0 })
+                : setFx({ color: x.color, vignette: x.vignette ?? fx.vignette ?? 0 })
+            }
+          >
+            <span
+              className="fx-thumb fx-photo"
+              aria-hidden="true"
+              style={{ filter: cssFilter({ color: x.color }, 60) }}
+            />
+            {x.label}
+          </button>
+        ))}
+      </div>
+      <h3 className="fx-title">Zoom chậm</h3>
+      <div className="fx-list">
+        {ZOOM_PRESETS.map((x) => (
+          <button
+            key={x.key}
+            type="button"
+            aria-pressed={zoomNow === x.key}
+            disabled={busy || !selected}
+            title="Từ khung đầu tới khung cuối của clip; hợp với cảnh đứng yên, ảnh món ăn"
+            onClick={() => setFx({ zoom: zoomNow === x.key ? null : x.zoom })}
+          >
+            {x.label}
+          </button>
+        ))}
+      </div>
+      <p className="muted fx-hint">Bấm lại vào ô đang chọn để bỏ. Hoạt ảnh cho chữ và ảnh sẽ có ở bước sau.</p>
     </div>
   );
 }

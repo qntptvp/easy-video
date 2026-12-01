@@ -12,6 +12,7 @@
  */
 
 import { clamp, clipAt, dbToGain, type PlacedClip } from "./timeline-math";
+import { cssFilter, zoomTransform, type ClipEffects } from "./effects";
 import { applyLayer, transitionStyles, type TransitionKind } from "./transitions";
 
 export type PreviewCallbacks = {
@@ -97,6 +98,7 @@ export class PreviewPlayer {
     const offset = clamp(this.timeMs - p.start, 0, p.end - p.start);
     await this.position(slot, p, offset);
     if (gen !== this.generation) return;
+    this.drawBase();
     if (resumePlayback && this.timeMs < this.duration) await this.startVideo();
     else if (!resumePlayback) this.stop();
     void this.prepareNext(gen);
@@ -134,6 +136,23 @@ export class PreviewPlayer {
     });
   }
 
+  /** The clip's own look (E5c: colour, blur, slow zoom) at timeline time `ms`. */
+  private base(p: PlacedClip, ms: number, el: HTMLVideoElement): { filter: string; transform: string } {
+    const fx = (p.clip as { effects?: ClipEffects | null }).effects;
+    if (!fx) return { filter: "", transform: "" };
+    const t = (ms - p.start) / Math.max(1, p.end - p.start);
+    return { filter: cssFilter(fx, el.clientHeight || 360), transform: zoomTransform(fx, t) };
+  }
+
+  private drawBase(): void {
+    const p = this.current;
+    if (!p) return;
+    const el = this.slots[this.active].el;
+    const b = this.base(p, this.timeMs, el);
+    el.style.filter = b.filter;
+    el.style.transform = b.transform;
+  }
+
   /** Draw a running transition: the incoming element on top, both styled at progress `t`. */
   private drawFade(kind: TransitionKind, t: number, gain: [number, number]): void {
     const out = this.slots[this.active];
@@ -142,8 +161,21 @@ export class PreviewPlayer {
     inc.el.style.visibility = "visible";
     inc.el.style.zIndex = "1";
     inc.el.muted = false;
-    applyLayer(out.el, st.out);
-    applyLayer(inc.el, st.in);
+    const cur = this.current;
+    const nxt = cur && this.placed[cur.index + 1];
+    const bo = cur ? this.base(cur, this.timeMs, out.el) : { filter: "", transform: "" };
+    const bi = nxt ? this.base(nxt, this.timeMs, inc.el) : { filter: "", transform: "" };
+    const join = (a: string, b: string) => [a, b].filter(Boolean).join(" ");
+    applyLayer(out.el, {
+      ...st.out,
+      filter: join(bo.filter, st.out.filter),
+      transform: join(st.out.transform, bo.transform),
+    });
+    applyLayer(inc.el, {
+      ...st.in,
+      filter: join(bi.filter, st.in.filter),
+      transform: join(st.in.transform, bi.transform),
+    });
     out.el.volume = clamp(gain[0] * (1 - t), 0, 1); // the sound crossfades too
     inc.el.volume = clamp(gain[1] * t, 0, 1);
   }
@@ -257,6 +289,7 @@ export class PreviewPlayer {
         this.drawFade(t.kind as TransitionKind, k, gains);
       }
     }
+    if (!this.fading) this.drawBase();
     this.cb.onTime(this.timeMs);
     this.raf = requestAnimationFrame(this.tick);
   };

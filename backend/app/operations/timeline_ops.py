@@ -32,6 +32,7 @@ from app.schemas.operations import (
     RemoveTrack,
     SetCaption,
     SetCaptionTrack,
+    SetClipEffects,
     SetClipFrame,
     SetClipVolume,
     SetItemAudio,
@@ -530,6 +531,14 @@ def set_clip_volume(tl: Timeline, op: SetClipVolume, ctx: OpContext) -> Timeline
     index = _find(tl, op.clip_id)
     clips = list(tl.main.clips)
     clips[index] = clips[index].model_copy(update={"volume_db": op.volume_db})
+    return _rebuild(tl, clips)
+
+
+def set_clip_effects(tl: Timeline, op: SetClipEffects, ctx: OpContext) -> Timeline:
+    index = _find(tl, op.clip_id)
+    clips = list(tl.main.clips)
+    fx = None if op.effects is None or op.effects.empty else op.effects
+    clips[index] = clips[index].model_copy(update={"effects": fx})
     return _rebuild(tl, clips)
 
 
@@ -1034,6 +1043,7 @@ _HANDLERS: dict[type, Callable[[Timeline, Operation, OpContext], Timeline]] = {
     SetOutput: set_output,  # type: ignore[dict-item]
     SetClipVolume: set_clip_volume,  # type: ignore[dict-item]
     SetTransition: set_transition,  # type: ignore[dict-item]
+    SetClipEffects: set_clip_effects,  # type: ignore[dict-item]
     SetClipFrame: set_clip_frame,  # type: ignore[dict-item]
     AddTrack: add_track,  # type: ignore[dict-item]
     RemoveTrack: remove_track,  # type: ignore[dict-item]

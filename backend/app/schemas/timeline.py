@@ -107,6 +107,41 @@ def max_transition_ms(prev: "Clip", clip: "Clip") -> int:
     return min(TRANSITION_MAX_MS, prev.duration_ms // 2, clip.duration_ms // 2)
 
 
+class ColorFx(_Frozen):
+    """v7 (E5c): colour of a clip. Neutral values change nothing."""
+
+    brightness: float = Field(default=0, ge=-0.5, le=0.5)
+    contrast: float = Field(default=1, ge=0.5, le=2)
+    saturation: float = Field(default=1, ge=0, le=3, description="0 = black and white")
+    warmth: float = Field(default=0, ge=-1, le=1, description="-1 cold (blue) .. 1 warm (orange)")
+
+
+class SlowZoom(_Frozen):
+    """v7 (E5c): slow zoom and pan over the clip (Ken Burns), from the first to the last frame.
+    `scale` 1 = the whole picture; (x, y) = centre of what is seen, as fractions of the frame."""
+
+    from_scale: float = Field(default=1, ge=1, le=2)
+    to_scale: float = Field(default=1.2, ge=1, le=2)
+    from_x: float = Field(default=0.5, ge=0, le=1)
+    from_y: float = Field(default=0.5, ge=0, le=1)
+    to_x: float = Field(default=0.5, ge=0, le=1)
+    to_y: float = Field(default=0.5, ge=0, le=1)
+
+
+class ClipEffects(_Frozen):
+    """v7 (E5c): effects on a main clip, applied after it is fitted to the output frame."""
+
+    color: ColorFx | None = None
+    blur: float = Field(default=0, ge=0, le=1, description="0 none .. 1 very blurred")
+    vignette: float = Field(default=0, ge=0, le=1, description="dark corners, 0 none .. 1 strong")
+    zoom: SlowZoom | None = None
+
+    @property
+    def empty(self) -> bool:
+        neutral = self.color is None or self.color == ColorFx()
+        return neutral and self.blur == 0 and self.vignette == 0 and self.zoom is None
+
+
 class Clip(_Frozen):
     id: ClipId
     asset_id: AssetId
@@ -120,6 +155,7 @@ class Clip(_Frozen):
     transition_in: Transition | None = Field(
         default=None, description="v7: transition from the clip before (None: a straight cut)"
     )
+    effects: ClipEffects | None = Field(default=None, description="v7: colour, blur, slow zoom")
 
     @model_validator(mode="after")
     def _ordered(self) -> Self:

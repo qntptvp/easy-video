@@ -195,3 +195,7 @@ Câu hỏi lúc viết:
   - nhóm "Chuyển cảnh vào" trong khung thuộc tính; tab **Hiệu ứng** (đặt cho clip đang chọn, hoặc cho mọi chỗ nối);
   - trợ lý dùng được qua `apply_ops`.
   - Chưa có marker: để sang bước sau.
+- **E5c** (2026-12-01):
+  - màu (sáng, tương phản, bão hoà, độ ấm), 7 bộ lọc dựng sẵn, làm mờ, viền tối, zoom chậm (5 kiểu) cho clip chính: `set_clip_effects`, render bằng FFmpeg, xem trước bằng CSS;
+  - nhóm "Màu & hiệu ứng" trong khung thuộc tính; bộ lọc và zoom trong tab Hiệu ứng.
+  - Chưa có: hiệu ứng cho b-roll và lớp phủ.

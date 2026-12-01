@@ -418,3 +418,24 @@ Chuyển cảnh giữa hai clip chính (`docs/editor-next-proposal.md` mục A1,
   - Clip sau bắt đầu phát trên thẻ video thứ hai trong lúc clip trước vẫn chạy.
   - Hai hình được vẽ bằng CSS: độ đậm, dịch, phóng, độ sáng, `clip-path` (`frontend/lib/transitions.ts`). Tiếng cũng chuyển dần.
   - Gần giống bản render, không giống từng điểm ảnh.
+
+### v7, bổ sung E5c: hiệu ứng trên clip chính
+
+- `Clip.effects: ClipEffects | None`. Các trường đều có giá trị mặc định nên **không tăng số phiên bản**: timeline v7 lưu trước khi có E5c vẫn đọc bình thường.
+- `ClipEffects`:
+  - `color: ColorFx | None`, gồm `brightness` (−0,5..0,5), `contrast` (0,5..2), `saturation` (0..3; 0 = đen trắng), `warmth` (−1 lạnh .. 1 ấm);
+  - `blur` (0..1), `vignette` (0..1);
+  - `zoom: SlowZoom | None`, gồm `from_scale`/`to_scale` (1..2) và tâm khung nhìn `from_x/from_y` → `to_x/to_y`, tính từ khung đầu tới khung cuối của clip.
+- **Operation** `set_clip_effects {clip_id, effects | null}`: thay toàn bộ hiệu ứng của clip. Giá trị trung tính thì lưu thành `None`.
+- Khi tách clip, cả hai phần giữ nguyên hiệu ứng. Riêng zoom chậm thì chạy lại từ đầu ở mỗi phần.
+- **Render:** chạy trên hình đã vừa khung, sau khi cắt đúng số khung hình (`effects_chain`).
+  - Zoom: `scale` ×2 rồi `zoompan` (để hình không rung).
+  - Màu: `eq`; độ ấm dùng `colortemperature` (10000 K..4000 K).
+  - Làm mờ: `gblur`. Viền tối: `vignette`.
+- **Xem trước:**
+  - CSS `filter` (độ sáng, tương phản, bão hoà; độ ấm bằng `sepia` cộng `hue-rotate`);
+  - zoom bằng `transform`, giữ khung nhìn trong hình như bản render;
+  - viền tối là một lớp `radial-gradient` (`frontend/lib/effects.ts`).
+  - Gần giống bản render, không giống từng điểm ảnh.
+- Bộ lọc dựng sẵn (Ấm, Lạnh, Rực, Nhạt, Đen trắng, Cổ điển, Món ăn) và zoom dựng sẵn (Phóng vào, Lùi ra, Lia trái/phải/lên) chỉ điền giá trị; timeline lưu giá trị.
+- Chưa có: hiệu ứng cho b-roll và lớp phủ (track phụ).

@@ -2400,6 +2400,56 @@ export interface components {
             frame_x: number;
             /** @description v7: transition from the clip before (None: a straight cut) */
             transition_in?: components["schemas"]["Transition"] | null;
+            /** @description v7: colour, blur, slow zoom */
+            effects?: components["schemas"]["ClipEffects"] | null;
+        };
+        /**
+         * ClipEffects
+         * @description v7 (E5c): effects on a main clip, applied after it is fitted to the output frame.
+         */
+        ClipEffects: {
+            color?: components["schemas"]["ColorFx"] | null;
+            /**
+             * Blur
+             * @description 0 none .. 1 very blurred
+             * @default 0
+             */
+            blur: number;
+            /**
+             * Vignette
+             * @description dark corners, 0 none .. 1 strong
+             * @default 0
+             */
+            vignette: number;
+            zoom?: components["schemas"]["SlowZoom"] | null;
+        };
+        /**
+         * ColorFx
+         * @description v7 (E5c): colour of a clip. Neutral values change nothing.
+         */
+        ColorFx: {
+            /**
+             * Brightness
+             * @default 0
+             */
+            brightness: number;
+            /**
+             * Contrast
+             * @default 1
+             */
+            contrast: number;
+            /**
+             * Saturation
+             * @description 0 = black and white
+             * @default 1
+             */
+            saturation: number;
+            /**
+             * Warmth
+             * @description -1 cold (blue) .. 1 warm (orange)
+             * @default 0
+             */
+            warmth: number;
         };
         /** CommentOut */
         CommentOut: {
@@ -2921,7 +2971,7 @@ export interface components {
             /** Base Version */
             base_version: number;
             /** Ops */
-            ops: (components["schemas"]["InsertClip"] | components["schemas"]["CutRange"] | components["schemas"]["SplitClip"] | components["schemas"]["DeleteClip"] | components["schemas"]["MoveClip"] | components["schemas"]["TrimClip"] | components["schemas"]["SetOutput"] | components["schemas"]["SetClipVolume"] | components["schemas"]["SetTransition"] | components["schemas"]["SetClipFrame"] | components["schemas"]["AddTrack"] | components["schemas"]["RemoveTrack"] | components["schemas"]["SetTrack"] | components["schemas"]["AddItem"] | components["schemas"]["MoveItem"] | components["schemas"]["TrimItem"] | components["schemas"]["DeleteItem"] | components["schemas"]["SetItemTransform"] | components["schemas"]["SetItemAudio"] | components["schemas"]["AddCaption"] | components["schemas"]["SetCaption"] | components["schemas"]["MoveCaption"] | components["schemas"]["DeleteCaption"] | components["schemas"]["SplitCaption"] | components["schemas"]["MergeCaptions"] | components["schemas"]["SetCaptionTrack"] | components["schemas"]["ClearCaptions"] | components["schemas"]["AddTitle"] | components["schemas"]["SetTitle"] | components["schemas"]["MoveTitle"] | components["schemas"]["DeleteTitle"])[];
+            ops: (components["schemas"]["InsertClip"] | components["schemas"]["CutRange"] | components["schemas"]["SplitClip"] | components["schemas"]["DeleteClip"] | components["schemas"]["MoveClip"] | components["schemas"]["TrimClip"] | components["schemas"]["SetOutput"] | components["schemas"]["SetClipVolume"] | components["schemas"]["SetTransition"] | components["schemas"]["SetClipEffects"] | components["schemas"]["SetClipFrame"] | components["schemas"]["AddTrack"] | components["schemas"]["RemoveTrack"] | components["schemas"]["SetTrack"] | components["schemas"]["AddItem"] | components["schemas"]["MoveItem"] | components["schemas"]["TrimItem"] | components["schemas"]["DeleteItem"] | components["schemas"]["SetItemTransform"] | components["schemas"]["SetItemAudio"] | components["schemas"]["AddCaption"] | components["schemas"]["SetCaption"] | components["schemas"]["MoveCaption"] | components["schemas"]["DeleteCaption"] | components["schemas"]["SplitCaption"] | components["schemas"]["MergeCaptions"] | components["schemas"]["SetCaptionTrack"] | components["schemas"]["ClearCaptions"] | components["schemas"]["AddTitle"] | components["schemas"]["SetTitle"] | components["schemas"]["MoveTitle"] | components["schemas"]["DeleteTitle"])[];
         };
         /** OperationErrorOut */
         OperationErrorOut: {
@@ -3456,6 +3506,21 @@ export interface components {
             muted?: boolean | null;
         };
         /**
+         * SetClipEffects
+         * @description v7: colour (brightness, contrast, saturation, warmth), blur, vignette and slow zoom of
+         *     clip `clip_id`; replaces all of its effects. `effects: null` removes them.
+         */
+        SetClipEffects: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "set_clip_effects";
+            /** Clip Id */
+            clip_id: string;
+            effects: components["schemas"]["ClipEffects"] | null;
+        };
+        /**
          * SetClipFrame
          * @description With fit=cover: which part of a too-wide picture stays (0 left, 0.5 centre, 1 right).
          */
@@ -3680,6 +3745,43 @@ export interface components {
              * @default 150
              */
             padding_ms: number;
+        };
+        /**
+         * SlowZoom
+         * @description v7 (E5c): slow zoom and pan over the clip (Ken Burns), from the first to the last frame.
+         *     `scale` 1 = the whole picture; (x, y) = centre of what is seen, as fractions of the frame.
+         */
+        SlowZoom: {
+            /**
+             * From Scale
+             * @default 1
+             */
+            from_scale: number;
+            /**
+             * To Scale
+             * @default 1.2
+             */
+            to_scale: number;
+            /**
+             * From X
+             * @default 0.5
+             */
+            from_x: number;
+            /**
+             * From Y
+             * @default 0.5
+             */
+            from_y: number;
+            /**
+             * To X
+             * @default 0.5
+             */
+            to_x: number;
+            /**
+             * To Y
+             * @default 0.5
+             */
+            to_y: number;
         };
         /**
          * SpeechAnalysis

@@ -19,7 +19,7 @@ from typing import Literal
 
 from app.render.audio import MixTrack, mix_graph
 from app.render.captions import ass_filter
-from app.schemas.timeline import Timeline, Transform
+from app.schemas.timeline import ClipEffects, Timeline, Transform
 
 AUDIO_RATE = 48_000
 AAC_BITRATE = "192k"
@@ -180,6 +180,48 @@ def fit_chain(src: str, out: str, w: int, h: int, fit: str, frame_x: float, tail
     ]
 
 
+def warmth_kelvin(warmth: float) -> int:
+    """-1 cold .. 1 warm → colour temperature for FFmpeg (lower = more orange)."""
+    return round(6500 - 2500 * warmth) if warmth >= 0 else round(6500 - 3500 * warmth)
+
+
+def effects_chain(fx: ClipEffects | None, w: int, h: int, n_frames: int, rate: str) -> str:
+    """Filters (each ending with ",") for a clip's v7 effects, run on the fitted w×h picture
+    after its frames are trimmed: slow zoom first, then colour, blur, vignette."""
+    if fx is None:
+        return ""
+    out = ""
+    z = fx.zoom
+    if z is not None:
+        last = max(1, n_frames - 1)
+
+        def lerp(a: float, b: float) -> str:
+            return f"({a:.4f}+({b - a:.4f})*on/{last})"
+
+        zoom = lerp(z.from_scale, z.to_scale)
+        cx, cy = lerp(z.from_x, z.to_x), lerp(z.from_y, z.to_y)
+        # 2× first: zoompan moves in whole pixels, so it would shake at the output size
+        out += (
+            f"scale={2 * w}:{2 * h},zoompan=z='{zoom}':"
+            f"x='max(0\\,min(iw-iw/zoom\\,{cx}*iw-iw/zoom/2))':"
+            f"y='max(0\\,min(ih-ih/zoom\\,{cy}*ih-ih/zoom/2))':"
+            f"d=1:s={w}x{h}:fps={rate},setsar=1,setpts=PTS-STARTPTS,"
+        )
+    c = fx.color
+    if c is not None and (c.brightness, c.contrast, c.saturation) != (0, 1, 1):
+        out += (
+            f"eq=brightness={c.brightness:.3f}:contrast={c.contrast:.3f}:"
+            f"saturation={c.saturation:.3f},"
+        )
+    if c is not None and c.warmth:
+        out += f"colortemperature=temperature={warmth_kelvin(c.warmth)},"
+    if fx.blur:
+        out += f"gblur=sigma={fx.blur * h / 90:.2f},"
+    if fx.vignette:
+        out += f"vignette=angle={fx.vignette * 0.9:.3f},"
+    return out
+
+
 def chunk_ranges(
     n_clips: int, max_per_chunk: int, joined: frozenset[int] = frozenset()
 ) -> list[range]:
@@ -265,7 +307,8 @@ def build_render_plan(
             graph += fit_chain(
                 f"[vin{j}]", f"[v{j}]", w, h, tl.output.fit, clip.frame_x,
                 f"fps={rate},tpad=stop=-1:stop_mode=clone,trim=end_frame={n_frames},"
-                f"setpts=PTS-STARTPTS,format=yuv420p",
+                f"setpts=PTS-STARTPTS,{effects_chain(clip.effects, w, h, n_frames, rate)}"
+                "format=yuv420p",
             )  # fmt: skip
         else:
             graph.append(

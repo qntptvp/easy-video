@@ -6859,6 +6859,17 @@
               }
             ],
             "description": "v7: transition from the clip before (None: a straight cut)"
+          },
+          "effects": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClipEffects"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "v7: colour, blur, slow zoom"
           }
         },
         "additionalProperties": false,
@@ -6870,6 +6881,88 @@
           "out_ms"
         ],
         "title": "Clip"
+      },
+      "ClipEffects": {
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ColorFx"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "blur": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Blur",
+            "description": "0 none .. 1 very blurred",
+            "default": 0
+          },
+          "vignette": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Vignette",
+            "description": "dark corners, 0 none .. 1 strong",
+            "default": 0
+          },
+          "zoom": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SlowZoom"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ClipEffects",
+        "description": "v7 (E5c): effects on a main clip, applied after it is fitted to the output frame."
+      },
+      "ColorFx": {
+        "properties": {
+          "brightness": {
+            "type": "number",
+            "maximum": 0.5,
+            "minimum": -0.5,
+            "title": "Brightness",
+            "default": 0
+          },
+          "contrast": {
+            "type": "number",
+            "maximum": 2.0,
+            "minimum": 0.5,
+            "title": "Contrast",
+            "default": 1
+          },
+          "saturation": {
+            "type": "number",
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Saturation",
+            "description": "0 = black and white",
+            "default": 1
+          },
+          "warmth": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Warmth",
+            "description": "-1 cold (blue) .. 1 warm (orange)",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ColorFx",
+        "description": "v7 (E5c): colour of a clip. Neutral values change nothing."
       },
       "CommentOut": {
         "properties": {
@@ -8061,6 +8154,9 @@
                   "$ref": "#/components/schemas/SetTransition"
                 },
                 {
+                  "$ref": "#/components/schemas/SetClipEffects"
+                },
+                {
                   "$ref": "#/components/schemas/SetClipFrame"
                 },
                 {
@@ -8149,6 +8245,7 @@
                   "remove_track": "#/components/schemas/RemoveTrack",
                   "set_caption": "#/components/schemas/SetCaption",
                   "set_caption_track": "#/components/schemas/SetCaptionTrack",
+                  "set_clip_effects": "#/components/schemas/SetClipEffects",
                   "set_clip_frame": "#/components/schemas/SetClipFrame",
                   "set_clip_volume": "#/components/schemas/SetClipVolume",
                   "set_item_audio": "#/components/schemas/SetItemAudio",
@@ -9672,6 +9769,39 @@
         "title": "SetCaptionTrack",
         "description": "Caption look (whole style) and/or whether captions are burnt into renders."
       },
+      "SetClipEffects": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "set_clip_effects",
+            "title": "Op",
+            "default": "set_clip_effects"
+          },
+          "clip_id": {
+            "type": "string",
+            "pattern": "^clp_[A-Za-z0-9]{4,32}$",
+            "title": "Clip Id"
+          },
+          "effects": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClipEffects"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "clip_id",
+          "effects"
+        ],
+        "title": "SetClipEffects",
+        "description": "v7: colour (brightness, contrast, saturation, warmth), blur, vignette and slow zoom of\nclip `clip_id`; replaces all of its effects. `effects: null` removes them."
+      },
       "SetClipFrame": {
         "properties": {
           "op": {
@@ -10297,6 +10427,56 @@
         "type": "object",
         "title": "SilenceRule",
         "description": "How the automatic silence cut decides what to remove."
+      },
+      "SlowZoom": {
+        "properties": {
+          "from_scale": {
+            "type": "number",
+            "maximum": 2.0,
+            "minimum": 1.0,
+            "title": "From Scale",
+            "default": 1
+          },
+          "to_scale": {
+            "type": "number",
+            "maximum": 2.0,
+            "minimum": 1.0,
+            "title": "To Scale",
+            "default": 1.2
+          },
+          "from_x": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "From X",
+            "default": 0.5
+          },
+          "from_y": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "From Y",
+            "default": 0.5
+          },
+          "to_x": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "To X",
+            "default": 0.5
+          },
+          "to_y": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "To Y",
+            "default": 0.5
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SlowZoom",
+        "description": "v7 (E5c): slow zoom and pan over the clip (Ken Burns), from the first to the last frame.\n`scale` 1 = the whole picture; (x, y) = centre of what is seen, as fractions of the frame."
       },
       "SpeechAnalysis": {
         "properties": {

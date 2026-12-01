@@ -3319,3 +3319,29 @@ button svg {
   gap: var(--sp-1);
   margin-top: var(--sp-3);
 }
+
+/* ---------- clip effects (E5c) ---------- */
+.fx-photo {
+  background:
+    radial-gradient(circle at 35% 45%, #f2c48d 0 18%, transparent 19%),
+    radial-gradient(circle at 62% 55%, #c8553d 0 16%, transparent 17%), linear-gradient(160deg, #6a8f4e, #3d5f7a);
+}
+
+.fx-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+
+.fx-list button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.fx-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(0, 0, 0, 0.85) 100%);
+}

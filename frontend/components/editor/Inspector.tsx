@@ -28,6 +28,14 @@ import { FIT_CHOICES, FPS_CHOICES, lengthWarning, platformOf, PLATFORMS, type Fi
 import { formatMs, type ClipLike, type PlacedCaption, type PlacedClip } from "@/lib/timeline-math";
 import { fullStyle, SWATCHES, TITLE_FONTS, type TitleStyleLike } from "@/lib/title-style";
 import {
+  COLOR_PRESETS,
+  colorPresetOf,
+  NEUTRAL_COLOR,
+  ZOOM_PRESETS,
+  zoomPresetOf,
+  type ClipEffects,
+} from "@/lib/effects";
+import {
   fittingDuration,
   maxTransitionMs,
   TRANSITION_MIN_MS,
@@ -241,6 +249,7 @@ function ClipProps({
           />
         </div>
       </Section>
+      <EffectsSection clip={c} run={run} />
       {pc.index > 0 && <TransitionSection clip={c} prev={timeline.main.clips[pc.index - 1]} run={run} />}
       <Section title="Âm thanh">
         <VolumeField
@@ -265,6 +274,132 @@ function ClipProps({
         </Section>
       )}
     </>
+  );
+}
+
+/** v7 (E5c): colour, blur, vignette, slow zoom of a main clip. Every change is one undoable
+ * edit (set_clip_effects); a preset only fills in the values. */
+function EffectsSection({ clip, run }: { clip: ClipLike; run: Run }) {
+  const fx = ((clip as { effects?: ClipEffects | null }).effects ?? {}) as ClipEffects;
+  const color = { ...NEUTRAL_COLOR, ...(fx.color ?? {}) };
+  const set = (patch: Partial<ClipEffects>) =>
+    void run([{ op: "set_clip_effects", clip_id: clip.id, effects: { ...fx, ...patch } }]);
+  const setColor = (patch: Partial<typeof color>) => set({ color: { ...color, ...patch } });
+  const preset = colorPresetOf(fx);
+  const zoom = zoomPresetOf(fx);
+  return (
+    <Section title="Màu & hiệu ứng">
+      <label className="field">
+        <span className="field-label">Bộ lọc</span>
+        <select
+          value={preset ?? ""}
+          onChange={(e) => {
+            const p = COLOR_PRESETS.find((x) => x.key === e.target.value);
+            set(p ? { color: p.color, vignette: p.vignette ?? fx.vignette ?? 0 } : { color: null });
+          }}
+        >
+          <option value="">Không</option>
+          {COLOR_PRESETS.map((x) => (
+            <option key={x.key} value={x.key}>
+              {x.label}
+            </option>
+          ))}
+          {preset === "custom" && <option value="custom">Tuỳ chỉnh</option>}
+        </select>
+      </label>
+      <div className="insp-grid">
+        <Field
+          label="Độ sáng"
+          unit="%"
+          value={Math.round(color.brightness * 100)}
+          min={-50}
+          max={50}
+          step={1}
+          decimals={0}
+          hint="0 = như gốc"
+          onCommit={(v) => setColor({ brightness: v / 100 })}
+        />
+        <Field
+          label="Tương phản"
+          unit="%"
+          value={Math.round(color.contrast * 100)}
+          min={50}
+          max={200}
+          step={1}
+          decimals={0}
+          hint="100 = như gốc"
+          onCommit={(v) => setColor({ contrast: v / 100 })}
+        />
+        <Field
+          label="Bão hoà"
+          unit="%"
+          value={Math.round(color.saturation * 100)}
+          min={0}
+          max={300}
+          step={1}
+          decimals={0}
+          hint="0 = đen trắng, 100 = như gốc"
+          onCommit={(v) => setColor({ saturation: v / 100 })}
+        />
+        <Field
+          label="Độ ấm"
+          unit=""
+          value={Math.round(color.warmth * 100)}
+          min={-100}
+          max={100}
+          step={1}
+          decimals={0}
+          hint="âm = lạnh (xanh), dương = ấm (cam), 0 = như gốc"
+          onCommit={(v) => setColor({ warmth: v / 100 })}
+        />
+        <Field
+          label="Làm mờ"
+          unit="%"
+          value={Math.round((fx.blur ?? 0) * 100)}
+          min={0}
+          max={100}
+          step={1}
+          decimals={0}
+          hint="0 = không mờ"
+          onCommit={(v) => set({ blur: v / 100 })}
+        />
+        <Field
+          label="Viền tối"
+          unit="%"
+          value={Math.round((fx.vignette ?? 0) * 100)}
+          min={0}
+          max={100}
+          step={1}
+          decimals={0}
+          hint="Tối dần ở các góc hình"
+          onCommit={(v) => set({ vignette: v / 100 })}
+        />
+      </div>
+      <label className="field">
+        <span className="field-label">Zoom chậm</span>
+        <select
+          value={zoom ?? ""}
+          onChange={(e) => set({ zoom: ZOOM_PRESETS.find((x) => x.key === e.target.value)?.zoom ?? null })}
+          title="Phóng hoặc lia chậm từ khung đầu tới khung cuối của clip (hợp với cảnh đứng yên, ảnh món ăn)"
+        >
+          <option value="">Không</option>
+          {ZOOM_PRESETS.map((x) => (
+            <option key={x.key} value={x.key}>
+              {x.label}
+            </option>
+          ))}
+          {zoom === "custom" && <option value="custom">Tuỳ chỉnh</option>}
+        </select>
+      </label>
+      <div className="insp-actions">
+        <button
+          disabled={!(clip as { effects?: unknown }).effects}
+          onClick={() => void run([{ op: "set_clip_effects", clip_id: clip.id, effects: null }])}
+        >
+          Đặt lại màu & hiệu ứng
+        </button>
+      </div>
+    </Section>
   );
 }
 

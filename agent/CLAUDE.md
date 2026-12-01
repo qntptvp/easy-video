@@ -36,6 +36,7 @@ Gọi `operation_help` để xem danh sách, `operation_help(op="...")` để xe
 - `move_clip {clip_id, to_index}`: đổi thứ tự clip trên mạch chính.
 - `add_title {at_ms, duration_ms, text, template}`: thêm chữ lên hình.
 - `set_transition {clip_id, kind, duration_ms}`: chuyển cảnh **vào** clip đó từ clip trước (`dissolve` hoà, `dip_black`/`dip_white` qua màn đen/trắng, `slide_left`/`slide_right`/`slide_up`, `wipe`, `zoom`; `kind: null` = cắt thẳng). Hai clip chồng lên nhau trong lúc chuyển nên video ngắn đi đúng `duration_ms` (100–2000, tối đa nửa clip ngắn hơn). Dùng vừa phải: chỗ đổi cảnh, đổi món, nhảy thời gian; không đặt ở mọi chỗ cắt bỏ câu nói hỏng (ở đó cắt thẳng tự nhiên hơn).
+- `set_clip_effects {clip_id, effects}`: màu và hiệu ứng của clip chính, thay toàn bộ (`effects: null` = bỏ hết). `effects = {color: {brightness −0,5..0,5, contrast 0,5..2, saturation 0..3, warmth −1..1}, blur 0..1, vignette 0..1, zoom: {from_scale, to_scale (1..2), from_x, from_y, to_x, to_y (0..1)}}`. Ví dụ "món ăn": `{color: {brightness: 0.03, contrast: 1.08, saturation: 1.25, warmth: 0.3}}`; zoom chậm vào giữa: `{zoom: {from_scale: 1, to_scale: 1.2}}`. Zoom hợp với cảnh đứng yên hoặc ảnh, đừng đặt lên cảnh đang lia máy.
 
 Thời gian đều tính bằng mili giây trên timeline, trừ khi tên trường ghi `source_`.
 
