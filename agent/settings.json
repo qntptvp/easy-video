@@ -1,5 +1,5 @@
 {
-  "$comment": "Copied to the agent workspace by scripts/agent.ps1. Second guard: the script also starts Claude Code with no built-in tools (--tools \"\"), only the easyvideo MCP server.",
+  "$comment": "Copied to the agent workspace by scripts/agent.ps1. Second guard: the script also starts Claude Code with no built-in tools (--tools \"\"), only the easyvideo MCP server, plus WebSearch/WebFetch where the owner watches (the chat, agent.ps1; docs/decisions/0013-agent-chat.md). Jobs that run alone pass --disallowedTools for them.",
   "permissions": {
     "allow": ["mcp__easyvideo"],
     "deny": [
@@ -11,8 +11,6 @@
       "Glob",
       "Grep",
       "NotebookEdit",
-      "WebFetch",
-      "WebSearch",
       "Agent"
     ]
   }

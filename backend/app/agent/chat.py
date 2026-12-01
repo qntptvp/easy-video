@@ -1,9 +1,10 @@
 """Chat with the assistant from the app: each message runs the user's Claude Code once (P2).
 
 Decision 0011 / docs/decisions/0013-agent-chat.md. Same sandbox as scripts/agent.ps1: no built-in
-tools (`--tools=`), only the easyvideo MCP server, in a workspace outside the repo, role from
-agent/CLAUDE.md. The message goes in on stdin (never on a command line: `claude` is often a
-.cmd shim, and cmd.exe would interpret & | > in the text). `--resume` continues the session.
+tools (`--tools=`) except WebSearch/WebFetch for the chat, only the easyvideo MCP server, in a
+workspace outside the repo, role from agent/CLAUDE.md. The message goes in on stdin (never on a
+command line: `claude` is often a .cmd shim, and cmd.exe would interpret & | > in the text).
+`--resume` continues the session.
 
 Only the unmodified `claude` binary is started with the user's own login; this app never reads
 or stores Claude credentials (CLAUDE.md §12).
@@ -118,6 +119,7 @@ def prepare_workspace(api_url: str, role_extra: str = "", role_key: str = "defau
 
 MODELS = ("sonnet", "opus", "haiku", "fable")
 EFFORTS = ("low", "medium", "high")
+WEB_TOOLS = ("WebSearch", "WebFetch")
 
 
 def command(
@@ -126,11 +128,27 @@ def command(
     model: str = "sonnet",
     effort: str = "medium",
     role_key: str = "default",
+    web: bool = False,
 ) -> list[str]:
+    """`web`: also WebSearch and WebFetch (read-only lookups). Only for the chat, which the
+    owner watches; jobs that read strangers' text alone (comments, captions) never get them."""
     if model not in MODELS or effort not in EFFORTS:  # they go on a command line: only known words
         raise ValueError(f"unknown model/effort: {model}/{effort}")
-    cmd = [claude_binary(), "--tools=", "--strict-mcp-config", "--mcp-config",
-           str(ws / "mcp-chat.json"), "--allowedTools", "mcp__easyvideo",
+    tools = [
+        "--tools=",
+        "--allowedTools",
+        "mcp__easyvideo",
+        "--disallowedTools",
+        ",".join(WEB_TOOLS),
+    ]
+    if web:
+        tools = [
+            "--tools=" + ",".join(WEB_TOOLS),
+            "--allowedTools",
+            "mcp__easyvideo," + ",".join(WEB_TOOLS),
+        ]
+    cmd = [claude_binary(), *tools, "--strict-mcp-config", "--mcp-config",
+           str(ws / "mcp-chat.json"),
            "--append-system-prompt-file", str(ws / f"role-{role_key}.md"),
            "--model", model, "--effort", effort,
            "-p", "--output-format", "stream-json", "--verbose"]  # fmt: skip
@@ -197,6 +215,7 @@ class Run:
         effort: str = "medium",
         role_extra: str = "",
         role_key: str = "default",
+        web: bool = False,
     ) -> None:
         if not re.fullmatch(r"[\w-]{1,64}", role_key):
             raise ValueError("bad role key")
@@ -204,8 +223,8 @@ class Run:
         env = {**os.environ, "ENABLE_CLAUDEAI_MCP_SERVERS": "false"}
         env.pop("VIRTUAL_ENV", None)
         self.proc = subprocess.Popen(
-            command(ws, resume, model, effort, role_key), cwd=ws, env=env, stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            command(ws, resume, model, effort, role_key, web), cwd=ws, env=env,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )  # fmt: skip
         assert self.proc.stdin is not None

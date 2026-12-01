@@ -82,7 +82,7 @@ async def agent_chat(
     try:
         run = await asyncio.to_thread(
             chat.Run, message, body.session_id, API_URL, body.model, body.effort,
-            profiles.prompt(profile), str(profile.id),
+            profiles.prompt(profile), str(profile.id), True,  # web: the owner watches the chat
         )  # fmt: skip
     except (chat.ChatUnavailable, OSError) as e:
         raise HTTPException(503, str(e)) from e

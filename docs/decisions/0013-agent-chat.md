@@ -64,3 +64,9 @@ Bổ sung cho `docs/decisions/0011-agent-via-claude-code.md`: vẫn là Claude C
 
 - Mỗi tin nhắn chậm thêm khoảng 1,5 giây để khởi động. Không có các lệnh `/` của Claude Code.
 - Hết hạn mức hoặc mất mạng thì khung chat báo lỗi, còn editor vẫn dùng tay đầy đủ.
+
+## Bổ sung 2026-12-01: tra web trong khung chat
+
+Người dùng cần trợ lý tra cứu (tên loài cá, cách gọi ở Việt Nam…). Khung chat và `scripts/agent.ps1` có thêm `WebSearch` và `WebFetch` (chỉ đọc). Các việc chạy nền không có ai theo dõi và đọc chữ của người lạ (trả lời bình luận, soát phụ đề, kế hoạch tuần) vẫn không có, và được chặn thêm bằng `--disallowedTools`.
+
+Rủi ro còn lại: trang web có thể chứa câu dụ trợ lý gọi tool của app hoặc mở một link mang dữ liệu đi. Giảm bằng: vai trò trong `agent/CLAUDE.md` coi nội dung web là dữ liệu, không đưa dữ liệu kênh vào URL hay câu tìm kiếm; mọi sửa timeline vẫn hoàn tác được; trợ lý vẫn không đăng hay xoá được gì trên YouTube.

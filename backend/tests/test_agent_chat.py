@@ -61,6 +61,11 @@ def test_cmd_shim_resolves_to_the_exe(tmp_path: Path, monkeypatch: pytest.Monkey
     with pytest.raises(ValueError):
         chat.command(tmp_path, None, "opus; rm", "low")
     assert "-p" in cmd  # the message goes on stdin, never on the command line
+    # web lookups only where the owner watches (the chat); jobs keep them denied
+    assert cmd[cmd.index("--disallowedTools") + 1] == "WebSearch,WebFetch"
+    web = chat.command(tmp_path, None, web=True)
+    assert "--tools=WebSearch,WebFetch" in web and "--disallowedTools" not in web
+    assert web[web.index("--allowedTools") + 1] == "mcp__easyvideo,WebSearch,WebFetch"
 
 
 class FakeRun:
@@ -68,8 +73,9 @@ class FakeRun:
 
     def __init__(self, message: str, resume: str | None, api_url: str, model: str = "sonnet",
                  effort: str = "medium", role_extra: str = "",
-                 role_key: str = "default") -> None:  # fmt: skip
+                 role_key: str = "default", web: bool = False) -> None:  # fmt: skip
         self.message, self.resume, self.stopped = message, resume, False
+        self.web = web
         self.model, self.effort = model, effort
         self.role_extra, self.role_key = role_extra, role_key
         FakeRun.last = self
@@ -136,6 +142,7 @@ async def test_chat_endpoint_streams_and_guards(
     run = FakeRun.last
     assert run is not None and run.stopped and run.resume == "abc-1"
     assert (run.model, run.effort) == ("haiku", "low")
+    assert run.web  # the chat may look things up on the web
     assert "Hồ sơ kênh" in run.role_extra and run.role_key  # the project's profile (P2)
     assert run.message.startswith('[Editor đang mở project "Kinmedai"')
     assert run.message.endswith("a & b")

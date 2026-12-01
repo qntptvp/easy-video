@@ -1,6 +1,6 @@
 # Open Claude Code as the easy-video agent (docs/agent-scope-proposal.md section 7).
-# It runs in its own folder outside the repo, with NO built-in tools (no shell, no file access,
-# no web) and only the app's MCP server, which edits timelines through the REST API.
+# It runs in its own folder outside the repo, with no shell and no file access: only web lookups
+# (WebSearch/WebFetch) and the app's MCP server, which edits timelines through the REST API.
 #   powershell -ExecutionPolicy Bypass -File scripts\agent.ps1               # chat
 #   powershell -ExecutionPolicy Bypass -File scripts\agent.ps1 -Prompt "..." # one request, no chat
 # Needs the API running (scripts\start.ps1).
@@ -49,9 +49,9 @@ $mcpPath = Join-Path $Work "mcp.json"
 
 $env:ENABLE_CLAUDEAI_MCP_SERVERS = "false"  # no claude.ai connectors (Gmail, Drive...) here
 $cli = @(
-    "--tools=",                    # no built-in tools at all
+    "--tools=WebSearch,WebFetch",  # no built-in tools except read-only web lookups
     "--strict-mcp-config", "--mcp-config", $mcpPath,
-    "--allowedTools", "mcp__easyvideo",
+    "--allowedTools", "mcp__easyvideo,WebSearch,WebFetch",
     "--append-system-prompt-file", $role
 )
 Push-Location $Work
