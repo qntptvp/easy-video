@@ -14,12 +14,15 @@ export default function PreviewFrame({
   outputHeight,
   fit,
   videos,
+  safeArea = false,
   children,
 }: {
   outputWidth: number;
   outputHeight: number;
   fit: Fit;
   videos: React.RefObject<HTMLVideoElement | null>[];
+  /** vertical video: shade where the YouTube Shorts player covers the picture */
+  safeArea?: boolean;
   children: ReactNode;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
@@ -38,6 +41,11 @@ export default function PreviewFrame({
       <div className="preview-frame" style={{ left: r.left, top: r.top, width: r.width, height: r.height }}>
         {fit === "blur" && <BlurBackdrop videos={videos} aspect={outputHeight / outputWidth} />}
         {children}
+        {safeArea && outputHeight > outputWidth && (
+          <div className="safe-area" aria-hidden="true">
+            <span>vùng an toàn</span>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -159,15 +159,17 @@ export default function AssetPanel(p: Props) {
         </div>
       ))}
 
-      {visible.map((a) => (
-        <AssetCard key={a.id} a={a} p={p}>
-          {(close) => (
-            <MenuItem close={close} onSelect={() => void setHidden(a, true)}>
-              Ẩn khỏi thư viện (không xoá gì)
-            </MenuItem>
-          )}
-        </AssetCard>
-      ))}
+      <div className="asset-grid">
+        {visible.map((a) => (
+          <AssetCard key={a.id} a={a} p={p}>
+            {(close) => (
+              <MenuItem close={close} onSelect={() => void setHidden(a, true)}>
+                Ẩn khỏi thư viện (không xoá gì)
+              </MenuItem>
+            )}
+          </AssetCard>
+        ))}
+      </div>
 
       {filtered && !visible.length && !hidden.length && <p className="muted">Không có file nào khớp.</p>}
 
@@ -182,21 +184,24 @@ export default function AssetPanel(p: Props) {
           Đã ẩn ({hidden.length})
         </button>
       )}
-      {showHidden &&
-        hidden.map((a) => (
-          <div key={a.id}>
-            <AssetCard a={a} p={p}>
-              {(close) => (
-                <MenuItem close={close} onSelect={() => void setHidden(a, false)}>
-                  Hiện lại
-                </MenuItem>
-              )}
-            </AssetCard>
-            <div className="asset-delete">
-              <DeleteButton a={a} onDone={p.onChanged} onError={p.onError} />
+      {showHidden && (
+        <div className="asset-grid">
+          {hidden.map((a) => (
+            <div key={a.id}>
+              <AssetCard a={a} p={p}>
+                {(close) => (
+                  <MenuItem close={close} onSelect={() => void setHidden(a, false)}>
+                    Hiện lại
+                  </MenuItem>
+                )}
+              </AssetCard>
+              <div className="asset-delete">
+                <DeleteButton a={a} onDone={p.onChanged} onError={p.onError} />
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
+      )}
     </aside>
   );
 }

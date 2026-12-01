@@ -48,6 +48,8 @@ export function railClick(l: Layout, tab: LeftTab): Pick<Layout, "leftTab" | "li
 
 export const SPLITTER_PX = 6;
 export const MIN = { libW: 180, sideW: 240, tlH: 140, previewW: 320, previewH: 160 };
+/** Side columns never take the preview's room: past these widths they only add empty space. */
+export const MAX = { libW: 480, sideW: 520 };
 export const HEAD_PX = 48; // editor header (approximate; only used to keep the preview visible)
 
 export const STORAGE_KEY = "easy-video.layout.v1";
@@ -64,8 +66,8 @@ export function clampLayout(l: Layout, w: number, h: number): Layout {
   const side = l.sideOpen ? l.sideW : 0;
   const splitters = (l.libOpen ? SPLITTER_PX : 0) + (l.sideOpen ? SPLITTER_PX : 0);
   const room = w - RAIL_PX - MIN.previewW - splitters; // width the two side columns may share
-  let sideW = l.sideOpen ? clamp(side, MIN.sideW, room - (l.libOpen ? MIN.libW : 0)) : l.sideW;
-  let libW = l.libOpen ? clamp(lib, MIN.libW, room - (l.sideOpen ? sideW : 0)) : l.libW;
+  let sideW = l.sideOpen ? clamp(side, MIN.sideW, Math.min(MAX.sideW, room - (l.libOpen ? MIN.libW : 0))) : l.sideW;
+  let libW = l.libOpen ? clamp(lib, MIN.libW, Math.min(MAX.libW, room - (l.sideOpen ? sideW : 0))) : l.libW;
   if (l.sideOpen && l.libOpen && libW + sideW > room) {
     sideW = Math.max(MIN.sideW, room - libW);
     libW = Math.max(MIN.libW, room - sideW);
@@ -102,4 +104,19 @@ export function gridTemplates(l: Layout): { columns: string; rows: string } {
     columns: `${RAIL_PX}px ${lib} minmax(0, 1fr) ${side}`,
     rows: `auto minmax(0, 1fr) ${SPLITTER_PX}px ${l.tlH}px`,
   };
+}
+
+export type LayoutPreset = "default" | "preview" | "timeline";
+export const LAYOUT_PRESETS: readonly { value: LayoutPreset; label: string }[] = [
+  { value: "default", label: "Mặc định" },
+  { value: "preview", label: "Xem trước lớn" },
+  { value: "timeline", label: "Timeline lớn" },
+];
+
+/** The "Bố cục" menu (E5a): panel sizes for a window `h` px high; the open left tab is kept. */
+export function presetLayout(preset: LayoutPreset, l: Layout, h: number): Layout {
+  const base = { ...l, libW: DEFAULT_LAYOUT.libW, sideW: DEFAULT_LAYOUT.sideW, libOpen: true, sideOpen: true };
+  if (preset === "preview") return { ...base, libOpen: false, tlH: Math.round(Math.max(MIN.tlH, h * 0.3)) };
+  if (preset === "timeline") return { ...base, tlH: Math.round(h * 0.55) };
+  return { ...base, tlH: defaultTimelineHeight(h) };
 }

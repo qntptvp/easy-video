@@ -5,8 +5,10 @@ import {
   DEFAULT_LAYOUT,
   defaultTimelineHeight,
   gridTemplates,
+  MAX,
   MIN,
   parseLayout,
+  presetLayout,
   RAIL_PX,
   railClick,
   savedTimelineHeight,
@@ -81,5 +83,23 @@ describe("railClick", () => {
     expect(railClick(DEFAULT_LAYOUT, "captions")).toEqual({ leftTab: "captions", libOpen: true });
     expect(railClick(DEFAULT_LAYOUT, "library")).toEqual({ leftTab: "library", libOpen: false });
     expect(railClick({ ...DEFAULT_LAYOUT, libOpen: false }, "library")).toEqual({ leftTab: "library", libOpen: true });
+  });
+});
+
+describe("layout presets and caps (E5a)", () => {
+  it("never lets a side column grow past its cap", () => {
+    const l = clampLayout({ ...DEFAULT_LAYOUT, sideW: 900, libW: 700 }, 1920, 1080);
+    expect(l.sideW).toBe(MAX.sideW);
+    expect(l.libW).toBe(MAX.libW);
+  });
+
+  it("gives back a usable layout from any saved one", () => {
+    const squashed = { ...DEFAULT_LAYOUT, sideW: 860, tlH: 140, libOpen: false };
+    const d = presetLayout("default", squashed, 730);
+    expect(d).toMatchObject({ libW: DEFAULT_LAYOUT.libW, sideW: DEFAULT_LAYOUT.sideW, libOpen: true, sideOpen: true });
+    expect(d.tlH).toBe(defaultTimelineHeight(730));
+    expect(presetLayout("preview", squashed, 730).libOpen).toBe(false);
+    expect(presetLayout("timeline", squashed, 1000).tlH).toBe(550);
+    expect(presetLayout("default", { ...squashed, leftTab: "captions" }, 730).leftTab).toBe("captions");
   });
 });

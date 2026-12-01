@@ -11,6 +11,7 @@ import {
   Bot,
   X,
   Keyboard,
+  LayoutTemplate,
   PanelRight,
   Maximize,
   Minus,
@@ -67,7 +68,9 @@ import {
   DEFAULT_LAYOUT,
   gridTemplates,
   defaultTimelineHeight,
+  LAYOUT_PRESETS,
   parseLayout,
+  presetLayout,
   railClick,
   savedTimelineHeight,
   STORAGE_KEY,
@@ -133,6 +136,7 @@ const OVERLAY_TRACK = "Lớp phủ";
 type AssetTranscript = { segments: TranscriptSegmentLike[]; language: string | null; model: string };
 
 const VOICE_KEY = "easyvideo.voice"; // the chosen TTS voice (per browser)
+const SAFE_KEY = "easyvideo.safearea"; // show where Shorts buttons and captions cover the picture
 const LOCK_KEY = "easyvideo.lockOrder"; // main-track clip order locked against drags ("0" = unlocked)
 
 export default function Editor({ projectId }: { projectId: string }) {
@@ -228,6 +232,25 @@ export default function Editor({ projectId }: { projectId: string }) {
     },
     [clearSelection],
   );
+
+  // ------------------------------------------------------------ preview guides (per browser)
+  const [safeArea, setSafeArea] = useState(false);
+  useEffect(() => {
+    // read after mount: localStorage does not exist during server rendering
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSafeArea(window.localStorage.getItem(SAFE_KEY) === "1");
+  }, []);
+  const toggleSafeArea = useCallback(() => {
+    setSafeArea((v) => {
+      try {
+        window.localStorage.setItem(SAFE_KEY, v ? "0" : "1");
+      } catch {
+        // not remembered
+      }
+      return !v;
+    });
+  }, []);
+  const stageRef = useRef<HTMLElement>(null);
 
   // ------------------------------------------------------------ panel sizes (per browser)
   const [layout, setLayout] = useState<Layout>(DEFAULT_LAYOUT);
@@ -1124,6 +1147,25 @@ export default function Editor({ projectId }: { projectId: string }) {
             Có dịch vụ không chạy
           </Link>
         )}
+        <Menu
+          label="Bố cục: cỡ các khung của trang dựng"
+          trigger={<LayoutTemplate size={16} aria-hidden="true" />}
+          align="end"
+        >
+          {(close) => (
+            <>
+              {LAYOUT_PRESETS.map((x) => (
+                <MenuItem
+                  key={x.value}
+                  close={close}
+                  onSelect={() => updateLayout(presetLayout(x.value, layout, window.innerHeight))}
+                >
+                  {x.label}
+                </MenuItem>
+              ))}
+            </>
+          )}
+        </Menu>
         <Menu label="Phím tắt" trigger={<Keyboard size={16} aria-hidden="true" />} align="end" popClassName="keys-pop">
           <table className="keys">
             <tbody>
@@ -1275,7 +1317,7 @@ export default function Editor({ projectId }: { projectId: string }) {
         onError={notify}
       />
 
-      <section className="preview">
+      <section className="preview" ref={stageRef}>
         <div
           className={`stage${previewDrop ? " drop-over" : ""}`}
           onClick={clearSelection}
@@ -1308,6 +1350,7 @@ export default function Editor({ projectId }: { projectId: string }) {
             outputHeight={timeline?.output.height ?? 1080}
             fit={outFit}
             videos={mainVideos}
+            safeArea={safeArea}
           >
             <video ref={videoA} playsInline preload="auto" style={videoFit} />
             <video ref={videoB} playsInline preload="auto" style={videoFit} />
@@ -1366,6 +1409,20 @@ export default function Editor({ projectId }: { projectId: string }) {
             {formatMs(playhead)} / {formatMs(duration)}
           </span>
           {!placed.length && <span className="muted">Timeline trống — thêm video từ thư viện bên trái.</span>}
+          <span style={{ flex: 1 }} />
+          {(timeline?.output.height ?? 0) > (timeline?.output.width ?? 0) && (
+            <IconButton
+              icon={<Smartphone size={15} />}
+              label={safeArea ? "Ẩn vùng YouTube Shorts che" : "Hiện vùng YouTube Shorts che (nút, tiêu đề)"}
+              active={safeArea}
+              onClick={toggleSafeArea}
+            />
+          )}
+          <IconButton
+            icon={<Maximize size={15} />}
+            label="Xem toàn màn hình (Esc để thoát)"
+            onClick={() => void stageRef.current?.requestFullscreen?.()}
+          />
         </div>
       </section>
 
