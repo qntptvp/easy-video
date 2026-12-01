@@ -14,6 +14,7 @@ import {
   LayoutTemplate,
   PanelRight,
   Maximize,
+  Minimize,
   Minus,
   PictureInPicture2,
   Plus,
@@ -254,6 +255,13 @@ export default function Editor({ projectId }: { projectId: string }) {
     });
   }, []);
   const stageRef = useRef<HTMLElement>(null);
+  // the full-screen button turns into "exit" in the same place (the play bar is shown full screen)
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    const on = () => setFullscreen(document.fullscreenElement === stageRef.current && !!stageRef.current);
+    document.addEventListener("fullscreenchange", on);
+    return () => document.removeEventListener("fullscreenchange", on);
+  }, []);
 
   // ------------------------------------------------------------ panel sizes (per browser)
   const [layout, setLayout] = useState<Layout>(DEFAULT_LAYOUT);
@@ -1430,9 +1438,10 @@ export default function Editor({ projectId }: { projectId: string }) {
             />
           )}
           <IconButton
-            icon={<Maximize size={15} />}
-            label="Xem toàn màn hình (Esc để thoát)"
-            onClick={() => void stageRef.current?.requestFullscreen?.()}
+            icon={fullscreen ? <Minimize size={15} /> : <Maximize size={15} />}
+            label={fullscreen ? "Thoát toàn màn hình (Esc)" : "Xem toàn màn hình (Esc để thoát)"}
+            active={fullscreen}
+            onClick={() => void (fullscreen ? document.exitFullscreen?.() : stageRef.current?.requestFullscreen?.())}
           />
         </div>
       </section>

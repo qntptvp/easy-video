@@ -453,6 +453,6 @@ Chuyển cảnh giữa hai clip chính (`docs/editor-next-proposal.md` mục A1,
 - Chữ có hoạt ảnh được đặt tự do (`Title.placed`): chữ chưa có vị trí dùng chỗ của mẫu (`TEMPLATE_PLACE`).
 - **Operation** `set_animation {target_id: ttl_… | itm_…, animation_in, animation_out}`: thay cả hai. Mã lỗi `animation_not_supported` khi đặt `pop`/`zoom_in` cho ảnh, hoặc đặt hoạt ảnh cho âm thanh.
 - **Render:**
-  - Chữ dùng thẻ ASS: `ad`, `\move` (chữ trượt cả lúc vào lẫn lúc ra thì chia làm hai dòng, vì ASS chỉ cho một `\move` mỗi dòng), `scx`/`scy` với `	`.
+  - Chữ dùng thẻ ASS: `\fad`, `\move` (chữ trượt cả lúc vào lẫn lúc ra thì chia làm hai dòng, vì ASS chỉ cho một `\move` mỗi dòng), `\fscx`/`\fscy` với `\t`.
   - Ảnh dùng `fade=…:alpha=1` trên luồng ảnh, và biểu thức `x`/`y` theo `t` của `overlay`. Khoảng trượt: cảnh chèn toàn khung trượt cả khung hình; lớp phủ trượt 15% khung.
 - **Xem trước:** cùng các con số (`frontend/lib/animations.ts`).
