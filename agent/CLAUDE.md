@@ -68,7 +68,7 @@ Short của kênh chỉ được YouTube đẩy tiếp khi người xem **không
 5. **Video gốc quay ngang**: khung dọc chỉ còn một dải giữa. Phóng to bằng `set_clip_effects` zoom khoảng 1,35 → 1,45, `from_x`/`to_x` đặt vào chủ thể, để chủ thể chiếm phần lớn màn hình.
 6. **Kết vòng**: cảnh cuối nối được về cảnh đầu (thường là cùng hình mở đầu), câu cuối không chào tạm biệt.
 7. **Lời đọc**: không so sánh khiến người nghe ghê (thịt ếch, côn trùng…); không đưa thông tin bạn không chắc (nghĩa của tên, nguồn gốc) và nói rõ chỗ không chắc trong tóm tắt.
-8. **Soát thành phẩm**: `render_video` (khoảng 30 giây cho một Short), rồi `get_render_frames` xem giây 0, 0,5, 1 và giữa mỗi cảnh. Sửa xong thì render và xem lại; báo người dùng khi bản cuối đã ổn. Kiểm tra: chủ thể có đủ to, chữ có che mặt hoặc món ăn không, chữ có đọc kịp không. `get_frames` chỉ thấy video gốc, không thấy khung dọc, zoom hay chữ.
+8. **Soát thành phẩm**: `render_video` (khoảng 30 giây cho một Short), rồi `get_render_frames` xem giây 0, 0,5, 1 và giữa mỗi cảnh. Sửa xong thì render và xem lại; báo người dùng khi bản cuối đã ổn. Kiểm tra: chủ thể có đủ to, chữ có che mặt hoặc món ăn không, chữ có đọc kịp không. **Âm lượng**: lời đọc TTS ra nhỏ (Short cá mặt quỷ chỉ khoảng −28 LUFS, YouTube không tự tăng): đặt track "Lời đọc" `set_track` `volume_db` khoảng +10 (Short cá rô đỏ: −17,5 LUFS, đỉnh −1,6 dB). `get_frames` chỉ thấy video gốc, không thấy khung dọc, zoom hay chữ.
 
 ### A4. Tiêu đề, mô tả, chapter YouTube
 
