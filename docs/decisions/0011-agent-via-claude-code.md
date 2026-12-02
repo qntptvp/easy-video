@@ -29,7 +29,7 @@ Claude Code vốn có quyền chạy lệnh và đọc/ghi file. `scripts\agent.
 
 - `backend/app/agent/mcp_server.py`, thư viện `mcp` 2.3.0, chạy qua stdio.
 - Gọi **REST API** như editor, với header `X-Actor: agent`. Kiểm tra dữ liệu, phiên bản, hoàn tác đều dùng chung một đường. Phiên bản do agent tạo có `actor = "agent"`.
-- Không có tool render, tải lên, xoá file, hay thay cả timeline.
+- Không có tool tải lên, xoá file, hay thay cả timeline. Render: có từ 2026-12-02, trong giới hạn ở mục cuối.
 - `apply_ops` tối đa 50 thao tác mỗi lần.
 - Từ điển của kênh chỉ được ghi (`add_glossary_lines`) khi người dùng đã đồng ý trong chat.
 
@@ -47,3 +47,15 @@ Từ 2026-11-28 có thể chat với trợ lý ngay trong app (tab Trợ lý, c�
 
 - Hết hạn mức Claude Code thì chỉ mất trợ lý. Editor vẫn dùng tay đầy đủ (nguyên tắc 5, 6).
 - Muốn chuyển sang P1 (API key, có nút trên giao diện) sau này: giữ nguyên các tool, chỉ thay "ai gọi tool".
+
+## Bổ sung 2026-12-02: trợ lý được render
+
+Chủ kênh duyệt, để trợ lý tự soát Short trước khi báo xong (sửa → render → xem khung hình → sửa tiếp):
+
+- Tool `render_video` gọi `POST /api/projects/{id}/renders` với `X-Actor: agent` rồi đợi tối đa 4 phút. `get_render_frames` xem khung hình bản render mới nhất (`GET /api/projects/{id}/renders/latest/frame`): khung dọc, zoom, chữ, phụ đề, đúng như người xem thấy.
+- API áp 4 giới hạn khi người gọi là trợ lý:
+  1. Mỗi project chỉ một bản render đang chờ hoặc đang chạy (409).
+  2. Phiên bản đã có bản render, của ai cũng vậy: trả lại bản đó, không render lại.
+  3. Chỉ video dưới 3 phút (422). Dài hơn thì trợ lý hỏi chủ kênh, chủ kênh bấm Xuất video.
+  4. Khi bản mới xong, các bản render cũ **do trợ lý tạo** của project đó bị xoá file, trừ bản còn bản nháp đăng YouTube hoặc Short trong kế hoạch đang dùng (`renders.in_use`). Bản do chủ kênh render không bao giờ bị đụng.
+- Render không gửi gì lên YouTube; đăng vẫn chỉ do chủ kênh bấm.

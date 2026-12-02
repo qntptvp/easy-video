@@ -894,6 +894,7 @@
           "projects"
         ],
         "summary": "Create Render",
+        "description": "Render a version to MP4 (a gpu job). The agent (owner's decision 2026-12-02,\ndocs/decisions/0011): one render at a time per project, a version already rendered gives\nthat render back, only videos under 3 minutes; its older renders are removed when the new\none is done (app.jobs.handlers.render).",
         "operationId": "create_render",
         "parameters": [
           {
@@ -905,6 +906,22 @@
               "format": "uuid",
               "title": "Project Id"
             }
+          },
+          {
+            "name": "x-actor",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "enum": [
+                "user",
+                "agent"
+              ],
+              "type": "string",
+              "description": "`agent` from the agent's MCP server",
+              "default": "user",
+              "title": "X-Actor"
+            },
+            "description": "`agent` from the agent's MCP server"
           }
         ],
         "requestBody": {
@@ -935,15 +952,11 @@
               }
             }
           },
+          "409": {
+            "description": "Conflict"
+          },
           "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
+            "description": "Unprocessable Entity"
           }
         }
       }

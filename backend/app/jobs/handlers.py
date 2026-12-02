@@ -152,6 +152,29 @@ async def ingest_asset_failed(ctx: JobContext, error: str) -> None:
 # ------------------------------------------------------------------ render
 
 
+async def _drop_older_agent_renders(ctx: JobContext, project_id: uuid.UUID) -> int:
+    """The agent's own earlier renders of this project go once its new one is done, unless a
+    YouTube draft or a planned Short still needs them; the owner's renders are never touched."""
+    from app.services import renders  # imports this module
+
+    n = 0
+    async with ctx.sessionmaker() as session:
+        old = await session.scalars(select(Job).where(
+            Job.project_id == project_id, Job.kind == "render", Job.status == "succeeded",
+            Job.id != ctx.job_id))  # fmt: skip
+        for job in list(old):
+            if (job.payload or {}).get("actor") != "agent" or (job.result or {}).get(
+                "file_deleted"
+            ):
+                continue
+            try:
+                await renders.delete_output(session, ctx.settings, job)
+                n += 1
+            except (renders.RenderInUse, LookupError):
+                continue
+    return n
+
+
 async def render(ctx: JobContext) -> dict[str, Any]:
     s = ctx.settings
     project_id = uuid.UUID(ctx.payload["project_id"])
@@ -195,9 +218,15 @@ async def render(ctx: JobContext) -> dict[str, Any]:
         should_cancel=ctx.is_cancelled,
         speech_by_asset=speech_by_asset,
     )
+    removed = (
+        await _drop_older_agent_renders(ctx, project_id)
+        if ctx.payload.get("actor") == "agent"
+        else 0
+    )
     return {
         "output_path": rel_to_data(s, out),
         "version": version,
+        "older_agent_renders_removed": removed,
         "encoder": outcome.encoder,
         "fallback_reason": outcome.fallback_reason,
         "duration_ms": outcome.duration_ms,

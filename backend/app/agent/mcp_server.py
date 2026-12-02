@@ -6,11 +6,13 @@ tools are all it can do. They call the REST API like the editor does (`X-Actor: 
 same validation applies and every edit is an ordinary, undoable version. Every call is logged
 in `agent_actions` (CLAUDE.md §4.7).
 
-Not here on purpose: render, upload, deleting files, replacing a whole timeline (§4, §12).
+Not here on purpose: upload, deleting files, replacing a whole timeline (§4, §12). Render: only
+within the limits the API applies to the agent (owner's decision 2026-12-02, decision 0011).
 
 Run by hand: `uv run python -m app.agent.mcp_server` (needs the API on EASYVIDEO_API_URL).
 """
 
+import asyncio
 import contextlib
 import json
 import os
@@ -32,6 +34,7 @@ from app.schemas.timeline import Timeline
 API_URL = os.environ.get("EASYVIDEO_API_URL", "http://127.0.0.1:8000")
 MAX_OPS = 50  # per apply_ops call: big edits are split, so each step stays reviewable
 MAX_LIST = 400  # lines/captions returned at once
+RENDER_WAIT_S = 240  # render_video waits this long, then says to call again
 MAX_FRAMES = 12  # pictures per get_frames call (each costs the model ~300 tokens at 512 px)
 
 INSTRUCTIONS = """\
@@ -286,6 +289,39 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
         return await logged("get_frames", params, run, project_id=project_id)
 
     @server.tool()
+    async def render_video(project_id: str, summary: str) -> dict[str, Any]:
+        """Render the project's current version to MP4 and wait for it (a Short: about 30 s),
+        then look at it with get_render_frames. Limits: videos under 3 minutes only (longer:
+        ask the owner, who presses Xuất video); one render at a time per project (a running one
+        is waited for); a version already rendered gives that render back. Your older renders
+        of the project are removed when the new one is done. Nothing is uploaded."""
+
+        async def run() -> dict[str, Any]:
+            q = {"project_id": project_id, "kind": "render", "limit": 5}
+            jobs = await api.call("GET", "/api/jobs", params=q)
+            busy = next((j for j in jobs if j["status"] in ("queued", "running")), None)
+            job = busy or await api.call("POST", f"/api/projects/{project_id}/renders", json={})
+            for _ in range(RENDER_WAIT_S // 2):
+                if job["status"] in ("succeeded", "failed", "cancelled"):
+                    break
+                await asyncio.sleep(2)
+                job = await api.call("GET", f"/api/jobs/{job['id']}")
+            res = job.get("result") or {}
+            out: dict[str, Any] = {"job_id": job["id"], "status": job["status"],
+                                   "version": res.get("version"),
+                                   "duration_ms": res.get("duration_ms")}  # fmt: skip
+            if busy:
+                out["note"] = "đã có bản render đang chạy: đợi bản đó (có thể là phiên bản cũ)"
+            if job["status"] == "failed":
+                out["error"] = job.get("error")
+            elif job["status"] != "succeeded":
+                out["note"] = "chưa xong: gọi lại render_video sau ít phút để đợi tiếp"
+            return out
+
+        return await logged("render_video", {"project_id": project_id}, run,
+                            project_id=project_id, summary=summary)  # fmt: skip
+
+    @server.tool()
     async def get_render_frames(
         project_id: str, times_ms: list[int], width: int = 360
     ) -> list[TextContent | Image]:
@@ -293,7 +329,7 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
         call): what viewers will see, with the vertical framing, zoom, effects, b-roll, texts
         and captions. Use it to check a Short before saying it is done (first second, size of
         the subject, text over faces or food). Says when the render is older than the
-        timeline: then ask the user to press Xuất video again (you cannot render)."""
+        timeline: then render_video again (or, over 3 minutes, ask the owner)."""
         params = {"project_id": project_id, "times_ms": times_ms, "width": width}
 
         async def run() -> list[TextContent | Image]:

@@ -438,17 +438,43 @@ async def list_versions(project_id: uuid.UUID, session: Session) -> list[Timelin
 # ---------------------------------------------------------------- render
 
 
-@router.post("/{project_id}/renders", response_model=JobOut, status_code=202)
+AGENT_RENDER_MAX_MS = 180_000  # longer videos: the agent asks the owner first
+
+
+@router.post("/{project_id}/renders", response_model=JobOut, status_code=202,
+             responses={409: {}, 422: {}})  # fmt: skip
 async def create_render(
-    project_id: uuid.UUID, session: Session, body: RenderCreate | None = None
+    project_id: uuid.UUID, session: Session, actor: Actor, body: RenderCreate | None = None
 ) -> Job:
+    """Render a version to MP4 (a gpu job). The agent (owner's decision 2026-12-02,
+    docs/decisions/0011): one render at a time per project, a version already rendered gives
+    that render back, only videos under 3 minutes; its older renders are removed when the new
+    one is done (app.jobs.handlers.render)."""
     p = await _project(session, project_id)
     version = body.version if body and body.version else p.head_version
-    if await session.get(TimelineVersion, (project_id, version)) is None:
+    row = await session.get(TimelineVersion, (project_id, version))
+    if row is None:
         raise HTTPException(404, f"version {version} not found")
+    if actor == "agent":
+        renders_ = list(await session.scalars(
+            select(Job).where(Job.project_id == project_id, Job.kind == "render")
+            .order_by(Job.created_at.desc())))  # fmt: skip
+        if busy := next((j for j in renders_ if j.status in ("queued", "running")), None):
+            raise HTTPException(
+                409, f"đang có bản render chờ hoặc đang chạy ({busy.id}): đợi nó xong"
+            )
+        same = next((j for j in renders_ if j.status == "succeeded" and j.result
+                     and j.result.get("version") == version
+                     and not j.result.get("file_deleted")), None)  # fmt: skip
+        if same is not None:
+            return same
+        length = (await _timeline_at(session, project_id, version))[1].duration_ms
+        if length > AGENT_RENDER_MAX_MS:
+            raise HTTPException(422, f"video dài {length // 1000} giây (trên 3 phút): hỏi chủ kênh "
+                                     "trước, rồi nhờ họ bấm Xuất video")  # fmt: skip
     job = new_job(
         "render",
-        {"project_id": str(project_id), "version": version},
+        {"project_id": str(project_id), "version": version, "actor": actor},
         project_id=project_id,
         max_attempts=1,
     )

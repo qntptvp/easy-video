@@ -285,7 +285,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create Render */
+        /**
+         * Create Render
+         * @description Render a version to MP4 (a gpu job). The agent (owner's decision 2026-12-02,
+         *     docs/decisions/0011): one render at a time per project, a version already rendered gives
+         *     that render back, only videos under 3 minutes; its older renders are removed when the new
+         *     one is done (app.jobs.handlers.render).
+         */
         post: operations["create_render"];
         delete?: never;
         options?: never;
@@ -5619,7 +5625,10 @@ export interface operations {
     create_render: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description `agent` from the agent's MCP server */
+                "x-actor"?: "user" | "agent";
+            };
             path: {
                 project_id: string;
             };
@@ -5640,14 +5649,19 @@ export interface operations {
                     "application/json": components["schemas"]["JobOut"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
+                content?: never;
             };
         };
     };
