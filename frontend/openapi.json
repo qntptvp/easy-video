@@ -688,6 +688,71 @@
         }
       }
     },
+    "/api/projects/{project_id}/renders/latest/frame": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Render Frame Route",
+        "description": "A JPEG of the project's latest finished render at t_ms: the finished picture (texts,\ncaptions, effects included). Headers X-Render-Version and X-Head-Version tell whether the\nrender is older than the timeline.",
+        "operationId": "render_frame_route",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "t_ms",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "title": "T Ms"
+            }
+          },
+          {
+            "name": "width",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1280,
+              "minimum": 160,
+              "default": 512,
+              "title": "Width"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "404": {
+            "description": "no render or picture"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{project_id}/thumbnail-preview": {
       "post": {
         "tags": [

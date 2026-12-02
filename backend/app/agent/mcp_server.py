@@ -286,6 +286,40 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
         return await logged("get_frames", params, run, project_id=project_id)
 
     @server.tool()
+    async def get_render_frames(
+        project_id: str, times_ms: list[int], width: int = 360
+    ) -> list[TextContent | Image]:
+        """Pictures of the project's LATEST FINISHED RENDER at the given times (at most 12 per
+        call): what viewers will see, with the vertical framing, zoom, effects, b-roll, texts
+        and captions. Use it to check a Short before saying it is done (first second, size of
+        the subject, text over faces or food). Says when the render is older than the
+        timeline: then ask the user to press Xuất video again (you cannot render)."""
+        params = {"project_id": project_id, "times_ms": times_ms, "width": width}
+
+        async def run() -> list[TextContent | Image]:
+            if not times_ms:
+                raise ToolError("times_ms is empty")
+            if len(times_ms) > MAX_FRAMES:
+                raise ToolError(f"at most {MAX_FRAMES} frames per call; split the request")
+            out: list[TextContent | Image] = []
+            for t in times_ms:
+                r = await client.get(f"/api/projects/{project_id}/renders/latest/frame",
+                                     params={"t_ms": t, "width": width})  # fmt: skip
+                if r.status_code != 200:
+                    out.append(TextContent(type="text", text=f"{_ms(t)}: {_detail(r)}"))
+                    continue
+                if not out:
+                    rv, hv = r.headers.get("x-render-version"), r.headers.get("x-head-version")
+                    old = f", CŨ HƠN timeline (phiên bản {hv}): chưa có các sửa sau đó"
+                    note = f"Bản render phiên bản {rv}" + ("" if rv == hv else old)
+                    out.append(TextContent(type="text", text=note))
+                out.append(TextContent(type="text", text=f"Bản render lúc {_ms(t)} ({t} ms):"))
+                out.append(Image(data=r.content, format="jpeg"))
+            return out
+
+        return await logged("get_render_frames", params, run, project_id=project_id)
+
+    @server.tool()
     async def get_captions(
         project_id: str, start_ms: int | None = None, end_ms: int | None = None
     ) -> dict[str, Any]:

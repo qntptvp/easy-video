@@ -124,3 +124,33 @@ async def test_agent_sees_scenes_and_frames(client: httpx.AsyncClient) -> None:
     assert r.status_code == 422
     log = (await client.get("/api/agent-actions", params={"project_id": pid})).json()
     assert {x["tool"] for x in log} >= {"get_scenes", "get_frames"}
+
+
+@pytest.mark.db
+async def test_agent_sees_the_finished_render(client: httpx.AsyncClient) -> None:
+    from tests.test_renders import _render
+
+    pid = (await client.post("/api/projects", json={"name": "Đã render"})).json()["id"]
+    server = build_server(client, session_id="render-frames")
+    res = await server.call_tool("get_render_frames", {"project_id": pid, "times_ms": [500]})
+    assert "no finished render" in res.content[0].text  # nothing rendered yet
+
+    await _render(pid)  # red 0-1 s, blue 1-2 s, made at version 1
+    res = await server.call_tool("get_render_frames",
+                                 {"project_id": pid, "times_ms": [500, 1500, 9000]})  # fmt: skip
+    assert not res.is_error
+    assert [c.type for c in res.content] == ["text", "text", "image", "text", "image", "text"]
+    assert "phiên bản 1" in res.content[0].text and "CŨ HƠN" not in res.content[0].text
+    imgs: list[Any] = [c for c in res.content if c.type == "image"]
+    red, blue = (_rgb(base64.b64decode(i.data)) for i in imgs)
+    assert red[0] > 200 and red[2] < 60 and blue[2] > 200 and blue[0] < 60
+    assert "2000 ms long" in res.content[5].text
+
+    # the timeline moved on: the agent is told the render is old
+    ins = [{"op": "set_output", "fit": "cover"}]
+    await server.call_tool("apply_ops", {"project_id": pid, "base_version": 1, "ops": ins,
+                                         "summary": "Đổi khung"})  # fmt: skip
+    res = await server.call_tool("get_render_frames", {"project_id": pid, "times_ms": [0]})
+    assert "CŨ HƠN timeline (phiên bản 2)" in res.content[0].text
+    with pytest.raises(ToolError, match="at most"):
+        await server.call_tool("get_render_frames", {"project_id": pid, "times_ms": [0] * 13})

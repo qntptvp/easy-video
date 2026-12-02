@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.actor import Actor
 from app.config import get_settings
 from app.db import get_session, get_sessionmaker
+from app.jobs.handlers import from_data
 from app.jobs.queue import new_job
 from app.models import (
     AgentAction,
@@ -317,6 +318,39 @@ async def timeline_frame_route(
     except frames.FrameError as e:
         raise HTTPException(404, str(e)) from e
     return FileResponse(path, media_type="image/jpeg")
+
+
+@router.get(
+    "/{project_id}/renders/latest/frame",
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}}}, 404: {"description": "no render or picture"}},
+)
+async def render_frame_route(
+    project_id: uuid.UUID,
+    session: Session,
+    t_ms: Annotated[int, Query(ge=0)],
+    width: Annotated[int, Query(ge=frames.MIN_WIDTH, le=frames.MAX_WIDTH)] = 512,
+) -> Response:
+    """A JPEG of the project's latest finished render at t_ms: the finished picture (texts,
+    captions, effects included). Headers X-Render-Version and X-Head-Version tell whether the
+    render is older than the timeline."""
+    p = await _project(session, project_id)
+    job = await session.scalar(
+        select(Job)
+        .where(Job.project_id == project_id, Job.kind == "render", Job.status == "succeeded")
+        .order_by(Job.created_at.desc())
+        .limit(1)
+    )
+    if job is None or not job.result or not job.result.get("output_path"):
+        raise HTTPException(404, "no finished render yet")
+    path = from_data(get_settings(), job.result["output_path"])
+    try:
+        jpeg = await frames.render_frame(path, int(job.result.get("duration_ms") or 0), t_ms, width)
+    except frames.FrameError as e:
+        raise HTTPException(404, str(e)) from e
+    headers = {"X-Render-Version": str(job.result.get("version", "")),
+               "X-Head-Version": str(p.head_version)}  # fmt: skip
+    return Response(jpeg, media_type="image/jpeg", headers=headers)
 
 
 @router.post(

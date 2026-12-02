@@ -74,3 +74,25 @@ async def timeline_frame(session: AsyncSession, tl: Timeline, t_ms: int, width: 
         await asyncio.to_thread(_extract, s.ffmpeg_bin, proxy, dst, None if still else src_ms,
                                 width)  # fmt: skip
     return dst
+
+
+def _extract_bytes(ffmpeg: str, src: Path, at_ms: int, width: int) -> bytes:
+    cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-ss", f"{at_ms / 1000:.3f}",
+           "-i", str(src), "-map", "0:v:0", "-an", "-vf", f"scale={width}:-2",
+           "-frames:v", "1", "-q:v", "4", "-f", "image2pipe", "-vcodec", "mjpeg", "-"]  # fmt: skip
+    r = subprocess.run(cmd, capture_output=True, timeout=60, check=False)
+    if r.returncode != 0 or not r.stdout:
+        raise FrameError(f"ffmpeg failed: {r.stderr.decode(errors='replace').strip()[-300:]}")
+    return r.stdout
+
+
+async def render_frame(render: Path, duration_ms: int, t_ms: int, width: int) -> bytes:
+    """A JPEG of a finished render at t_ms: what viewers see (fit, effects, b-roll, overlays,
+    titles and captions included), unlike timeline_frame."""
+    if not render.is_file():
+        raise FrameError("the render file is missing (deleted?)")
+    if t_ms > duration_ms:
+        raise FrameError(f"the render is {duration_ms} ms long")
+    width = max(MIN_WIDTH, min(MAX_WIDTH, width)) // 2 * 2
+    at = min(t_ms, max(0, duration_ms - 50))  # the very end: the last frame
+    return await asyncio.to_thread(_extract_bytes, get_settings().ffmpeg_bin, render, at, width)

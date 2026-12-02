@@ -196,6 +196,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/renders/latest/frame": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Render Frame Route
+         * @description A JPEG of the project's latest finished render at t_ms: the finished picture (texts,
+         *     captions, effects included). Headers X-Render-Version and X-Head-Version tell whether the
+         *     render is older than the timeline.
+         */
+        get: operations["render_frame_route"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project_id}/thumbnail-preview": {
         parameters: {
             query?: never;
@@ -5440,6 +5462,47 @@ export interface operations {
                 };
             };
             /** @description no picture there */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    render_frame_route: {
+        parameters: {
+            query: {
+                t_ms: number;
+                width?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description no render or picture */
             404: {
                 headers: {
                     [name: string]: unknown;

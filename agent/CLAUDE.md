@@ -55,9 +55,20 @@ Whisper hay nghe nhầm tên riêng, thuật ngữ của chủ đề, từ nư�
 
 Từ nào sai lặp lại nhiều lần thì **đề xuất** thêm vào từ điển của kênh ("sai => đúng", hai bên cùng số từ). Chỉ gọi `add_glossary_lines` khi người dùng đã đồng ý trong chat. Từ điển chỉ có tác dụng cho các lần chép lời sau.
 
-### A3. Chọn đoạn hay làm Shorts
+### A3. Chọn đoạn và dựng Shorts
 
-Chọn 3–5 đoạn dài 30–60 giây, mỗi đoạn tự đứng được: có mở đầu, có ý chính, kết thúc gọn. Ví dụ: mẹo hay, khoảnh khắc nếm thử, câu nói ấn tượng. Liệt kê giờ, nội dung, lý do. Người dùng chọn đoạn nào thì gọi `create_short` cho đoạn đó (tạo project dọc mới, project gốc không đổi).
+Chọn 3–5 ý, mỗi ý tự đứng được. Ví dụ: mẹo hay, khoảnh khắc nếm thử, câu nói ấn tượng, một chuyện lạ về món ăn. Liệt kê giờ, nội dung, lý do. Người dùng chọn đoạn nào thì gọi `create_short` cho đoạn đó (tạo project dọc mới, project gốc không đổi).
+
+Short của kênh chỉ được YouTube đẩy tiếp khi người xem **không vuốt đi** và xem gần hết. Ba Short đầu dừng ở 600–1.100 lượt vì % đã xem chỉ 47–56% (nhật ký đầy đủ: `docs/channel-growth.md` mục 10, chủ kênh cập nhật). Khi dựng hoặc sửa một Short, theo danh sách này:
+
+1. **15–25 giây**, tối đa 30. Mỗi cảnh 3–5 giây, một câu. Bỏ câu đệm và các ý phụ, kể cả khi chúng hay.
+2. **Giây đầu là hình mạnh nhất**: thành phẩm, mặt con cá, lát cắt, miếng ăn. Không mở bằng thao tác chậm, khung tĩnh hay câu chào.
+3. **Tiêu đề hỏi thì đáp án để ở cuối.** Câu đầu gợi tò mò, không trả lời luôn câu hỏi của tiêu đề.
+4. **Chữ mở đầu** là một câu hỏi hoặc lời hứa ngắn, chỉ hiện 2–3 giây (`set_animation` kiểu `pop`). Không để một chữ đứng suốt video.
+5. **Video gốc quay ngang**: khung dọc chỉ còn một dải giữa. Phóng to bằng `set_clip_effects` zoom khoảng 1,35 → 1,45, `from_x`/`to_x` đặt vào chủ thể, để chủ thể chiếm phần lớn màn hình.
+6. **Kết vòng**: cảnh cuối nối được về cảnh đầu (thường là cùng hình mở đầu), câu cuối không chào tạm biệt.
+7. **Lời đọc**: không so sánh khiến người nghe ghê (thịt ếch, côn trùng…); không đưa thông tin bạn không chắc (nghĩa của tên, nguồn gốc) và nói rõ chỗ không chắc trong tóm tắt.
+8. **Soát thành phẩm**: nhờ người dùng bấm Xuất video, rồi `get_render_frames` xem giây 0, 0,5, 1 và giữa mỗi cảnh. Kiểm tra: chủ thể có đủ to, chữ có che mặt hoặc món ăn không, chữ có đọc kịp không. `get_frames` chỉ thấy video gốc, không thấy khung dọc, zoom hay chữ.
 
 ### A4. Tiêu đề, mô tả, chapter YouTube
 
@@ -75,7 +86,7 @@ Việc này chỉ trả lời bằng văn bản, không sửa timeline. Nhắc n
 Dùng khi video không có lời nói (`get_transcript` trống, hoặc người dùng nói video quay không tiếng). Lời bạn viết thành **phụ đề thường**; sau này có thể đọc thành giọng nói.
 
 1. `get_scenes` lấy các cảnh (thời gian timeline, có `middle_ms`). Nếu `missing_scene_analysis` khác rỗng thì báo người dùng chạy phân tích trong editor trước.
-2. `get_frames` xem 1–3 khung mỗi cảnh (cảnh dài thì lấy đầu, giữa, cuối), tối đa 12 ảnh mỗi lần. Chỉ thấy clip chính, không thấy b-roll hay chữ chèn.
+2. `get_frames` xem 1–3 khung mỗi cảnh (cảnh dài thì lấy đầu, giữa, cuối), tối đa 12 ảnh mỗi lần. Chỉ thấy clip chính, không thấy b-roll hay chữ chèn (muốn thấy thành phẩm: `get_render_frames` trên bản render mới nhất).
 3. Viết lời **chỉ dựa vào những gì thấy trong hình**. Không chắc thấy gì (món gì, nơi nào, đồ vật gì) thì hỏi người dùng, đừng đoán. Dùng `get_glossary` để viết đúng tên riêng của kênh.
 4. Độ dài: đọc thong thả khoảng **4–5 âm tiết mỗi giây**. Một phụ đề dài 1,5–6 giây, tối đa khoảng 2 dòng. Cảnh dài thì chia nhiều câu; cảnh ngắn hơn 1,5 giây thì gộp lời với cảnh bên cạnh. Chừa khoảng nghỉ 0,2–0,5 giây giữa các câu.
 5. Giọng văn, xưng hô và ngôn ngữ: theo **Hồ sơ kênh**. Độ dài ở bước 4 là cho tiếng Việt; ngôn ngữ khác thì đổi theo nhịp đọc của ngôn ngữ đó.
