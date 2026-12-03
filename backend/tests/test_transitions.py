@@ -12,6 +12,7 @@ from app.render.plan import RenderSource, chunk_ranges, clip_frames, frame_bound
 from app.render.runner import render_timeline
 from app.schemas.operations import CutRange, SetTransition, SplitClip, TrimClip
 from app.schemas.timeline import (
+    SCHEMA_VERSION,
     AssetRef,
     Clip,
     MainTrack,
@@ -91,10 +92,10 @@ def test_chunks_never_split_a_transition() -> None:
     assert chunk_ranges(5, 2) == [range(0, 2), range(2, 4), range(4, 5)]
 
 
-def test_v6_timeline_loads_as_v7() -> None:
+def test_v6_timeline_loads_as_current() -> None:
     data = _tl(_clip(1, 0, 2000)).model_dump(mode="json")
     data["schema_version"] = 6
-    assert load_timeline(data).schema_version == 7
+    assert load_timeline(data).schema_version == SCHEMA_VERSION
 
 
 needs_ffmpeg = pytest.mark.skipif(not (FFMPEG and FFPROBE), reason="ffmpeg not on PATH")

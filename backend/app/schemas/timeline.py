@@ -1,4 +1,4 @@
-"""Timeline schema v7 — see docs/timeline-schema.md.
+"""Timeline schema v8 — see docs/timeline-schema.md.
 
 All times are integer milliseconds. The main track is magnetic: a clip starts where the
 clip before it ends, minus the length of its transition (v7: the two overlap while it runs).
@@ -9,7 +9,7 @@ from typing import Annotated, Final, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-SCHEMA_VERSION: Final = 7
+SCHEMA_VERSION: Final = 8
 
 AssetId = Annotated[str, Field(pattern=r"^ast_[A-Za-z0-9]{4,32}$")]
 ClipId = Annotated[str, Field(pattern=r"^clp_[A-Za-z0-9]{4,32}$")]
@@ -373,6 +373,9 @@ class Title(_Frozen):
     y: float | None = Field(default=None, ge=-0.5, le=1.5)
     rotation: Rotation = 0
     size: int | None = Field(default=None, ge=8, le=600, description="Font size at 1080p")
+    # v8: width of the text box in frame-width fractions, centred on x; the text wraps inside
+    # it (preview and render alike). None = wraps at the frame edge (texts saved before v8).
+    width: float | None = Field(default=None, ge=0.05, le=1)
     opacity: float = Field(default=1.0, ge=0.05, le=1)
     # v5: own look; None = the template's built-in look (as before v5)
     style: TitleStyle | None = None
@@ -388,6 +391,7 @@ class Title(_Frozen):
             or self.y is not None
             or self.rotation != 0
             or (self.size is not None)
+            or self.width is not None
             or self.opacity != 1
             or self.animation_in is not None  # moving needs a position (the template's place)
             or self.animation_out is not None
@@ -397,6 +401,12 @@ class Title(_Frozen):
 # where a template's text sits when it is placed freely (and its default size at 1080p)
 TEMPLATE_PLACE: Final = {"title": (0.5, 0.5, 100), "lower_third": (0.25, 0.8, 54),
                          "label": (0.12, 0.07, 38)}  # fmt: skip
+
+
+def default_title_width(x: float) -> float:
+    """Width of a new text box centred at x: 90% of the frame, less when it would cross an edge."""
+    room = 2 * min(x, 1 - x)
+    return round(min(0.9, room) if room >= 0.2 else 0.9, 3)
 
 
 class PlacedClip(_Frozen):
@@ -409,7 +419,7 @@ class PlacedClip(_Frozen):
 
 
 class Timeline(_Frozen):
-    schema_version: Literal[7] = 7
+    schema_version: Literal[8] = 8
     output: OutputSettings = DEFAULT_OUTPUT
     assets: dict[AssetId, AssetRef] = Field(default_factory=dict)
     main: MainTrack = MainTrack()

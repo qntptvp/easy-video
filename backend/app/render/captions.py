@@ -30,6 +30,7 @@ class TitleEvent:
     y: float | None = None
     rotation: float = 0
     size: int | None = None
+    width: float | None = None  # v8: text box width (frame fractions); None = the frame's
     opacity: float = 1.0
     style: TitleStyle | None = None  # v5: own look (None = the template's)
     animation_in: Animation | None = None  # v7 (E5d)
@@ -50,7 +51,7 @@ def title_events(tl: Timeline) -> list[TitleEvent]:
                     s, e, t.template, t.text, t.subtitle,
                     x=dx if t.x is None else t.x, y=dy if t.y is None else t.y,
                     rotation=t.rotation, size=dsize if t.size is None else t.size,
-                    opacity=t.opacity, style=t.style,
+                    width=t.width, opacity=t.opacity, style=t.style,
                     animation_in=t.animation_in, animation_out=t.animation_out,
                 ))  # fmt: skip
             else:
@@ -261,7 +262,9 @@ def _title_text(
         if aout is not None and aout.kind in SCALE_FROM:
             sc = SCALE_FROM[aout.kind]
             motion += f"\\t({span - b},{span},\\fscx{sc}\\fscy{sc})"
-        tags = (f"\\an5{pos}"
+        # a box width wraps greedily, like the browser's preview (WrapStyle 0 balances lines)
+        wrap = "\\q1" if ev.width is not None else ""
+        tags = (f"\\an5{wrap}{pos}"
                 f"\\frz{-ev.rotation:.2f}\\fs{max(1, round(size * k))}{motion}")  # fmt: skip
         if alpha and ev.style is None:  # own look: the opacity is in its colours
             tags += f"\\alpha&H{alpha:02X}&"
@@ -330,6 +333,8 @@ def to_ass(
         lines.append(f"Dialogue: 0,{when},Default,,0,0,0,,{text}")
     for n, tev in enumerate(titles or []):
         segs = _title_segments(tev, k, width, height)
+        # v8 box width: libass wraps a positioned line at the frame width minus its margins
+        m = 0 if tev.width is None else max(1, round(width * (1 - tev.width) / 2))
         for j, (rel, body) in enumerate(segs):
             s = tev.start_ms + rel - offset_ms
             e = (tev.start_ms + segs[j + 1][0] if j + 1 < len(segs) else tev.end_ms) - offset_ms
@@ -338,9 +343,9 @@ def to_ass(
             when = f"{_ass_time(max(0, s))},{_ass_time(e)}"
             if n in own:
                 for layer, (name, _) in enumerate(own[n], start=1):
-                    lines.append(f"Dialogue: {layer},{when},{name},,0,0,0,,{body}")
+                    lines.append(f"Dialogue: {layer},{when},{name},,{m},{m},0,,{body}")
             else:
-                lines.append(f"Dialogue: 1,{when},{TITLE_STYLE[tev.template]},,0,0,0,,{body}")
+                lines.append(f"Dialogue: 1,{when},{TITLE_STYLE[tev.template]},,{m},{m},0,,{body}")
     return header + "\n".join(lines) + ("\n" if lines else "")
 
 

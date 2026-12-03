@@ -41,7 +41,9 @@ INSTRUCTIONS = """\
 Tools of the easy-video editor. Times are in milliseconds of TIMELINE time unless stated.
 Every edit needs the `base_version` you last read (get_timeline); on a conflict, read again.
 Each edit is one undoable version the user sees in the editor. Always pass a short Vietnamese
-`summary` of what you changed: it is shown to the user and kept in the log."""
+`summary` of what you changed: it is shown to the user and kept in the log.
+When `apply_ops` returns `warnings` (e.g. a text crossing the frame edge), fix them before
+rendering: give the text a box `width` (it wraps inside), a smaller `size`, or move it in."""
 
 _OP_MODELS = {
     get_args(m.model_fields["op"].annotation)[0]: m for m in get_args(get_args(Operation)[0])
@@ -418,8 +420,11 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
             before = await state(project_id)
             st = await api.call("POST", f"/api/projects/{project_id}/timeline/ops",
                                 json={"base_version": base_version, "ops": ops})  # fmt: skip
-            return {"version": st["version"], "duration_ms": st["duration_ms"],
-                    "duration_change_ms": st["duration_ms"] - before["duration_ms"]}  # fmt: skip
+            out = {"version": st["version"], "duration_ms": st["duration_ms"],
+                   "duration_change_ms": st["duration_ms"] - before["duration_ms"]}  # fmt: skip
+            if st.get("warnings"):  # e.g. a text crossing the frame edge: fix it before rendering
+                out["warnings"] = [w["message"] for w in st["warnings"]]
+            return out
 
         return await logged("apply_ops", params, run, project_id=project_id,
                             version_before=base_version, summary=summary)  # fmt: skip

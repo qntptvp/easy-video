@@ -49,6 +49,11 @@ def _v6_to_v7(data: Json) -> Json:
     return data
 
 
+def _v7_to_v8(data: Json) -> Json:
+    """v8 adds Title.width (None = wraps at the frame edge, as in v7): defaults only."""
+    return data
+
+
 MIGRATIONS: dict[int, Callable[[Json], Json]] = {
     1: _v1_to_v2,
     2: _v2_to_v3,
@@ -56,6 +61,7 @@ MIGRATIONS: dict[int, Callable[[Json], Json]] = {
     4: _v4_to_v5,
     5: _v5_to_v6,
     6: _v6_to_v7,
+    7: _v7_to_v8,
 }
 
 

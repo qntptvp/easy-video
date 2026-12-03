@@ -34,6 +34,7 @@ from app.models import (
 )
 from app.operations import OperationError
 from app.operations.planners import timeline_scenes, timeline_transcript
+from app.render.text_fit import title_fit_warnings
 from app.schemas.analysis import SceneAnalysis
 from app.schemas.api import (
     AnalysisMissingOut,
@@ -42,6 +43,7 @@ from app.schemas.api import (
     ConflictOut,
     FillerCutIn,
     JobOut,
+    LayoutWarning,
     NarrateIn,
     NarrationLineOut,
     NarrationOut,
@@ -81,6 +83,10 @@ def _out(state: ts.TimelineState) -> TimelineStateOut:
         can_redo=state.can_redo,
         duration_ms=state.timeline.duration_ms,
         timeline=state.timeline,
+        warnings=[
+            LayoutWarning(target_id=w.target_id, message=w.message)
+            for w in title_fit_warnings(state.timeline)
+        ],
     )
 
 

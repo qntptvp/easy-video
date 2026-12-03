@@ -66,6 +66,7 @@ from app.schemas.timeline import (
     TrackItem,
     Transition,
     clip_spans,
+    default_title_width,
     fit_transitions,
     max_transition_ms,
 )
@@ -1025,11 +1026,13 @@ def _new_title(**fields: object) -> Title:
 def add_title(tl: Timeline, op: AddTitle, ctx: OpContext) -> Timeline:
     # new text is a free element: it starts where the template puts it, and can go anywhere
     dx, dy, dsize = TEMPLATE_PLACE[op.template]
+    x = dx if op.x is None else op.x
     t = _new_title(
         id=ctx.new_id("ttl"), anchor=_anchor_at(tl, op.at_ms), duration_ms=op.duration_ms,
         template=op.template, text=op.text, subtitle=op.subtitle or None,
-        x=dx if op.x is None else op.x, y=dy if op.y is None else op.y,
-        rotation=op.rotation, size=dsize if op.size is None else op.size, style=op.style,
+        x=x, y=dy if op.y is None else op.y, rotation=op.rotation,
+        size=dsize if op.size is None else op.size, style=op.style,
+        width=default_title_width(x) if op.width is None else op.width,
     )  # fmt: skip
     return _rebuild(tl, tl.main.clips, titles=[*tl.titles, t])
 
@@ -1041,7 +1044,7 @@ def set_title(tl: Timeline, op: SetTitle, ctx: OpContext) -> Timeline:
         k: v for k, v in (("text", op.text), ("template", op.template),
                           ("duration_ms", op.duration_ms), ("x", op.x), ("y", op.y),
                           ("rotation", op.rotation), ("size", op.size),
-                          ("opacity", op.opacity)) if v is not None
+                          ("width", op.width), ("opacity", op.opacity)) if v is not None
     }  # fmt: skip
     if op.subtitle is not None:
         update["subtitle"] = op.subtitle or None

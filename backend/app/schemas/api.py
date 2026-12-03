@@ -63,6 +63,11 @@ class ProjectCardOut(ProjectOut):
     views: int | None = Field(default=None, description="From the last channel numbers fetch")
 
 
+class LayoutWarning(BaseModel):
+    target_id: str = Field(description="The element the warning is about (e.g. a text's ttl_ id)")
+    message: str
+
+
 class TimelineStateOut(BaseModel):
     project_id: uuid.UUID
     version: int
@@ -70,6 +75,9 @@ class TimelineStateOut(BaseModel):
     can_redo: bool
     duration_ms: int
     timeline: Timeline
+    warnings: list[LayoutWarning] = Field(
+        default_factory=list, description="Layout problems, e.g. a text crossing the frame edge"
+    )
 
 
 class UndoRedoIn(BaseModel):

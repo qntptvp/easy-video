@@ -105,7 +105,7 @@ def test_ass_template_layout_for_titles_saved_before_free_placement() -> None:
     assert r"Dialogue: 1,0:00:02.00,0:00:05.00,Title,,0,0,0,,{\fad(250,250)}Cá Kinmedai" in ass
     assert r"Lower,,0,0,0,,Kinmedai\N{\fs38\b0}cá hồng mắt vàng" in ass
     # a title stored without x/y (older timeline) keeps that layout
-    legacy = base().titles[0].model_copy(update={"x": None, "y": None, "size": None})
+    legacy = base().titles[0].model_copy(update={"x": None, "y": None, "size": None, "width": None})
     assert not legacy.placed
 
 
@@ -119,7 +119,8 @@ def test_new_titles_are_free_elements() -> None:
     assert (ev.x, ev.y, ev.rotation, ev.size, ev.opacity) == (0.8, 0.1, 30, 60, 0.5)
     ass = to_ass([], CaptionStyle(), 1920, 1080, titles=[ev])
     # centred on (x, y); ASS rotates counter-clockwise, so clockwise 30 = frz -30; half see-through
-    tags = r"{\an5\pos(1536.0,108.0)\frz-30.00\fs60\alpha&H80&\fad(250,250)}"
+    # v8: wrapped greedily inside its box (90% wide: 96 px margins)
+    tags = r"Title,,96,96,0,,{\an5\q1\pos(1536.0,108.0)\frz-30.00\fs60\alpha&H80&\fad(250,250)}"
     assert tags + "Cá Kinmedai" in ass
     with pytest.raises(ValidationError):
         SetTitle(title_id=t0.id, rotation=181)
