@@ -3461,3 +3461,44 @@ button svg {
 .aud-lic.by {
   color: var(--warn);
 }
+
+/* ---------- v8 text box width: side handles, wrapping, frame-edge warning ---------- */
+
+.title-look.boxed,
+.title-own.boxed {
+  white-space: pre-wrap; /* wraps inside the box like the render; long words are not broken */
+}
+
+.free-el-width {
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  height: 22px;
+  margin-top: -11px;
+  background: var(--accent);
+  border: 2px solid #fff;
+  border-radius: 3px;
+  cursor: ew-resize;
+}
+
+.free-el-width.left {
+  left: -7px;
+}
+
+.free-el-width.right {
+  right: -7px;
+}
+
+.free-el.overflow {
+  outline: 2px dashed var(--danger);
+  outline-offset: 2px;
+}
+
+.insp-warn {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--danger);
+  border-radius: 4px;
+  color: var(--danger);
+  font-size: 12px;
+}

@@ -55,6 +55,34 @@ export const SWATCHES = ["#FFFFFF", "#000000", "#FFE600", "#FFD400", "#D62828", 
 
 const cqh = (px1080: number) => `${Math.round((px1080 / 1080) * 100 * 1000) / 1000}cqh`;
 
+/** Arial's (winAscent + winDescent) / unitsPerEm: libass's font size is the line height. */
+const ARIAL_LINE = 2288 / 2048;
+const lineRatio = new Map<string, number>();
+
+/**
+ * CSS font size per ASS font size for `font`. libass sizes a font by its line height
+ * (ascent + descent), the browser by its em, so the same number draws glyphs about 11% smaller
+ * in the render (Arial). The preview multiplies by this to match the render.
+ */
+export function assFontScale(font: string): number {
+  const hit = lineRatio.get(font);
+  if (hit) return 1 / hit;
+  let ratio = ARIAL_LINE;
+  if (typeof document !== "undefined") {
+    const spec = `700 100px "${font}"`;
+    const c = document.createElement("canvas").getContext("2d");
+    if (c) {
+      c.font = spec;
+      const m = c.measureText("Ag");
+      const h = (m.fontBoundingBoxAscent ?? 0) + (m.fontBoundingBoxDescent ?? 0);
+      if (h > 50 && h < 200) ratio = h / 100;
+      // a web font not loaded yet measures as the fallback: measure again next time
+      if (document.fonts?.check?.(spec) !== false) lineRatio.set(font, ratio);
+    }
+  }
+  return 1 / ratio;
+}
+
 /** #RRGGBB + opacity → rgba(). */
 export function rgba(hex: string, opacity: number): string {
   const n = parseInt(hex.slice(1), 16);
@@ -77,7 +105,7 @@ export function titleCss(style: TitleStyleLike, sizePx1080: number): Record<stri
     fontFamily: `"${s.font}", sans-serif`,
     fontWeight: s.bold ? "700" : "400",
     fontStyle: s.italic ? "italic" : "normal",
-    fontSize: cqh(sizePx1080),
+    fontSize: cqh(sizePx1080 * assFontScale(s.font)),
     color: s.color,
     lineHeight: "1.15",
   };

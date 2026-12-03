@@ -81,6 +81,8 @@ type Props = {
   durationMs: number;
   playheadMs: number;
   assets: Map<string, Asset>;
+  /** element id → layout problem (a text crossing the frame edge) */
+  warnings?: Map<string, string>;
   run: Run;
   onDelete: () => void;
   onDeselect: () => void;
@@ -784,7 +786,7 @@ function CaptionProps({
 
 // ---------------------------------------------------------------- text element
 
-function TitleProps({ pt, run, onDelete, onDeselect }: Props & { pt: PlacedTitle }) {
+function TitleProps({ pt, run, warnings, onDelete, onDeselect }: Props & { pt: PlacedTitle }) {
   const t = pt.title;
   const [dx, dy] = TEMPLATE_POS[t.template];
   const x = t.x ?? dx;
@@ -877,6 +879,16 @@ function TitleProps({ pt, run, onDelete, onDeselect }: Props & { pt: PlacedTitle
             onCommit={(v) => set({ size: v })}
           />
           <Field
+            label="Chiều rộng"
+            unit="%"
+            value={pct(t.width ?? 1)}
+            min={5}
+            max={100}
+            decimals={1}
+            hint="Khung chữ, tính theo chiều ngang khung hình; chữ tự xuống dòng trong khung. Kéo hai cạnh bên trên khung hình cũng được."
+            onCommit={(v) => set({ x, y, width: v / 100 })}
+          />
+          <Field
             label="Góc"
             unit="°"
             value={t.rotation ?? 0}
@@ -896,6 +908,14 @@ function TitleProps({ pt, run, onDelete, onDeselect }: Props & { pt: PlacedTitle
           />
         </div>
         {t.x == null && <Readout>Đang ở chỗ mặc định của mẫu. Kéo trên khung hình để đặt chỗ khác.</Readout>}
+        {t.width == null && (
+          <Readout>Chưa có chiều rộng: chữ chỉ xuống dòng ở mép khung hình. Đặt chiều rộng để chữ nằm gọn.</Readout>
+        )}
+        {warnings?.get(t.id) && (
+          <div className="insp-warn" role="status">
+            {warnings.get(t.id)}
+          </div>
+        )}
       </Section>
       <StyleSection pt={pt} run={run} />
     </>

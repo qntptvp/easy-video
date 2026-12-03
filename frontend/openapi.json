@@ -5867,6 +5867,20 @@
             "title": "Size",
             "description": "Default: the template's"
           },
+          "width": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.05
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width",
+            "description": "Text box width in frame-width fractions, centred on x; the text wraps inside it. Default: 0.9, less when x is near an edge"
+          },
           "style": {
             "anyOf": [
               {
@@ -8227,6 +8241,25 @@
           "finished_at"
         ],
         "title": "JobOut"
+      },
+      "LayoutWarning": {
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "title": "Target Id",
+            "description": "The element the warning is about (e.g. a text's ttl_ id)"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_id",
+          "message"
+        ],
+        "title": "LayoutWarning"
       },
       "LogOut": {
         "properties": {
@@ -10620,6 +10653,20 @@
             ],
             "title": "Size"
           },
+          "width": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.05
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width",
+            "description": "Text box width in frame-width fractions, centred on x; the text wraps inside it"
+          },
           "opacity": {
             "anyOf": [
               {
@@ -11310,9 +11357,9 @@
         "properties": {
           "schema_version": {
             "type": "integer",
-            "const": 7,
+            "const": 8,
             "title": "Schema Version",
-            "default": 7
+            "default": 8
           },
           "output": {
             "$ref": "#/components/schemas/OutputSettings",
@@ -11506,6 +11553,14 @@
           },
           "timeline": {
             "$ref": "#/components/schemas/Timeline"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/LayoutWarning"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "description": "Layout problems, e.g. a text crossing the frame edge"
           }
         },
         "type": "object",
@@ -11642,6 +11697,19 @@
             ],
             "title": "Size",
             "description": "Font size at 1080p"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.05
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
           },
           "opacity": {
             "type": "number",

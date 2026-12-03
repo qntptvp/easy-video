@@ -8,7 +8,7 @@ import FreeElement from "./FreeElement";
 
 import { api, type Operation, type Schemas } from "@/lib/api";
 import { formatMs } from "@/lib/timeline-math";
-import { titleCss } from "@/lib/title-style";
+import { assFontScale, titleCss } from "@/lib/title-style";
 
 type Title = Schemas["Title"];
 type Preset = Schemas["TitlePreset"];
@@ -137,6 +137,7 @@ export function TitleOverlay({
   onSelect,
   onContext,
   run,
+  warnings,
 }: {
   titles: PlacedTitle[];
   playheadMs: number;
@@ -144,6 +145,8 @@ export function TitleOverlay({
   onSelect: (id: string) => void;
   onContext?: (id: string, x: number, y: number) => void;
   run: (ops: Operation[]) => Promise<boolean>;
+  /** title id → why it crosses the frame edge (from the backend's check) */
+  warnings?: Map<string, string>;
 }) {
   const shown = titles.filter((t) => t.start <= playheadMs && playheadMs < t.end);
   return (
@@ -157,8 +160,10 @@ export function TitleOverlay({
         const bx = title.x ?? tx;
         const by = title.y ?? ty;
         const size = title.size ?? TEMPLATE_SIZE[title.template];
-        const fontSize = `${(size / 1080) * 100}cqh`;
+        // template looks use Arial; sized like libass (see assFontScale)
+        const fontSize = `${(size * assFontScale("Arial") * 100) / 1080}cqh`;
         const own = title.style ?? null;
+        const boxed = title.width != null ? " boxed" : "";
         return (
           <FreeElement
             key={title.id}
@@ -166,7 +171,11 @@ export function TitleOverlay({
             y={free ? by + anim.dy : null}
             rotation={title.rotation ?? 0}
             opacity={(title.opacity ?? 1) * anim.alpha}
-            className={own ? "title-own" : free ? `title-look ${title.template}` : `title-el ${title.template}`}
+            boxWidth={title.width ?? null}
+            overflow={warnings?.has(title.id) ?? false}
+            className={
+              (own ? "title-own" : free ? `title-look ${title.template}` : `title-el ${title.template}`) + boxed
+            }
             selected={title.id === selectedId}
             onSelect={() => onSelect(title.id)}
             onContextMenu={(e) => onContext?.(title.id, e.clientX, e.clientY)}
@@ -179,6 +188,7 @@ export function TitleOverlay({
                   y: c.y,
                   rotation: c.rotation,
                   size: Math.min(600, Math.max(8, Math.round(size * c.factor))),
+                  ...(c.width !== undefined ? { width: c.width } : {}),
                 } as Operation,
               ])
             }
@@ -195,7 +205,10 @@ export function TitleOverlay({
                 <>
                   <div style={free ? { fontSize } : undefined}>{title.text}</div>
                   {title.template === "lower_third" && title.subtitle && (
-                    <div className="sub" style={free ? { fontSize: `${(size * 0.7 * 100) / 1080}cqh` } : undefined}>
+                    <div
+                      className="sub"
+                      style={free ? { fontSize: `${(size * 0.7 * assFontScale("Arial") * 100) / 1080}cqh` } : undefined}
+                    >
                       {title.subtitle}
                     </div>
                   )}

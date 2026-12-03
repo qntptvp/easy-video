@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dragMove, dragRotation, dragScale, normAngle } from "./element-math";
+import { dragMove, dragRotation, dragScale, dragWidth, normAngle } from "./element-math";
 
 const C = { x: 100, y: 100 };
 
@@ -29,5 +29,15 @@ describe("element geometry", () => {
   it("moves in frame fractions within the limits", () => {
     expect(dragMove({ x: 0.5, y: 0.5 }, 64, -36, 640, 360)).toEqual({ x: 0.6, y: 0.4 });
     expect(dragMove({ x: 0.5, y: 0.5 }, 5000, 5000, 640, 360)).toEqual({ x: 1.5, y: 1.5 });
+  });
+
+  it("box width follows the side handle along the element's own axis", () => {
+    // C = (100, 100); right handle at 150 dragged to 125: half the width
+    expect(dragWidth(C, { x: 150, y: 100 }, { x: 125, y: 100 }, 0, 0.6)).toBeCloseTo(0.3);
+    expect(dragWidth(C, { x: 50, y: 100 }, { x: 0, y: 100 }, 0, 0.4)).toBeCloseTo(0.8); // left handle
+    // rotated 90°: the box's x axis points down, so moving sideways changes nothing
+    expect(dragWidth(C, { x: 100, y: 150 }, { x: 180, y: 175 }, 90, 0.5)).toBeCloseTo(0.75);
+    expect(dragWidth(C, { x: 150, y: 100 }, { x: 900, y: 100 }, 0, 0.5)).toBe(1); // at most the frame
+    expect(dragWidth(C, { x: 150, y: 100 }, { x: 100, y: 100 }, 0, 0.5)).toBe(0.05);
   });
 });

@@ -13,7 +13,8 @@ describe("text element look → preview CSS", () => {
   });
 
   it("sizes are relative to a 1080 px frame height", () => {
-    const css = titleCss({ outline: 0 }, 108);
+    // the render's font size is Arial's line height (2288/2048 em), so the CSS size is smaller
+    const css = titleCss({ outline: 0 }, 108 * (2288 / 2048));
     expect(css.fontSize).toBe("10cqh");
     expect(css.WebkitTextStroke).toBeUndefined();
   });

@@ -1930,6 +1930,11 @@ export interface components {
              * @description Default: the template's
              */
             size?: number | null;
+            /**
+             * Width
+             * @description Text box width in frame-width fractions, centred on x; the text wraps inside it. Default: 0.9, less when x is near an edge
+             */
+            width?: number | null;
             /** @description Own look; default: the template's */
             style?: components["schemas"]["TitleStyle"] | null;
         };
@@ -2992,6 +2997,16 @@ export interface components {
             /** Finished At */
             finished_at: string | null;
         };
+        /** LayoutWarning */
+        LayoutWarning: {
+            /**
+             * Target Id
+             * @description The element the warning is about (e.g. a text's ttl_ id)
+             */
+            target_id: string;
+            /** Message */
+            message: string;
+        };
         /** LogOut */
         LogOut: {
             /** Name */
@@ -3818,6 +3833,11 @@ export interface components {
             rotation?: number | null;
             /** Size */
             size?: number | null;
+            /**
+             * Width
+             * @description Text box width in frame-width fractions, centred on x; the text wraps inside it
+             */
+            width?: number | null;
             /** Opacity */
             opacity?: number | null;
             /** @description Replace the whole look */
@@ -4128,10 +4148,10 @@ export interface components {
         Timeline: {
             /**
              * Schema Version
-             * @default 7
+             * @default 8
              * @constant
              */
-            schema_version: 7;
+            schema_version: 8;
             /**
              * @default {
              *       "width": 1920,
@@ -4247,6 +4267,11 @@ export interface components {
             /** Duration Ms */
             duration_ms: number;
             timeline: components["schemas"]["Timeline"];
+            /**
+             * Warnings
+             * @description Layout problems, e.g. a text crossing the frame edge
+             */
+            warnings?: components["schemas"]["LayoutWarning"][];
         };
         /**
          * TimelineTranscriptOut
@@ -4303,6 +4328,8 @@ export interface components {
              * @description Font size at 1080p
              */
             size?: number | null;
+            /** Width */
+            width?: number | null;
             /**
              * Opacity
              * @default 1

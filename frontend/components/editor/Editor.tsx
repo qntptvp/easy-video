@@ -516,6 +516,8 @@ export default function Editor({ projectId }: { projectId: string }) {
   const selected = placed.find((p) => p.clip.id === selectedId);
   const placedCaptions = useMemo(() => placeCaptions(timeline?.captions?.items ?? [], placed), [timeline, placed]);
   const shownCaption = captionAt(placedCaptions, playhead);
+  // text elements that cross the frame edge (the backend checks after every edit)
+  const layoutWarnings = useMemo(() => new Map((state?.warnings ?? []).map((w) => [w.target_id, w.message])), [state]);
   const placedTitles: PlacedTitle[] = useMemo(
     () => placeCaptions(timeline?.titles ?? [], placed).map((p) => ({ title: p.caption, start: p.start, end: p.end })),
     [timeline, placed],
@@ -1425,6 +1427,7 @@ export default function Editor({ projectId }: { projectId: string }) {
               }}
               onContext={(id, x, y) => openContext({ kind: "title", id }, x, y)}
               run={run}
+              warnings={layoutWarnings}
             />
             {timeline && (
               <CaptionOverlay
@@ -1564,6 +1567,7 @@ export default function Editor({ projectId }: { projectId: string }) {
             durationMs={duration}
             playheadMs={playhead}
             assets={assetMap}
+            warnings={layoutWarnings}
             run={run}
             onDelete={deleteSelectionOrMark}
             onDeselect={clearSelection}

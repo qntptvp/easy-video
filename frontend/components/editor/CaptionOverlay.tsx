@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { Schemas } from "@/lib/api";
+import { assFontScale } from "@/lib/title-style";
 
 type Style = Schemas["CaptionStyle"];
 
@@ -46,7 +47,7 @@ export default function CaptionOverlay({
   const picW = outputWidth * scale;
   const picH = outputHeight * scale;
   const k = picH / 1080;
-  const size = Math.max(1, (style.size ?? 48) * k);
+  const size = Math.max(1, (style.size ?? 48) * k * assFontScale(style.font ?? "Arial"));
   const outline = (style.outline ?? 3) * k;
   const margin = (style.margin_v ?? 60) * k;
   const color = style.color ?? "#FFFFFF";

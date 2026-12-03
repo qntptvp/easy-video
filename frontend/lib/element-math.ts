@@ -44,3 +44,17 @@ export function dragMove(base: Pt, dxPx: number, dyPx: number, w: number, h: num
   const r3 = (v: number) => Math.round(v * 1000) / 1000;
   return { x: r3(lim(base.x + dxPx / w)), y: r3(lim(base.y + dyPx / h)) };
 }
+
+/**
+ * New box width (frame fractions) when a side handle is dragged from `start` to `now` (pixels):
+ * the ratio of the distances to the centre along the element's own x axis (rotated `rotation`
+ * degrees clockwise), so both sides move and the centre stays put.
+ */
+export function dragWidth(centre: Pt, start: Pt, now: Pt, rotation: number, base: number, min = 0.05, max = 1): number {
+  const a = (rotation * Math.PI) / 180;
+  const along = (p: Pt) => Math.abs((p.x - centre.x) * Math.cos(a) + (p.y - centre.y) * Math.sin(a));
+  const d0 = along(start);
+  if (d0 < 1) return base;
+  const w = Math.min(max, Math.max(min, (base * along(now)) / d0));
+  return Math.round(w * 1000) / 1000;
+}
