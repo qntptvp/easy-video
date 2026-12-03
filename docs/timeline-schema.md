@@ -1,6 +1,6 @@
 # Schema timeline
 
-> Trạng thái: **đang dùng v6** (`schema_version: 6`, `backend/app/schemas/timeline.py`).
+> Trạng thái: **đang dùng v8** (`schema_version: 8`, `backend/app/schemas/timeline.py`).
 > - v1 — đã duyệt 2026-11-26 (`docs/decisions/0001`): mục 1–8 bên dưới, vẫn đúng cho track chính.
 > - v2 — đã duyệt và đã làm 2026-11-26 (`docs/decisions/0006`): thêm track phụ, xem **mục 9**.
 >   Thiết kế chi tiết và lý do: `docs/timeline-schema-v2-proposal.md`.
@@ -393,7 +393,7 @@ Phụ đề tô sáng từng từ (kiểu karaoke), mục 2d.3 của `docs/next-
 - Preview dùng cùng quy tắc (`frontend/lib/caption-words.ts`).
 - SRT không đổi (SRT không có màu).
 
-## 14. Schema v7 (đang dùng)
+## 14. Schema v7
 
 Chuyển cảnh giữa hai clip chính (`docs/editor-next-proposal.md` mục A1, chủ kênh duyệt 2026-12-01).
 
@@ -456,3 +456,26 @@ Chuyển cảnh giữa hai clip chính (`docs/editor-next-proposal.md` mục A1,
   - Chữ dùng thẻ ASS: `\fad`, `\move` (chữ trượt cả lúc vào lẫn lúc ra thì chia làm hai dòng, vì ASS chỉ cho một `\move` mỗi dòng), `\fscx`/`\fscy` với `\t`.
   - Ảnh dùng `fade=…:alpha=1` trên luồng ảnh, và biểu thức `x`/`y` theo `t` của `overlay`. Khoảng trượt: cảnh chèn toàn khung trượt cả khung hình; lớp phủ trượt 15% khung.
 - **Xem trước:** cùng các con số (`frontend/lib/animations.ts`).
+
+## 15. Schema v8 (đang dùng)
+
+Chiều rộng khung chữ (chủ kênh duyệt 2026-12-03). Trước v8, chữ chỉ xuống dòng ở mép khung hình. Vì vậy chữ đặt lệch sang một bên bị tràn ra ngoài: video dài cá rô đỏ đã đăng với dòng chữ giá bị cắt ở mép trái. Khung xem trước còn xuống dòng khác với bản render.
+
+- **`Title.width: float | None`** (0,05–1): chiều rộng khung chữ, tính theo phần của chiều ngang khung hình, đặt giữa tại `x`. Chữ tự xuống dòng trong khung này, cả lúc xem trước lẫn lúc render.
+  - `None`: chữ xuống dòng ở mép khung hình, như v7.
+  - Migration v7 → v8 không đổi dữ liệu, chữ cũ giữ nguyên.
+  - Đặt `width` thì chữ thành phần tử tự do (`Title.placed`).
+- **Operation:**
+  - `add_title` nhận `width`. Nếu không đặt, mặc định là 0,9. Chữ đặt gần mép thì hẹp hơn để vừa khung: `default_title_width(x) = min(0,9; 2·min(x, 1−x))`, ví dụ lower third ở `x` 0,25 rộng 0,5.
+  - `set_title` cũng nhận `width`.
+- **Render:**
+  - Dòng ASS của chữ có lề trái và lề phải `(1 − width) · W / 2`. Khi dùng `\pos`, libass xuống dòng theo chiều ngang khung hình trừ hai lề này.
+  - Thêm `\q1` để xuống dòng kiểu tham lam như trình duyệt. `WrapStyle 0` của ASS chia các dòng đều nhau, nên sẽ khác với xem trước.
+  - Từ dài hơn khung không bị cắt giữa chừng, ở cả hai bên.
+- **Xem trước:** phần tử có `width: <width·100>%` và `white-space: pre-wrap`. Hai tay kéo ở cạnh bên đổi chiều rộng, tâm đứng yên (`dragWidth` trong `frontend/lib/element-math.ts`). Tay kéo ở góc vẫn đổi cỡ chữ. Bảng bên phải có ô "Chiều rộng %".
+- **Kiểm tra tràn khung** (`backend/app/render/text_fit.py`, hàm thuần):
+  - Ước lượng bề ngang chữ theo bề rộng trung bình của ký tự (chữ đậm không chân), chia dòng như bản render, tính cả góc xoay.
+  - Báo chữ tràn mép nào: trái, phải, trên hoặc dưới. Chữ theo bố cục cố định của mẫu thì bỏ qua.
+  - `TimelineStateOut.warnings: [{target_id, message}]` đi kèm mọi lần đọc và sửa timeline:
+    - Trình dựng vẽ chữ đó bằng viền đỏ nét đứt và ghi lý do ở bảng bên phải.
+    - `apply_ops` của trợ lý trả về `warnings` để trợ lý sửa trước khi render.

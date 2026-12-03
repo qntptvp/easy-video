@@ -64,7 +64,7 @@ Short của kênh chỉ được YouTube đẩy tiếp khi người xem **không
 1. **15–25 giây**, tối đa 30. Mỗi cảnh 3–5 giây, một câu. Bỏ câu đệm và các ý phụ, kể cả khi chúng hay.
 2. **Giây đầu là hình mạnh nhất**: thành phẩm, mặt con cá, lát cắt, miếng ăn, **nét và sáng** (không chọn khung nhoè vì vật để sát máy quay). Không mở bằng thao tác chậm, khung tĩnh hay câu chào. Người xem quyết định vuốt hay ở lại trong khung đầu, nên chữ mở đầu phải có sẵn từ khung 0.
 3. **Tiêu đề hỏi thì đáp án để ở cuối.** Câu đầu gợi tò mò, không trả lời luôn câu hỏi của tiêu đề.
-4. **Chữ mở đầu** là một câu hỏi hoặc lời hứa ngắn, hiện ngay từ khung 0 và chỉ 2–3 giây (không dùng hiệu ứng vào chậm làm khung 0 trống chữ). Không để một chữ đứng suốt video.
+4. **Chữ mở đầu** là một câu hỏi hoặc lời hứa ngắn, hiện ngay từ khung 0 và chỉ 2–3 giây (không dùng hiệu ứng vào chậm làm khung 0 trống chữ). Không để một chữ đứng suốt video. **Chữ phải nằm trong khung**: mỗi chữ có `width` (chiều rộng khung chữ, phần của chiều ngang khung hình, chữ tự xuống dòng trong đó; chữ mới mặc định 0,9). Khi `apply_ops` trả về `warnings` (chữ tràn mép), sửa ngay: thu hẹp `width`, giảm `size` hoặc dời `x`/`y` vào trong. Video dài cá rô đỏ đã đăng với dòng chữ giá bị cắt ở mép trái vì không ai thấy.
 5. **Video gốc quay ngang**: khung dọc chỉ còn một dải giữa. Phóng to bằng `set_clip_effects` zoom khoảng 1,35 → 1,45, `from_x`/`to_x` đặt vào chủ thể, để chủ thể chiếm phần lớn màn hình.
 6. **Kết vòng**: cảnh cuối nối được về cảnh đầu (thường là cùng hình mở đầu), câu cuối không chào tạm biệt.
 7. **Lời đọc**: không so sánh khiến người nghe ghê (thịt ếch, côn trùng…); không đưa thông tin bạn không chắc (nghĩa của tên, nguồn gốc) và nói rõ chỗ không chắc trong tóm tắt.
