@@ -43,7 +43,9 @@ Every edit needs the `base_version` you last read (get_timeline); on a conflict,
 Each edit is one undoable version the user sees in the editor. Always pass a short Vietnamese
 `summary` of what you changed: it is shown to the user and kept in the log.
 When `apply_ops` returns `warnings` (e.g. a text crossing the frame edge), fix them before
-rendering: give the text a box `width` (it wraps inside), a smaller `size`, or move it in."""
+rendering: give the text a box `width` (it wraps inside), a smaller `size`, or move it in.
+The owner's media files: browse_files → import_file → get_file_status → create_project.
+Before talking about the channel's numbers: refresh_channel_stats, then get_channel_stats."""
 
 _OP_MODELS = {
     get_args(m.model_fields["op"].annotation)[0]: m for m in get_args(get_args(Operation)[0])
@@ -620,12 +622,14 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
         return await logged("get_plan", {"profile_id": profile_id, "week_start": week_start}, run)
 
     @server.tool()
-    async def get_channel_stats(profile_id: str) -> dict[str, Any]:
-        """The channel's numbers (last 28 days): totals, traffic sources, and per video its
-        privacy, length, views, average view duration and percentage."""
+    async def get_channel_stats(profile_id: str | None = None) -> dict[str, Any]:
+        """The channel's numbers (last 28 days) as last read (`fetched_at`; refresh_channel_stats
+        reads them again): totals, traffic sources, and per video its privacy, length, views,
+        average view duration and percentage. No profile_id: the default profile's channel."""
 
         async def run() -> dict[str, Any]:
-            st = await api.call("GET", "/api/youtube/stats", params={"profile_id": profile_id})
+            q = {"profile_id": profile_id} if profile_id else {}
+            st = await api.call("GET", "/api/youtube/stats", params=q)
             vids = [{"video_id": v["id"], "title": v["title"], "privacy": v["privacy"],
                      "published_at": v["published_at"], "length": _ms(v["duration_s"] * 1000),
                      "views": v["views"], "likes": v["likes"], "comments": v["comments"],
@@ -635,6 +639,30 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
                     "traffic": st["traffic"], "videos": vids}  # fmt: skip
 
         return await logged("get_channel_stats", {"profile_id": profile_id}, run)
+
+    @server.tool()
+    async def refresh_channel_stats(profile_id: str | None = None) -> dict[str, Any]:
+        """Read the channel's numbers from YouTube again NOW (read only, a few quota units) and
+        wait for them (at most ~60 s); then use get_channel_stats. Do this before answering any
+        question about views or results. Views, likes and comments are current; the Analytics
+        part (watch time, % viewed, traffic) is about two days behind on YouTube's side. The
+        Shorts "stayed to watch / swiped away" rate is not in the API (YouTube Studio only)."""
+
+        async def run() -> dict[str, Any]:
+            import asyncio
+
+            q = {"profile_id": profile_id} if profile_id else {}
+            job = await api.call("POST", "/api/youtube/stats/sync", params=q)
+            for _ in range(60):
+                j = await api.call("GET", f"/api/jobs/{job['id']}")
+                if j["status"] in ("failed", "cancelled"):
+                    raise ToolError(f"không cập nhật được: {j.get('error')}")
+                if j["status"] == "succeeded":
+                    return {"refreshed": True, "result": j["result"]}
+                await asyncio.sleep(1)
+            return {"refreshed": False, "note": "vẫn đang đọc từ YouTube: gọi lại sau ít phút"}
+
+        return await logged("refresh_channel_stats", {"profile_id": profile_id}, run)
 
     @server.tool()
     async def recent_comments(profile_id: str, limit: int = 100) -> dict[str, Any]:
@@ -748,6 +776,123 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
 
         return await logged("get_file_transcript", {"asset_id": asset_id, "start_ms": start_ms,
                                                     "end_ms": end_ms}, run)  # fmt: skip
+
+    # ------------------------------------------------------------------ owner's files (0018)
+
+    @server.tool()
+    async def browse_files(path: str | None = None) -> dict[str, Any]:
+        """Folders and media files (video, audio, image) on the owner's disk, in the folders the
+        owner allowed. No path: those folders. Newest files first; `asset_id` set = already in
+        the library. Only media is listed: no documents or other files."""
+
+        async def run() -> dict[str, Any]:
+            r = await api.call("GET", "/api/local-files", params={"path": path} if path else {})
+            entries = []
+            for e in r["entries"]:
+                if e["is_dir"]:
+                    entries.append({"folder": e["name"], "path": e["path"]})
+                else:
+                    mb = round(e["size_bytes"] / 1e6, 1)
+                    entries.append({"file": e["name"], "path": e["path"], "kind": e["kind"],
+                                    "size_mb": mb, "modified": e["modified"],
+                                    "asset_id": e["asset_id"]})  # fmt: skip
+            return {"folder": r["path"], "allowed": r["roots"], "entries": entries,
+                    "truncated": r["truncated"]}  # fmt: skip
+
+        return await logged("browse_files", {"path": path}, run)
+
+    @server.tool()
+    async def import_file(path: str) -> dict[str, Any]:
+        """Copy one media file (a path from browse_files) into the library; the original is not
+        changed. Waits for the copy (at most ~90 s) and returns its asset_id. Then the app makes
+        the preview, analyses it and transcribes speech by itself: follow with get_file_status.
+        Importing the same file again gives back the same asset."""
+
+        async def run() -> dict[str, Any]:
+            import asyncio
+
+            r = await api.call("POST", "/api/local-files/import", json={"path": path})
+            if r["asset_id"]:
+                return {"asset_id": r["asset_id"], "note": "đã có trong thư viện"}
+            job_id = r["job"]["id"]
+            for _ in range(90):
+                j = await api.call("GET", f"/api/jobs/{job_id}")
+                if j["status"] in ("failed", "cancelled"):
+                    raise ToolError(f"không nhập được: {j.get('error')}")
+                if j["status"] == "succeeded":
+                    return {"asset_id": j["result"]["asset_id"],
+                            "note": "đang tạo bản xem trước, phân tích và chép lời"}  # fmt: skip
+                await asyncio.sleep(1)
+            return {"job_id": job_id, "status": "still copying: call import_file again later"}
+
+        return await logged("import_file", {"path": path}, run)
+
+    @server.tool()
+    async def get_file_status(asset_id: str) -> dict[str, Any]:
+        """Where a library file is: ready or not, length, vertical or not, whether speech and
+        scenes are analysed and speech transcribed, and the jobs still running on it."""
+
+        async def run() -> dict[str, Any]:
+            a = await api.call("GET", f"/api/assets/{asset_id}")
+            an = await api.call("GET", f"/api/assets/{asset_id}/analysis")
+            jobs = await api.call("GET", "/api/jobs", params={"asset_id": asset_id, "limit": 20})
+            ref = a["ref"] or {}
+            active = ("queued", "running", "waiting_quota")
+            busy = [{"kind": j["kind"], "status": j["status"],
+                     "progress": round(j["progress"], 2)}
+                    for j in jobs if j["status"] in active]  # fmt: skip
+            failed = [{"kind": j["kind"], "error": j["error"]} for j in jobs
+                      if j["status"] == "failed"]  # fmt: skip
+            speech = an["speech"]
+            return {
+                "name": a["original_name"], "status": a["status"], "error": a["error"],
+                "length": _ms(ref["duration_ms"]) if ref.get("duration_ms") else None,
+                "size": f"{ref.get('width')}x{ref.get('height')}" if ref.get("width") else None,
+                "vertical": bool(ref.get("width")) and ref["height"] > ref["width"],
+                "speech_analysed": speech is not None,
+                "scenes_analysed": an["scenes"] is not None,
+                "transcribed": a["has_transcript"],
+                "running": busy, "failed": failed,
+                "note": ("Không có tiếng nói (hoặc chưa phân tích): video không lời, xem hình "
+                         "bằng get_frames.") if speech is not None and not a["has_transcript"]
+                and not busy else None,
+            }  # fmt: skip
+
+        return await logged("get_file_status", {"asset_id": asset_id}, run)
+
+    @server.tool()
+    async def create_project(
+        name: str,
+        summary: str,
+        asset_ids: list[str] | None = None,
+        vertical: bool = False,
+        profile_id: str | None = None,
+    ) -> dict[str, Any]:
+        """A new project, with the given library files (ready ones) one after another on the
+        main track, whole. vertical=true: 1080x1920 for a Short (blurred fill). The timeline
+        then starts at 0 with the first file, so for one file timeline time = file time: look
+        with get_frames, read with get_transcript, cut with apply_ops. Existing projects are
+        not changed."""
+        params = {"name": name, "asset_ids": asset_ids, "vertical": vertical,
+                  "profile_id": profile_id}  # fmt: skip
+
+        async def run() -> dict[str, Any]:
+            body: dict[str, Any] = {"name": name}
+            if profile_id:
+                body["profile_id"] = profile_id
+            p = await api.call("POST", "/api/projects", json=body)
+            ops: list[dict[str, Any]] = [{"op": "insert_clip", "asset_id": a}
+                                         for a in asset_ids or []]  # fmt: skip
+            if vertical:
+                ops.append({"op": "set_output", "width": 1080, "height": 1920, "fit": "blur"})
+            version = p["head_version"]
+            if ops:
+                st = await api.call("POST", f"/api/projects/{p['id']}/timeline/ops",
+                                    json={"base_version": version, "ops": ops})  # fmt: skip
+                version = st["version"]
+            return {"project_id": p["id"], "name": p["name"], "version": version}
+
+        return await logged("create_project", params, run, summary=summary)
 
     async def _propose(tool: str, body: dict[str, Any]) -> dict[str, Any]:
         async def run() -> dict[str, Any]:

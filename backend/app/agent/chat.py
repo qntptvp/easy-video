@@ -120,6 +120,8 @@ def prepare_workspace(api_url: str, role_extra: str = "", role_key: str = "defau
 MODELS = ("sonnet", "opus", "haiku", "fable")
 EFFORTS = ("low", "medium", "high")
 WEB_TOOLS = ("WebSearch", "WebFetch")
+# the owner's disk (decision 0018): only where the owner watches, like the web tools
+DISK_TOOLS = ("mcp__easyvideo__browse_files", "mcp__easyvideo__import_file")
 
 
 def command(
@@ -131,7 +133,8 @@ def command(
     web: bool = False,
 ) -> list[str]:
     """`web`: also WebSearch and WebFetch (read-only lookups). Only for the chat, which the
-    owner watches; jobs that read strangers' text alone (comments, captions) never get them."""
+    owner watches; jobs that read strangers' text alone (comments, captions) never get them,
+    nor the tools that read the owner's disk."""
     if model not in MODELS or effort not in EFFORTS:  # they go on a command line: only known words
         raise ValueError(f"unknown model/effort: {model}/{effort}")
     tools = [
@@ -139,7 +142,7 @@ def command(
         "--allowedTools",
         "mcp__easyvideo",
         "--disallowedTools",
-        ",".join(WEB_TOOLS),
+        ",".join(WEB_TOOLS + DISK_TOOLS),
     ]
     if web:
         tools = [

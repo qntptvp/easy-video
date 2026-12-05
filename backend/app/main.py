@@ -11,6 +11,7 @@ from app.api import (
     free_audio,
     glossary,
     jobs,
+    local_files,
     plan,
     profiles,
     projects,
@@ -44,6 +45,7 @@ def create_app() -> FastAPI:
     app.include_router(profiles.router)
     app.include_router(assets.router)
     app.include_router(free_audio.router)
+    app.include_router(local_files.router)
     app.include_router(jobs.router)
     app.include_router(glossary.router)
     app.include_router(title_presets.router)

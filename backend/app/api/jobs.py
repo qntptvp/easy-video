@@ -27,6 +27,7 @@ async def list_jobs(
     session: Session,
     project_id: uuid.UUID | None = None,
     kind: str | None = None,
+    asset_id: str | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[Job]:
     stmt = select(Job).order_by(Job.created_at.desc()).limit(limit)
@@ -34,6 +35,8 @@ async def list_jobs(
         stmt = stmt.where(Job.project_id == project_id)
     if kind is not None:
         stmt = stmt.where(Job.kind == kind)
+    if asset_id is not None:
+        stmt = stmt.where(Job.asset_id == asset_id)
     return list(await session.scalars(stmt))
 
 

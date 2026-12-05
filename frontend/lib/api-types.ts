@@ -849,6 +849,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/local-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Browse
+         * @description Folders and media files of one folder (newest files first); no path: the allowed roots.
+         */
+        get: operations["browse"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/local-files/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import File
+         * @description Copy one media file into the library (or give back the asset it already is).
+         */
+        post: operations["import_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs": {
         parameters: {
             query?: never;
@@ -2900,6 +2940,21 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** ImportIn */
+        ImportIn: {
+            /** Path */
+            path: string;
+        };
+        /** ImportOut */
+        ImportOut: {
+            /**
+             * Asset Id
+             * @description set when it is already in the library
+             */
+            asset_id?: string | null;
+            /** @description the copy job otherwise */
+            job?: components["schemas"]["JobOut"] | null;
+        };
         /**
          * InsertClip
          * @description Insert a source range at timeline time `at_ms` (default: end). Splits a clip if needed.
@@ -3006,6 +3061,43 @@ export interface components {
             target_id: string;
             /** Message */
             message: string;
+        };
+        /** LocalDirOut */
+        LocalDirOut: {
+            /**
+             * Path
+             * @description null: the list is the allowed folders themselves
+             */
+            path: string | null;
+            /** Roots */
+            roots: string[];
+            /** Entries */
+            entries: components["schemas"]["LocalEntryOut"][];
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** LocalEntryOut */
+        LocalEntryOut: {
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Is Dir */
+            is_dir: boolean;
+            /**
+             * Kind
+             * @description video / audio / image
+             */
+            kind?: string | null;
+            /** Size Bytes */
+            size_bytes?: number | null;
+            /** Modified */
+            modified?: string | null;
+            /**
+             * Asset Id
+             * @description already in the library as this
+             */
+            asset_id?: string | null;
         };
         /** LogOut */
         LogOut: {
@@ -6738,11 +6830,76 @@ export interface operations {
             };
         };
     };
+    browse: {
+        parameters: {
+            query?: {
+                path?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalDirOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_jobs: {
         parameters: {
             query?: {
                 project_id?: string | null;
                 kind?: string | null;
+                asset_id?: string | null;
                 limit?: number;
             };
             header?: never;

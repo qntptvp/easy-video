@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.analysis.transcribe import TranscriptionCancelled
 from app.config import Settings, get_settings
 from app.db import get_engine, get_sessionmaker
+from app.jobs import local_import_job as _local_import  # noqa: F401 (registers its job kind)
 from app.jobs import queue as q
 from app.jobs.handlers import HANDLERS, JobContext, PermanentJobError
 from app.media.ffmpeg import FFmpegCancelled

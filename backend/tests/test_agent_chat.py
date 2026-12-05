@@ -61,8 +61,10 @@ def test_cmd_shim_resolves_to_the_exe(tmp_path: Path, monkeypatch: pytest.Monkey
     with pytest.raises(ValueError):
         chat.command(tmp_path, None, "opus; rm", "low")
     assert "-p" in cmd  # the message goes on stdin, never on the command line
-    # web lookups only where the owner watches (the chat); jobs keep them denied
-    assert cmd[cmd.index("--disallowedTools") + 1] == "WebSearch,WebFetch"
+    # web lookups and the owner's disk only where the owner watches (the chat); jobs: denied
+    denied = cmd[cmd.index("--disallowedTools") + 1].split(",")
+    assert denied == ["WebSearch", "WebFetch", "mcp__easyvideo__browse_files",
+                      "mcp__easyvideo__import_file"]  # fmt: skip
     web = chat.command(tmp_path, None, web=True)
     assert "--tools=WebSearch,WebFetch" in web and "--disallowedTools" not in web
     assert web[web.index("--allowedTools") + 1] == "mcp__easyvideo,WebSearch,WebFetch"

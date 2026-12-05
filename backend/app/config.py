@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     # --- free audio (E5f): Openverse needs nothing; Freesound needs a free API key ---
     freesound_api_key: str | None = None
 
+    # --- local files the assistant may copy into the library (decision 0018) ---
+    # folders separated by ";", e.g. "D:\" (empty: none). Media files only; data_dir never.
+    import_roots: str = ""
+
     worker_poll_interval_s: float = 1.0
     job_heartbeat_s: float = 10.0
     job_stale_after_s: float = 120.0
@@ -60,6 +64,15 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def import_root_list(self) -> list[Path]:
+        """Existing folders of IMPORT_ROOTS, resolved."""
+        out = []
+        for p in self.import_roots.split(";"):
+            if p.strip() and Path(p.strip()).is_dir():
+                out.append(Path(p.strip()).resolve())
+        return out
 
     # --- data layout (all intermediate files live under derived/ and tmp/) ---
     @property
