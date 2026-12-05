@@ -201,14 +201,15 @@ async def test_planning_job_and_weekly_schedule(
     assert (await http.get("/api/plan")).json()["job"]["id"] == r.json()["id"]
 
     monkeypatch.setattr(auth, "connected", lambda a: True)
-    sunday = datetime(2026, 12, 6, 21, 0).astimezone()
+    # far from today: the manual run above plans the coming week, which must not be this one
+    sunday = datetime(2030, 3, 3, 21, 0).astimezone()
     async with get_sessionmaker()() as s:
         assert await plan_job.maybe_schedule(s, get_settings(), sunday - timedelta(hours=3)) == 0
         assert await plan_job.maybe_schedule(s, get_settings(), sunday) == 1
         assert await plan_job.maybe_schedule(s, get_settings(), sunday) == 0  # once a week
         weeks = [j.payload.get("week_start") for j in await s.scalars(select(Job))
                  if j.kind == "content_plan"]  # fmt: skip
-        assert "2026-12-07" in weeks  # the week after that Sunday
+        assert "2030-03-04" in weeks  # the week after that Sunday
     # off for the profile: no weekly job
     prof = (await http.get("/api/profiles")).json()[0]
     await http.patch(f"/api/profiles/{prof['id']}", json={"planner_weekly": False})
