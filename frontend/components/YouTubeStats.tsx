@@ -51,6 +51,10 @@ export default function YouTubeStats({ profileId, onReconnect }: { profileId: st
   const traffic = st?.traffic ?? [];
   const trafficTotal = traffic.reduce((n, x) => n + Number(x.views ?? 0), 0);
   const subs = (t.subs_gained ?? 0) - (t.subs_lost ?? 0);
+  // the channel's current totals (Data API), as YouTube Studio shows them
+  const ch = st?.channel
+    ? { subscribers: Number(st.channel.subscribers ?? 0), hidden: Boolean(st.channel.hidden_subscribers) }
+    : null;
 
   return (
     <section className="card yt-stats" aria-labelledby="yt-stats">
@@ -83,28 +87,44 @@ export default function YouTubeStats({ profileId, onReconnect }: { profileId: st
             </p>
           ))}
           <div className="kpis">
+            {ch && (
+              <div className="kpi">
+                <span className="kpi-label">Người đăng ký</span>
+                <strong className="kpi-value num">{ch.hidden ? "ẩn" : nf.format(ch.subscribers)}</strong>
+                <span className="kpi-sub">
+                  hiện tại
+                  {st.analytics_ok && ` · ${subs >= 0 ? "+" : ""}${nf.format(subs)} trong ${st.period_days} ngày`}
+                </span>
+              </div>
+            )}
             {st.analytics_ok && (
               <>
                 <div className="kpi">
                   <span className="kpi-label">Lượt xem</span>
                   <strong className="kpi-value num">{nf.format(t.views ?? 0)}</strong>
-                  <span className="kpi-sub">{st.period_days} ngày qua</span>
+                  <span className="kpi-sub" title="YouTube Analytics chậm khoảng 2 ngày">
+                    {st.period_days} ngày, chậm khoảng 2 ngày
+                  </span>
                 </div>
                 <div className="kpi">
                   <span className="kpi-label">Giờ xem</span>
                   <strong className="kpi-value num">{nf.format(Math.round((t.minutes ?? 0) / 6) / 10)}</strong>
-                  <span className="kpi-sub">{st.period_days} ngày qua</span>
-                </div>
-                <div className="kpi">
-                  <span className="kpi-label">Người đăng ký</span>
-                  <strong className="kpi-value num">
-                    {subs >= 0 ? "+" : ""}
-                    {nf.format(subs)}
-                  </strong>
                   <span className="kpi-sub" title="YouTube Analytics chậm khoảng 2 ngày">
-                    chậm khoảng 2 ngày
+                    {st.period_days} ngày, chậm khoảng 2 ngày
                   </span>
                 </div>
+                {!ch && (
+                  <div className="kpi">
+                    <span className="kpi-label">Người đăng ký</span>
+                    <strong className="kpi-value num">
+                      {subs >= 0 ? "+" : ""}
+                      {nf.format(subs)}
+                    </strong>
+                    <span className="kpi-sub" title="YouTube Analytics chậm khoảng 2 ngày">
+                      chậm khoảng 2 ngày
+                    </span>
+                  </div>
+                )}
               </>
             )}
             {trafficTotal > 0 && (

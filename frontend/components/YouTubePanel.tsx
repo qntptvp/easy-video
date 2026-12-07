@@ -159,7 +159,9 @@ export default function YouTubePanel() {
           ) : (
             <p className="row">
               <span className="dot dot-bad" aria-hidden="true" />
-              Chưa kết nối{st.project_id ? ` (project Google: ${st.project_id})` : ""}.
+              {st.expired_at
+                ? `Đăng nhập kênh ${st.channel_title ?? ""} đã hết hạn lúc ${new Date(st.expired_at).toLocaleString("vi-VN")} (Google cho hết hạn sau 7 ngày): số liệu và tự trả lời bình luận đang dừng.`
+                : `Chưa kết nối${st.project_id ? ` (project Google: ${st.project_id})` : ""}.`}
               <button className="primary" disabled={st.login_pending} onClick={() => void connect()}>
                 {st.login_pending ? "Đang chờ đăng nhập…" : "Kết nối kênh"}
               </button>

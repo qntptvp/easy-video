@@ -1827,6 +1827,23 @@ button svg {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
+/* a page needs the owner (e.g. the YouTube login ran out): red dot, the reason in the tooltip */
+.sidenav-alert {
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--danger);
+  flex: none;
+}
+
+.sidenav[data-collapsed] .sidenav-alert {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  margin: 0;
+}
+
 .sidenav[data-collapsed] .sidenav-brand {
   padding: 0;
   justify-content: center;
@@ -1839,6 +1856,7 @@ button svg {
 }
 
 .sidenav[data-collapsed] a {
+  position: relative;
   justify-content: center;
   padding: 0;
 }
