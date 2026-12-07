@@ -239,7 +239,9 @@ async def _out(session: AsyncSession, up: YouTubeUpload) -> UploadOut:
 async def _default_draft(session: AsyncSession, project: Project) -> UploadDraft:
     """A new draft: the project's name, the profile's publishing defaults."""
     p = await profiles.for_project(session, get_settings(), project.id)
-    d = {k: v for k, v in (p.youtube_defaults or {}).items() if k in UploadDraft.model_fields}
+    # the AI-content declaration is never a default: the owner ticks it per video
+    d = {k: v for k, v in (p.youtube_defaults or {}).items()
+         if k in UploadDraft.model_fields and k != "synthetic_media"}  # fmt: skip
     return UploadDraft.model_validate(
         {**d, "title": project.name[:100].replace("<", "").replace(">", "")}
     )
@@ -266,6 +268,9 @@ async def create_upload(body: UploadCreate, session: Session, actor: Actor) -> U
     if render.result.get("file_deleted"):
         raise HTTPException(422, "File của bản render này đã xoá: render lại phiên bản đó.")
     draft = body.draft or await _default_draft(session, project)
+    # a new draft always starts with "no" (owner's rule, 2026-12-07): only the owner, in the
+    # upload dialog, turns the AI-content declaration on
+    draft = draft.model_copy(update={"synthetic_media": False})
     up = YouTubeUpload(project_id=project.id, render_job_id=render.id,
                        version=int(render.result["version"]), status="draft",
                        draft=draft.model_dump(mode="json"),
@@ -290,7 +295,11 @@ async def update_upload(
     upload_id: uuid.UUID, body: UploadUpdate, session: Session, actor: Actor
 ) -> UploadOut:
     up = await _editable(session, upload_id)
-    up.draft, up.drafted_by = body.draft.model_dump(mode="json"), actor
+    draft = body.draft
+    if actor == "agent":  # the assistant never changes the AI-content declaration
+        keep = bool((up.draft or {}).get("synthetic_media", False))
+        draft = draft.model_copy(update={"synthetic_media": keep})
+    up.draft, up.drafted_by = draft.model_dump(mode="json"), actor
     await session.commit()
     await session.refresh(up)
     return await _out(session, up)

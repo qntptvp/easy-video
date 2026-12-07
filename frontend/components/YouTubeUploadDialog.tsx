@@ -27,7 +27,7 @@ import {
 type Props = {
   projectId: string;
   renderJobId: string;
-  hasNarration: boolean; // a "Lời đọc" track: suggest declaring synthetic content
+  hasNarration: boolean; // a "Lời đọc" track: mentioned next to the AI-content box (the owner decides)
   onClose: () => void;
   onError: (msg: string, kind?: "error" | "info") => void;
 };
@@ -273,13 +273,13 @@ export default function YouTubeUploadDialog(p: Props) {
                 checked={d.synthetic_media}
                 onChange={(e) => set({ synthetic_media: e.target.checked })}
               />
-              Có nội dung tổng hợp trông như thật (ví dụ giọng đọc nhân bản)
+              Khai báo với YouTube: có nội dung do AI tạo hoặc sửa trông như thật
             </label>
-            {p.hasNarration && !d.synthetic_media && (
-              <p className="muted">
-                Video có track Lời đọc: nếu dùng giọng nhân bản trông như thật, nên đánh dấu ô trên.
-              </p>
-            )}
+            <p className="muted">
+              Mặc định là không. Chỉ khai khi hình hoặc tiếng trông như thật mà được AI tạo hoặc sửa. Video tự quay,
+              tiêu đề, mô tả, phụ đề hay gợi ý dựng do AI viết thì không phải khai.
+              {p.hasNarration && " Video này có track Lời đọc (giọng tổng hợp): bạn tự quyết có khai hay không."}
+            </p>
             <label className="row">
               <input type="checkbox" checked={d.captions} onChange={(e) => set({ captions: e.target.checked })} />
               Tải kèm phụ đề tiếng Việt (SRT của đúng bản này)

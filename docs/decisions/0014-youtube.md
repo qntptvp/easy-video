@@ -19,7 +19,7 @@ Ngày: 2026-11-29. Trạng thái: Y1–Y4 xong. Y4 (tự trả lời bình luậ
   - tải lên kiểu resumable, lưu session URL vào DB, nên chạy lại thì tải tiếp;
   - chế độ riêng tư, công khai luôn ghi rõ (YouTube mặc định là **công khai**);
   - có hẹn giờ thì gửi `publishAt` và chế độ riêng tư;
-  - `containsSyntheticMedia` theo lựa chọn của người dùng. Form sẽ gợi ý nếu project có track Lời đọc.
+  - `containsSyntheticMedia` theo lựa chọn của người dùng. 2026-12-07 (chủ kênh quyết): bản nháp mới **luôn bắt đầu ở "không"**, kể cả khi hồ sơ kênh có giá trị mặc định khác. Trợ lý không bật hay tắt được ô này: app giữ nguyên giá trị khi bản nháp được sửa với `X-Actor: agent`. Khung đăng ghi rõ quy định của YouTube: chỉ khai khi hình hoặc tiếng trông như thật mà được AI tạo hoặc sửa; chữ do AI viết thì không phải khai. Với project có track Lời đọc, khung đăng chỉ nhắc, chủ kênh tự quyết. Cùng ngày đã gỡ cờ này cho hai video tự quay bị tick nhầm (`c-199xQTw7k`, `ZAsbeYIV2Yg`) bằng `videos.update`; lưu ý là API không trả lại trường này khi đọc video, nên phải xem kết quả trong Studio.
   - Phụ đề SRT và ảnh thu nhỏ là phần làm thêm: hỏng thì chỉ ghi cảnh báo, video vẫn giữ.
 - **App không xoá gì trên YouTube.** Xoá bản nháp chỉ xoá trong app.
 

@@ -243,3 +243,28 @@ async def test_thumbnail_needs_a_verified_channel_then_can_be_set_again(
     allowed["ok"] = True  # the owner verified the channel
     r = await http.post(f"{url}/thumbnail", json=body, headers=H)
     assert r.status_code == 200 and r.json()["warnings"] == [] and fake_yt.thumbs
+
+
+@pytest.mark.db
+async def test_ai_content_declaration_starts_at_no_and_only_the_owner_sets_it(
+    http: httpx.AsyncClient, fake_yt: FakeYouTube
+) -> None:
+    pid = (await http.post("/api/projects", json={"name": "Tự quay"})).json()["id"]
+    prof = (await http.get("/api/profiles")).json()[0]
+    defaults = {"privacy": "private", "category_id": "26", "tags": [], "made_for_kids": False,
+                "synthetic_media": True}  # fmt: skip
+    await http.patch(f"/api/profiles/{prof['id']}", json={"youtube_defaults": defaults})
+    rid = await _render(pid)
+    r = await http.post("/api/youtube/uploads", json={"project_id": pid, "render_job_id": rid})
+    up = r.json()
+    assert up["draft"]["synthetic_media"] is False  # never a default
+    agent = {"X-Actor": "agent"}
+    d = {**up["draft"], "synthetic_media": True}
+    r = await http.patch(f"/api/youtube/uploads/{up['id']}", json={"draft": d}, headers=agent)
+    assert r.json()["draft"]["synthetic_media"] is False  # the assistant cannot turn it on
+    r = await http.patch(f"/api/youtube/uploads/{up['id']}", json={"draft": d})
+    assert r.json()["draft"]["synthetic_media"] is True  # the owner can
+    d = {**r.json()["draft"], "title": "Tiêu đề trợ lý"}
+    d["synthetic_media"] = False
+    r = await http.patch(f"/api/youtube/uploads/{up['id']}", json={"draft": d}, headers=agent)
+    assert r.json()["draft"]["synthetic_media"] is True  # nor turn it off
