@@ -366,6 +366,8 @@ class YouTubeChannelStats(Base):
     )
     days: Mapped[list[Any]]  # [{day, views, minutes, subs_gained, subs_lost}]
     traffic: Mapped[list[Any]]  # [{source, views, minutes}]
+    # Data API channels.statistics, current: {subscribers, views, videos, hidden_subscribers}
+    channel: Mapped[dict[str, Any] | None]
     analytics_ok: Mapped[bool] = mapped_column(Boolean, default=False)
     error: Mapped[str | None] = mapped_column(Text)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

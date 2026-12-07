@@ -36,7 +36,12 @@ async def http(db: None) -> AsyncIterator[httpx.AsyncClient]:
 
 @pytest.fixture
 def fake(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    state: dict[str, Any] = {"videos": [], "reports": []}
+    state: dict[str, Any] = {"videos": [], "reports": [],
+                             "channel": {"subscribers": 5, "hidden_subscribers": False,
+                                         "views": 8674, "videos": 14}}  # fmt: skip
+
+    async def channel_statistics(a: Any) -> dict[str, Any]:
+        return state["channel"]
 
     async def channel_videos(a: Any, max_videos: int = 500) -> list[dict[str, Any]]:
         return state["videos"]
@@ -57,6 +62,7 @@ def fake(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
     monkeypatch.setattr(client, "channel_videos", channel_videos)
     monkeypatch.setattr(client, "analytics", analytics)
+    monkeypatch.setattr(client, "channel_statistics", channel_statistics)
     return state
 
 
@@ -100,6 +106,8 @@ async def test_stats_job_stores_numbers_per_profile(
     assert out["traffic"][0]["source"] == "YT_SEARCH"
     (v1,) = out["videos"]
     assert v1["views"] == 5 and v1["analytics"]["avg_view_pct"] == 41.7
+    assert out["channel"]["subscribers"] == 5  # current, like Studio (Analytics lags)
+    assert out["login_expired_at"] is None
 
     other = (await http.post("/api/profiles", json={"name": "Kênh 2"})).json()["id"]
     assert (await http.get("/api/youtube/stats", params={"profile_id": other})).json()[
@@ -108,3 +116,36 @@ async def test_stats_job_stores_numbers_per_profile(
     # the daily schedule: fresh numbers → nothing; the other profile is not connected
     async with get_sessionmaker()() as session:
         assert await stats.maybe_schedule(session, get_settings()) == 0
+
+
+@pytest.mark.db
+async def test_an_expired_login_stops_the_jobs_and_says_so(
+    http: httpx.AsyncClient, fake: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _connect(auth.SCOPE)
+    async with get_sessionmaker()() as session:
+        p = await profiles.default_profile(session, get_settings())
+    a = auth.Account(get_settings(), p.id)
+    auth.save_client(get_settings(), json.dumps({"installed": {
+        "client_id": "c", "client_secret": "s", "project_id": "x"}}).encode())  # fmt: skip
+    auth._access.pop(p.id, None)
+    monkeypatch.setattr(auth.httpx, "post", lambda *a, **k: httpx.Response(
+        400, json={"error": "invalid_grant"}))  # fmt: skip
+    with pytest.raises(auth.YouTubeAuthError, match="hết hạn"):
+        auth.access_token(a)
+    assert not auth.connected(a) and auth.expired_at(a) is not None
+
+    # the schedulers wait instead of failing every few hours; the API says why
+    async with get_sessionmaker()() as session:
+        assert await stats.maybe_schedule(session, get_settings()) == 0
+    r = await http.post("/api/youtube/stats/sync")
+    assert r.status_code == 422 and "hết hạn" in r.json()["detail"]
+    alerts = (await http.get("/api/youtube/alerts")).json()
+    assert [x["profile_id"] for x in alerts] == [str(p.id)]
+    assert (await http.get("/api/youtube/stats")).json()["login_expired_at"]
+    assert (await http.get("/api/youtube/status")).json()["expired_at"]
+
+    # a new login clears it
+    auth._store_refresh_token(a, {"refresh_token": "new", "scope": auth.SCOPE})
+    assert auth.connected(a) and auth.expired_at(a) is None
+    assert (await http.get("/api/youtube/alerts")).json() == []

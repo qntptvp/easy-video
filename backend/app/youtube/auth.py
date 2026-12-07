@@ -18,6 +18,7 @@ import time
 import urllib.parse
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
@@ -63,6 +64,32 @@ class Account:
 
 def token_path(a: Account) -> Path:
     return a.dir / "token.bin"
+
+
+def expired_path(a: Account) -> Path:
+    """Written when Google refused the refresh token (invalid_grant: in Testing mode a token
+    lasts 7 days, or the owner revoked it); removed by the next login."""
+    return a.dir / "expired.json"
+
+
+EXPIRED_MSG = ("đăng nhập YouTube đã hết hạn (ở chế độ Testing, Google cho hết hạn sau 7 ngày): "
+               "bấm Kết nối kênh ở trang YouTube")  # fmt: skip
+
+
+def expired_at(a: Account) -> datetime | None:
+    """When the login ran out, or None."""
+    try:
+        raw = json.loads(expired_path(a).read_text("utf-8"))
+        return datetime.fromisoformat(raw["since"])
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def _mark_expired(a: Account) -> None:
+    if expired_path(a).is_file():
+        return
+    a.dir.mkdir(parents=True, exist_ok=True)
+    expired_path(a).write_text(json.dumps({"since": datetime.now(UTC).isoformat()}), "utf-8")
 
 
 @dataclass(frozen=True)
@@ -130,6 +157,7 @@ def _store_refresh_token(a: Account, tok: dict[str, Any]) -> None:
     data = {"refresh_token": tok["refresh_token"], "scope": tok.get("scope", SCOPE),
             "saved_at": time.time()}  # fmt: skip
     secure.write_secret(token_path(a), json.dumps(data).encode())
+    expired_path(a).unlink(missing_ok=True)
     _access.pop(a.profile_id, None)
 
 
@@ -221,7 +249,13 @@ _access: dict[uuid.UUID, tuple[str, float, float]] = {}
 
 
 def connected(a: Account) -> bool:
-    return token_path(a).is_file()
+    """A token is there and Google has not refused it (an expired login is not connected:
+    the scheduled jobs then wait instead of failing every few hours)."""
+    return token_path(a).is_file() and not expired_path(a).is_file()
+
+
+def not_connected_reason(a: Account) -> str:
+    return EXPIRED_MSG if expired_path(a).is_file() else "chưa kết nối kênh YouTube"
 
 
 def has_scope(a: Account, scope: str) -> bool:
@@ -247,6 +281,8 @@ def access_token(a: Account) -> str:
     raw = secure.read_secret(token_path(a))
     if client is None or raw is None:
         raise YouTubeAuthError("chưa kết nối YouTube")
+    if expired_path(a).is_file():
+        raise YouTubeAuthError(EXPIRED_MSG)
     refresh = json.loads(raw)["refresh_token"]
     r = httpx.post(TOKEN_URL, data={
         "client_id": client.client_id, "client_secret": client.client_secret,
@@ -254,6 +290,10 @@ def access_token(a: Account) -> str:
     }, timeout=30)  # fmt: skip
     if r.status_code != 200:
         err = r.json().get("error", r.status_code) if r.content else r.status_code
+        if err == "invalid_grant":  # expired or revoked: no use asking again until a login
+            _mark_expired(a)
+            _access.pop(a.profile_id, None)
+            raise YouTubeAuthError(EXPIRED_MSG)
         raise YouTubeAuthError(f"cần đăng nhập YouTube lại ({err})")
     tok = r.json()
     expires = time.time() + float(tok.get("expires_in", 3600))
@@ -268,5 +308,6 @@ def disconnect(a: Account) -> None:
         with contextlib.suppress(httpx.HTTPError):
             httpx.post(REVOKE_URL, data={"token": json.loads(raw)["refresh_token"]}, timeout=15)
     token_path(a).unlink(missing_ok=True)
+    expired_path(a).unlink(missing_ok=True)
     (a.dir / "channel.json").unlink(missing_ok=True)
     _access.pop(a.profile_id, None)

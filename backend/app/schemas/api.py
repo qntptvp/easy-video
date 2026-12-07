@@ -471,6 +471,16 @@ class YouTubeStatusOut(BaseModel):
     login_pending: bool
     login_error: str | None
     error: str | None
+    expired_at: datetime | None = Field(
+        default=None, description="the login ran out then (Google refused it): connect again"
+    )
+
+
+class YouTubeAlertOut(BaseModel):
+    profile_id: uuid.UUID
+    profile_name: str
+    expired_at: datetime
+    message: str
 
 
 class ThumbnailText(BaseModel):
@@ -710,6 +720,12 @@ class ChannelStatsOut(BaseModel):
     days: list[dict[str, Any]]
     traffic: list[dict[str, Any]]
     videos: list[VideoStatsOut]
+    channel: dict[str, Any] | None = Field(
+        default=None, description="current totals: subscribers, views, videos (Data API)"
+    )
+    login_expired_at: datetime | None = Field(
+        default=None, description="set: the numbers are old, the YouTube login ran out then"
+    )
 
 
 # ------------------------------------------------------------------ content plan (G2/G3)

@@ -216,6 +216,24 @@ async def video_snippets(s: auth.Account, ids: list[str]) -> dict[str, dict[str,
 ANALYTICS = "https://youtubeanalytics.googleapis.com/v2/reports"
 
 
+async def channel_statistics(s: auth.Account) -> dict[str, Any] | None:
+    """The channel's current totals (Data API, 1 unit): subscribers, views, videos. YouTube
+    rounds subscriber counts above 1,000 to three significant figures."""
+    async with httpx.AsyncClient(timeout=30) as c:
+        r = await c.get(f"{API}/channels", params={"part": "statistics", "mine": "true"},
+                        headers=await _headers(s))  # fmt: skip
+    if r.status_code != 200:
+        raise _error(r)
+    items = r.json().get("items") or []
+    if not items:
+        return None
+    st = items[0].get("statistics") or {}
+    return {"subscribers": int(st.get("subscriberCount", 0) or 0),
+            "hidden_subscribers": bool(st.get("hiddenSubscriberCount", False)),
+            "views": int(st.get("viewCount", 0) or 0),
+            "videos": int(st.get("videoCount", 0) or 0)}  # fmt: skip
+
+
 async def channel_videos(s: auth.Account, max_videos: int = 500) -> list[dict[str, Any]]:
     """Every video of the channel (uploads playlist), with snippet, status, statistics and
     duration: 1 unit per page of the playlist + 1 per 50 videos."""

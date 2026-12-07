@@ -623,9 +623,11 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
 
     @server.tool()
     async def get_channel_stats(profile_id: str | None = None) -> dict[str, Any]:
-        """The channel's numbers (last 28 days) as last read (`fetched_at`; refresh_channel_stats
-        reads them again): totals, traffic sources, and per video its privacy, length, views,
-        average view duration and percentage. No profile_id: the default profile's channel."""
+        """The channel's numbers as last read (`fetched_at`; refresh_channel_stats reads them
+        again). `channel_now`: current totals (subscribers, views, videos), like YouTube
+        Studio. `totals_28_days`, traffic and per-video analytics: about two days behind.
+        Per video: privacy, length, views (current), average view duration and percentage.
+        `note` set: say it to the owner. No profile_id: the default profile's channel."""
 
         async def run() -> dict[str, Any]:
             q = {"profile_id": profile_id} if profile_id else {}
@@ -634,9 +636,15 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
                      "published_at": v["published_at"], "length": _ms(v["duration_s"] * 1000),
                      "views": v["views"], "likes": v["likes"], "comments": v["comments"],
                      "last_28_days": v["analytics"]} for v in st["videos"]]  # fmt: skip
+            note = st["error"]
+            if st["login_expired_at"]:
+                note = (f"SỐ CŨ: đăng nhập YouTube hết hạn từ {st['login_expired_at']}. "
+                        "Báo chủ kênh bấm Kết nối kênh ở trang YouTube, rồi "
+                        "refresh_channel_stats.")  # fmt: skip
             return {"fetched_at": st["fetched_at"], "analytics_ok": st["analytics_ok"],
-                    "note": st["error"], "totals_28_days": st["totals"],
-                    "traffic": st["traffic"], "videos": vids}  # fmt: skip
+                    "note": note, "channel_now": st["channel"],
+                    "totals_28_days": st["totals"], "traffic": st["traffic"],
+                    "videos": vids}  # fmt: skip
 
         return await logged("get_channel_stats", {"profile_id": profile_id}, run)
 

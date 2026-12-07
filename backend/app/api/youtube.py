@@ -46,6 +46,7 @@ from app.schemas.api import (
     UploadPublish,
     UploadUpdate,
     VideoStatsOut,
+    YouTubeAlertOut,
     YouTubeStatusOut,
     upload_problems,
 )
@@ -132,11 +133,15 @@ async def youtube_status(
         c, client_error = None, str(e)
     login = auth.login_state(acct.profile_id)
     channel, error = None, client_error
+    expired = auth.expired_at(acct)
     if auth.connected(acct):
         try:
             channel = await _channel(acct, refresh)
         except (auth.YouTubeAuthError, client.YouTubeApiError) as e:
             error = str(e)
+            expired = auth.expired_at(acct)
+    if expired is not None:  # keep the channel it belongs to (cached), so the link stays
+        channel = await _channel(acct, False)
     # keep the profile's channel id in step with the token (set after login, cleared after
     # disconnect); a unique column, so two profiles can never hold the same channel
     prof = await session.get(ChannelProfile, acct.profile_id)
@@ -162,6 +167,7 @@ async def youtube_status(
         login_pending=bool(login and not login.done),
         login_error=login.error if login else None,
         error=error,
+        expired_at=expired,
     )
 
 
@@ -544,6 +550,19 @@ async def set_upload_thumbnail(
 # ------------------------------------------------------------------ channel numbers (G1)
 
 
+@router.get("/alerts", response_model=list[YouTubeAlertOut])
+async def youtube_alerts(session: Session) -> list[YouTubeAlertOut]:
+    """Profiles whose YouTube login ran out (the side menu shows a mark until a login)."""
+    s = get_settings()
+    out = []
+    for prof in await session.scalars(select(ChannelProfile).order_by(ChannelProfile.name)):
+        since = auth.expired_at(auth.Account(s, prof.id))
+        if since is not None:
+            out.append(YouTubeAlertOut(profile_id=prof.id, profile_name=prof.name,
+                                       expired_at=since, message=auth.EXPIRED_MSG))  # fmt: skip
+    return out
+
+
 @router.get("/stats", response_model=ChannelStatsOut)
 async def channel_stats(session: Session, profile_id: ProfileQ = None) -> ChannelStatsOut:
     """The stored numbers of a profile's channel (refreshed daily by the cpu worker)."""
@@ -567,6 +586,8 @@ async def channel_stats(session: Session, profile_id: ProfileQ = None) -> Channe
         days=days,
         traffic=ch.traffic if ch else [],
         videos=[VideoStatsOut.model_validate(v) for v in vids],
+        channel=ch.channel if ch else None,
+        login_expired_at=auth.expired_at(acct),
     )
 
 
@@ -575,7 +596,7 @@ async def sync_stats(session: Session, profile_id: ProfileQ = None) -> Job:
     """Read the numbers again now (read only on YouTube, a few quota units)."""
     acct = await _account(session, profile_id)
     if not auth.connected(acct):
-        raise HTTPException(422, "hồ sơ này chưa kết nối kênh YouTube")
+        raise HTTPException(422, auth.not_connected_reason(acct))
     job = new_job("youtube_stats", {"profile_id": str(acct.profile_id)}, max_attempts=2)
     session.add(job)
     await session.commit()

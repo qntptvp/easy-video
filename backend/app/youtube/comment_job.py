@@ -49,7 +49,7 @@ async def run_comments(ctx: JobContext) -> dict[str, Any]:
         profile = await profiles.get(session, s, uuid.UUID(raw) if raw else None)
     acct = auth.Account(s, profile.id)
     if not auth.connected(acct):
-        raise PermanentJobError(f'hồ sơ "{profile.name}" chưa kết nối kênh YouTube')
+        raise PermanentJobError(f'hồ sơ "{profile.name}": {auth.not_connected_reason(acct)}')
     ch_file = acct.dir / "channel.json"
     channel = None
     if ch_file.is_file():

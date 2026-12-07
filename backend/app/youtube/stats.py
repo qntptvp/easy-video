@@ -53,8 +53,12 @@ async def refresh(s: Settings, session: AsyncSession, profile: ChannelProfile) -
     """Fetch and store the numbers of the profile's channel; returns a short summary."""
     acct = auth.Account(s, profile.id)
     if not auth.connected(acct):
-        raise PermanentJobError(f'hồ sơ "{profile.name}" chưa kết nối kênh YouTube')
-    videos = await client.channel_videos(acct)
+        raise PermanentJobError(f'hồ sơ "{profile.name}": {auth.not_connected_reason(acct)}')
+    try:
+        videos = await client.channel_videos(acct)
+    except auth.YouTubeAuthError as e:  # refused just now: nothing to retry until a login
+        raise PermanentJobError(str(e)) from e
+    totals = await client.channel_statistics(acct)
 
     per_video: dict[str, dict[str, Any]] = {}
     days: list[dict[str, Any]] = []
@@ -139,6 +143,8 @@ async def refresh(s: Settings, session: AsyncSession, profile: ChannelProfile) -
         session.add(ch)
     if ok:
         ch.days, ch.traffic = days, traffic
+    if totals is not None:
+        ch.channel = totals
     ch.analytics_ok, ch.error, ch.fetched_at = ok, error, now
     await session.commit()
     private = sum(1 for v in videos if v.get("status", {}).get("privacyStatus") == "private")

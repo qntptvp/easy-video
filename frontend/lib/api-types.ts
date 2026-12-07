@@ -1624,6 +1624,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/youtube/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Youtube Alerts
+         * @description Profiles whose YouTube login ran out (the side menu shows a mark until a login).
+         */
+        get: operations["youtube_alerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/youtube/stats": {
         parameters: {
             query?: never;
@@ -2511,6 +2531,18 @@ export interface components {
             }[];
             /** Videos */
             videos: components["schemas"]["VideoStatsOut"][];
+            /**
+             * Channel
+             * @description current totals: subscribers, views, videos (Data API)
+             */
+            channel?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Login Expired At
+             * @description set: the numbers are old, the YouTube login ran out then
+             */
+            login_expired_at?: string | null;
         };
         /**
          * ClaudeStatus
@@ -5096,6 +5128,23 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** YouTubeAlertOut */
+        YouTubeAlertOut: {
+            /**
+             * Profile Id
+             * Format: uuid
+             */
+            profile_id: string;
+            /** Profile Name */
+            profile_name: string;
+            /**
+             * Expired At
+             * Format: date-time
+             */
+            expired_at: string;
+            /** Message */
+            message: string;
+        };
         /** YouTubeDefaults */
         YouTubeDefaults: {
             /**
@@ -5152,6 +5201,11 @@ export interface components {
             login_error: string | null;
             /** Error */
             error: string | null;
+            /**
+             * Expired At
+             * @description the login ran out then (Google refused it): connect again
+             */
+            expired_at?: string | null;
         };
     };
     responses: never;
@@ -8252,6 +8306,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    youtube_alerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YouTubeAlertOut"][];
                 };
             };
         };

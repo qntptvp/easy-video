@@ -4914,6 +4914,32 @@
         }
       }
     },
+    "/api/youtube/alerts": {
+      "get": {
+        "tags": [
+          "youtube"
+        ],
+        "summary": "Youtube Alerts",
+        "description": "Profiles whose YouTube login ran out (the side menu shows a mark until a login).",
+        "operationId": "youtube_alerts",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/YouTubeAlertOut"
+                  },
+                  "type": "array",
+                  "title": "Response Youtube Alerts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/youtube/stats": {
       "get": {
         "tags": [
@@ -7158,6 +7184,32 @@
             },
             "type": "array",
             "title": "Videos"
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel",
+            "description": "current totals: subscribers, views, videos (Data API)"
+          },
+          "login_expired_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login Expired At",
+            "description": "set: the numbers are old, the YouTube login ran out then"
           }
         },
         "type": "object",
@@ -13517,6 +13569,36 @@
         ],
         "title": "WorkerStatus"
       },
+      "YouTubeAlertOut": {
+        "properties": {
+          "profile_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Profile Id"
+          },
+          "profile_name": {
+            "type": "string",
+            "title": "Profile Name"
+          },
+          "expired_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expired At"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "profile_id",
+          "profile_name",
+          "expired_at",
+          "message"
+        ],
+        "title": "YouTubeAlertOut"
+      },
       "YouTubeDefaults": {
         "properties": {
           "privacy": {
@@ -13652,6 +13734,19 @@
               }
             ],
             "title": "Error"
+          },
+          "expired_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expired At",
+            "description": "the login ran out then (Google refused it): connect again"
           }
         },
         "type": "object",
