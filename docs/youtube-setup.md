@@ -26,7 +26,8 @@ App đăng video lên kênh bằng một project Google Cloud **của chính b�
 
 ## 3. Giới hạn cần biết (kiểm tra 2026-11-29)
 
-- **Đăng nhập lại mỗi 7 ngày:** app đang ở trạng thái **Testing**, nên Google cho token hết hạn sau 7 ngày. Khi hết hạn, trang YouTube báo "cần đăng nhập YouTube lại", bấm Kết nối kênh là xong.
+- **Đăng nhập lại mỗi 7 ngày:** app đang ở trạng thái **Testing**, nên Google cho token hết hạn sau 7 ngày. Khi hết hạn (lần đầu là ngày 6/12/2026), mục YouTube ở menu bên trái có **chấm đỏ** và trang YouTube ghi lúc hết hạn. Bấm Kết nối kênh là xong.
+  - Trong lúc hết hạn, app **dừng** đọc số liệu và tự trả lời bình luận, không thử lại mỗi vài giờ. Trợ lý gặp số cũ thì nhắc bạn kết nối lại.
   - Muốn bỏ giới hạn này thì phải **Publish app** (Audience → Publish app).
   - Google yêu cầu app có **trang chủ** và **chính sách quyền riêng tư** công khai trên một tên miền bạn sở hữu (mục Branding). Hiện chưa có, nên vẫn để Testing.
 - **Ảnh thu nhỏ tự chọn:** kênh phải **xác minh số điện thoại** (youtube.com/verify). Chưa xác minh thì lần đăng vẫn thành công, nhưng phần ảnh thu nhỏ được ghi thành cảnh báo. Đã thử thật: YouTube trả lỗi 403.

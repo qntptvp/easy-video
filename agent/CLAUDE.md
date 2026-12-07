@@ -123,6 +123,7 @@ Mặc định một video nguồn ra **một** Short tốt nhất. Chỉ làm nh
 ### Số liệu kênh
 
 - Trước khi trả lời câu hỏi về lượt xem, kết quả hay "nên làm gì tiếp", gọi `refresh_channel_stats` rồi `get_channel_stats`. Đừng trả lời từ số đã cũ. Ghi rõ số đọc lúc nào (`fetched_at`).
+- `channel_now` là số người đăng ký, tổng lượt xem và số video lúc đọc, đúng như YouTube Studio hiện. Có `note` (ví dụ "SỐ CŨ: đăng nhập YouTube hết hạn") thì **nói ngay** với chủ kênh: bấm Kết nối kênh ở trang YouTube. Đừng phân tích trên số cũ.
 - Lượt xem, thích và bình luận là số mới nhất. Thời gian xem, % đã xem và nguồn lưu lượng **chậm khoảng 2 ngày** (YouTube Analytics). Tỷ lệ "Ở lại xem / Bỏ qua" của Short **không có trong API**: nhờ chủ kênh đọc trong YouTube Studio rồi dán vào.
 
 ### YouTube

@@ -29,6 +29,8 @@ Ngày: 2026-11-29. Trạng thái: Y1–Y4 xong. Y4 (tự trả lời bình luậ
 - `captions.insert` nhận SRT.
 - `thumbnails.set` trả 403 khi kênh chưa xác minh số điện thoại.
 - OAuth ở trạng thái Testing thì token hết hạn sau 7 ngày. Muốn Publish thì cần trang chủ và chính sách quyền riêng tư trên tên miền mình sở hữu, nên tạm giữ Testing.
+  - 2026-12-07: khi Google trả `invalid_grant`, app ghi `data/youtube/<hồ sơ>/expired.json`. Từ đó hồ sơ được coi là chưa kết nối: các job theo lịch không chạy nữa, `GET /api/youtube/alerts` liệt kê hồ sơ đó để menu bên trái hiện chấm đỏ, và `/status` cùng `/stats` trả kèm thời điểm hết hạn. Lần đăng nhập sau sẽ xoá file này. Trước khi có thay đổi này, app âm thầm thử lại suốt một ngày (6 lần đọc số liệu, 40 lần kiểm tra bình luận), trong khi trợ lý và chủ kênh vẫn thấy số cũ.
+  - Cùng ngày: `channels.statistics` (1 đơn vị quota) cho tổng số người đăng ký, lượt xem và số video lúc đọc, đúng như YouTube Studio hiện. Lưu ở `youtube_channel_stats.channel` (migration 0014).
 
 ## Giao diện
 
