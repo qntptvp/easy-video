@@ -26,6 +26,8 @@ function Fail($msg) {
     }
     exit 1
 }
+# any other unexpected error: show it too, instead of the hidden window closing silently
+trap { Fail "$($_.Exception.Message)" }
 
 function Test-Url($url) {
     try {
@@ -43,6 +45,9 @@ if ($Quiet -and (Test-Path (Get-EasyVideoRunFile $Root)) -and (Test-Url "http://
 }
 
 function Test-DockerReady {
+    # Windows PowerShell 5.1 turns a native command's stderr into an error record; with "Stop"
+    # that ends the script when the engine is down (hidden, so nothing was shown). Local scope only.
+    $ErrorActionPreference = "Continue"
     docker info *> $null
     return $LASTEXITCODE -eq 0
 }
