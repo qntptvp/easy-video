@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import AgentChat from "@/components/AgentChat";
 import { api, errorMessage, type Project, type Schemas } from "@/lib/api";
 
 type Action = Schemas["AgentActionOut"];
@@ -26,7 +27,8 @@ const READ_TOOLS = new Set([
 const time = (iso: string) =>
   new Date(iso).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
 
-/** "Trợ lý": where the assistant is (the editor's chat, or a terminal) and everything it did. */
+/** "Trợ lý": a chat about the whole channel (Claude Code or the API, decision 0020), the
+ * terminal command, and everything the assistant did. */
 export default function AgentPanel() {
   const [actions, setActions] = useState<Action[] | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -62,8 +64,9 @@ export default function AgentPanel() {
       <header className="page-head">
         <h1 id="agent-how">Trợ lý</h1>
         <span className="muted agent-intro">
-          Claude Code của bạn (dùng hạn mức gói Claude): chỉ dùng các thao tác của app và tra web, không chạy lệnh,
-          không đọc file trên máy. Mở một project rồi bấm <strong>Trợ lý</strong> trên đầu trang editor.
+          Hỏi về cả kênh ở đây, bằng Claude Code (hạn mức gói Claude, tra web được) hoặc model qua API (cài ở trang Hệ
+          thống). Trợ lý chỉ dùng các thao tác của app. Sửa một video: mở project rồi bấm <strong>Trợ lý</strong> trên
+          đầu trang editor.
         </span>
         <details className="agent-term">
           <summary>Mở trong terminal…</summary>
@@ -83,63 +86,68 @@ export default function AgentPanel() {
         </details>
       </header>
 
-      <section className="card agent-log" aria-labelledby="agent-log">
-        <div className="row">
-          <h2 id="agent-log" style={{ marginRight: "auto" }}>
-            Trợ lý đã làm gì
-          </h2>
-          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Lọc theo project">
-            <option value="">Mọi project</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <label className="row">
-            <input type="checkbox" checked={showReads} onChange={(e) => setShowReads(e.target.checked)} />
-            cả lượt chỉ đọc
-          </label>
-        </div>
-        {error && <p className="error">{error}</p>}
-        {actions && !shown.length && <p className="muted">Chưa có việc gì.</p>}
-        {shown.length > 0 && (
-          <div className="agent-scroll">
-            <table className="agent-table">
-              <thead>
-                <tr>
-                  <th>Lúc</th>
-                  <th>Project</th>
-                  <th>Việc</th>
-                  <th>Phiên bản</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((a) => (
-                  <tr key={a.id} className={a.ok ? "" : "agent-failed"}>
-                    <td className="mono">{time(a.created_at)}</td>
-                    <td>
-                      {a.project_id ? (
-                        <Link href={`/projects/${a.project_id}`}>{names.get(a.project_id) ?? "project đã xoá"}</Link>
-                      ) : (
-                        <span className="muted">—</span>
-                      )}
-                    </td>
-                    <td>
-                      {a.summary ?? <span className="mono">{a.tool}</span>}
-                      {a.summary && <span className="muted mono"> · {a.tool}</span>}
-                      {!a.ok && <div className="error">Lỗi: {a.error}</div>}
-                    </td>
-                    <td className="mono">
-                      {a.version_after != null ? `${a.version_before ?? "?"} → ${a.version_after}` : ""}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <div className="agent-body">
+        <section className="card agent-chat" aria-label="Trò chuyện với trợ lý">
+          <AgentChat />
+        </section>
+        <section className="card agent-log" aria-labelledby="agent-log">
+          <div className="row">
+            <h2 id="agent-log" style={{ marginRight: "auto" }}>
+              Trợ lý đã làm gì
+            </h2>
+            <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Lọc theo project">
+              <option value="">Mọi project</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <label className="row">
+              <input type="checkbox" checked={showReads} onChange={(e) => setShowReads(e.target.checked)} />
+              cả lượt chỉ đọc
+            </label>
           </div>
-        )}
-      </section>
+          {error && <p className="error">{error}</p>}
+          {actions && !shown.length && <p className="muted">Chưa có việc gì.</p>}
+          {shown.length > 0 && (
+            <div className="agent-scroll">
+              <table className="agent-table">
+                <thead>
+                  <tr>
+                    <th>Lúc</th>
+                    <th>Project</th>
+                    <th>Việc</th>
+                    <th>Phiên bản</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((a) => (
+                    <tr key={a.id} className={a.ok ? "" : "agent-failed"}>
+                      <td className="mono">{time(a.created_at)}</td>
+                      <td>
+                        {a.project_id ? (
+                          <Link href={`/projects/${a.project_id}`}>{names.get(a.project_id) ?? "project đã xoá"}</Link>
+                        ) : (
+                          <span className="muted">—</span>
+                        )}
+                      </td>
+                      <td>
+                        {a.summary ?? <span className="mono">{a.tool}</span>}
+                        {a.summary && <span className="muted mono"> · {a.tool}</span>}
+                        {!a.ok && <div className="error">Lỗi: {a.error}</div>}
+                      </td>
+                      <td className="mono">
+                        {a.version_after != null ? `${a.version_before ?? "?"} → ${a.version_after}` : ""}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

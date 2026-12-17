@@ -12,6 +12,13 @@ const SUGGESTIONS = [
   "Viết tiêu đề, mô tả và chapter YouTube",
   "Video này không có tiếng: xem hình rồi viết lời thành phụ đề",
 ];
+// with no project open (the Assistant page): the channel as a whole
+const CHANNEL_SUGGESTIONS = [
+  "Tuần này Short nào chạy tốt nhất, vì sao?",
+  "Đề xuất Short tiếp theo từ video trong kho",
+  "Bình luận mới có gì cần trả lời?",
+  "Lên kế hoạch đăng tuần tới",
+];
 
 const EMPTY: ChatState = { sessionId: null, items: [] };
 
@@ -202,7 +209,7 @@ export default function AgentChat({ projectId, compact = false }: { projectId?: 
             <p className="muted">
               Ra lệnh bằng lời. Trợ lý chỉ dùng được các thao tác của app; mọi thay đổi hoàn tác được bằng Ctrl+Z.
             </p>
-            {SUGGESTIONS.map((sg) => (
+            {(projectId ? SUGGESTIONS : CHANNEL_SUGGESTIONS).map((sg) => (
               <button key={sg} className="chat-suggest" onClick={() => setText(sg)}>
                 {sg}
               </button>
