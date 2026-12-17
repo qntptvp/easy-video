@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import AssistantApiSettings from "@/components/AssistantApiSettings";
 import { API_URL, api, errorMessage, type Schemas } from "@/lib/api";
 import { cleanable, formatBytes, type RendersUsage } from "@/lib/renders";
 
@@ -232,6 +233,7 @@ export default function SystemPanel() {
           {cleanNote}
         </p>
       )}
+      <AssistantApiSettings />
       <section className="card sys-log-card" aria-label="Log">
         <div className="row">
           <h2>Log</h2>

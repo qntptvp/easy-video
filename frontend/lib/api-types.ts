@@ -1124,6 +1124,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/llm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Llm
+         * @description The OpenAI-compatible API the chat may use instead of Claude Code (never the key).
+         */
+        get: operations["get_llm"];
+        /**
+         * Put Llm
+         * @description Save the address, model and key (the key encrypted for this Windows user). The key
+         *     goes to that address on every message: only the owner's page may set it (header).
+         */
+        put: operations["put_llm"];
+        post?: never;
+        /** Delete Llm */
+        delete: operations["delete_llm"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/llm/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Llm
+         * @description Ask the saved API one tiny question (no tools): does it answer, and how fast.
+         */
+        post: operations["test_llm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/llm/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Llm Models
+         * @description The models the saved API offers, to pick one in the chat (the key goes with the call).
+         */
+        get: operations["llm_models"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tts/status": {
         parameters: {
             query?: never;
@@ -2151,17 +2217,75 @@ export interface components {
             project_id?: string | null;
             /**
              * Model
-             * @description Claude Code model alias (smaller = less of the plan's usage)
+             * @description Claude Code model alias (smaller = less of the plan's usage); `api`: the OpenAI-compatible API set up under GET/PUT /api/agent/llm (decision 0020)
              * @default sonnet
              * @enum {string}
              */
-            model: "sonnet" | "opus" | "haiku" | "fable";
+            model: "sonnet" | "opus" | "haiku" | "fable" | "api";
             /**
              * Effort
              * @default medium
              * @enum {string}
              */
             effort: "low" | "medium" | "high";
+            /**
+             * Api Model
+             * @description With model `api`: which of the API's models (GET /api/agent/llm/models); none = the saved one
+             */
+            api_model?: string | null;
+        };
+        /** AgentLLMIn */
+        AgentLLMIn: {
+            /**
+             * Base Url
+             * @description e.g. http://127.0.0.1:8081/v1
+             */
+            base_url: string;
+            /** Model */
+            model: string;
+            /**
+             * Api Key
+             * @description None keeps the saved key; "" removes it
+             */
+            api_key?: string | null;
+        };
+        /** AgentLLMModelsOut */
+        AgentLLMModelsOut: {
+            /**
+             * Models
+             * @default []
+             */
+            models: string[];
+            /** Error */
+            error?: string | null;
+        };
+        /**
+         * AgentLLMOut
+         * @description The assistant through an OpenAI-compatible API (decision 0020). Never the key itself.
+         */
+        AgentLLMOut: {
+            /** Configured */
+            configured: boolean;
+            /** Base Url */
+            base_url?: string | null;
+            /** Model */
+            model?: string | null;
+            /**
+             * Has Key
+             * @default false
+             */
+            has_key: boolean;
+        };
+        /** AgentLLMTestOut */
+        AgentLLMTestOut: {
+            /** Ok */
+            ok: boolean;
+            /** Seconds */
+            seconds?: number | null;
+            /** Reply */
+            reply?: string | null;
+            /** Error */
+            error?: string | null;
         };
         /** AnalysisMissingOut */
         AnalysisMissingOut: {
@@ -7394,6 +7518,152 @@ export interface operations {
                 content: {
                     "text/event-stream": unknown;
                     "application/json": components["schemas"]["AgentChatEvent"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_llm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentLLMOut"];
+                };
+            };
+        };
+    };
+    put_llm: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-easyvideo"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentLLMIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentLLMOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_llm: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-easyvideo"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_llm: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-easyvideo"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentLLMTestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    llm_models: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-easyvideo"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentLLMModelsOut"];
                 };
             };
             /** @description Validation Error */

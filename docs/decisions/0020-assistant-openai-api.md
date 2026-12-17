@@ -1,0 +1,68 @@
+# 0020. Trợ lý qua API kiểu OpenAI (bên cạnh Claude Code)
+
+Ngày: 2026-12-17. Trạng thái: đã duyệt (người dùng duyệt 2026-12-17), đã làm. Trước mắt chỉ dùng cho khung chat.
+Bổ sung cho `0011-agent-via-claude-code.md` và `0013-agent-chat.md`.
+
+## Vì sao
+
+Chủ kênh có proxy AI trên máy, nói giao thức OpenAI `/v1/chat/completions` (model `gemini-4-flash`). Họ muốn dùng proxy này làm trợ lý khi không muốn tốn hạn mức Claude.
+
+## Quyết định
+
+- **Ô Model trong khung chat có thêm lựa chọn "API · <tên model>".**
+  - Chỉ hiện khi đã cài ở trang Hệ thống, mục **Trợ lý qua API**.
+  - API nhận `model: "api"` trong `POST /api/agent/chat`. Với lựa chọn này app không cần Claude Code.
+- **App tự chạy vòng gọi tool** (`app/agent/openai_chat.py`).
+  - Lý do: Claude Code tự lo vòng "nghĩ → gọi tool → đọc kết quả", còn chat completion chỉ trả lời một lượt.
+  - Cách chạy:
+    1. App bật đúng MCP server mà Claude Code dùng (`app.agent.mcp_server`, qua stdio).
+    2. Các tool của server được đưa cho model dưới dạng `tools`/function.
+    3. Model xin gọi tool nào thì app gọi tool đó và gửi kết quả lại.
+    4. Lặp tới khi model trả lời bằng chữ, tối đa 40 lượt mỗi tin nhắn.
+  - Kết quả là cùng bộ tool, cùng giới hạn, cùng nhật ký `agent_actions`. Mọi sửa đổi vẫn là phiên bản hoàn tác được. Trợ lý vẫn không đăng hay xoá gì trên YouTube.
+- **Không có WebSearch/WebFetch.** Lời dặn đầu vai trò nói rõ điều này. Lời dặn cũng giải thích rằng tool `mcp__easyvideo__X` trong `agent/CLAUDE.md` chính là function `X`.
+- **Ảnh tool trả về** (khung hình, bản render):
+  - Gửi kèm ngay sau kết quả tool, dưới dạng một tin `user` có `image_url` base64, vì tin `tool` chỉ chứa được chữ.
+  - Hết lượt thì bỏ ảnh khỏi lịch sử, để các lượt sau không nặng.
+- **Cài đặt:**
+  - Địa chỉ và model lưu ở `data/assistant/llm.json`.
+  - Key mã hoá DPAPI cho tài khoản Windows này (như token YouTube), lưu ở `data/assistant/llm-key.bin`. Không bao giờ để trong repo hay `.env`, và API không bao giờ trả key ra.
+  - Địa chỉ chỉ nhận `http(s)`. Không được chứa tài khoản, `?` hay `#`. Nếu dán cả đường dẫn `.../chat/completions` thì app tự cắt về gốc.
+- **Cuộc trò chuyện:** mỗi cuộc là một file JSON trong `%LOCALAPPDATA%\easy-video-agent\api-sessions\<uuid>.json`, giữ tối đa 400 tin.
+- **Chặn trang lạ:**
+  - `PUT/DELETE /api/agent/llm` và `POST /api/agent/llm/test` cần Origin hợp lệ và header `X-EasyVideo: settings`, giống chat và đăng nhập. Lý do: key được gửi tới địa chỉ đã cài kèm mỗi tin nhắn.
+  - `GET /api/agent/llm` chỉ trả địa chỉ, model và việc đã có key hay chưa.
+
+## Đã thử (2026-12-17, proxy trên máy, `gemini-4-flash`)
+
+- Hỏi đáp thường: khoảng 3–10 giây.
+- Gọi tool: model gọi `get_timeline` và `get_captions` song song, rồi trả lời đúng độ dài, số clip và câu phụ đề đầu tiên.
+- Nối tiếp cuộc trò chuyện: model nhớ project đang nói tới.
+- Xem ảnh qua `get_render_frames`: mô tả đúng chữ tiêu đề trên bản render. Ảnh gửi thẳng mất khoảng 35 giây.
+- Qua HTTP (`POST /api/agent/chat` với `model: "api"`): luồng SSE đúng thứ tự `session → tool → tool_result → text → done`.
+
+## Sửa sau lần dùng thật đầu tiên (2026-12-17)
+
+- **Lỗi:** hỏi "Short này cải tiến được gì?" trên project cá cam thì bị quá giờ.
+  - Model đã xem 7 khung hình. Ở lượt gọi kế tiếp, app gửi lại cả 7 ảnh cùng lịch sử dài, và proxy không trả lời trong 300 giây.
+  - Gửi lại đúng lượt đó mà bỏ ảnh thì chỉ mất 9 giây. Gửi riêng 7 ảnh cũng chỉ mất 12,5 giây.
+- **Cách sửa:**
+  - Ảnh chỉ đi một lần, ở lượt ngay sau tool đã trả ảnh về. Các lượt sau chỉ nhận một dòng ghi chú thay cho ảnh.
+  - Mỗi lượt chờ tối đa 180 giây.
+  - Khi quá giờ, mất kết nối, hoặc API trả lỗi 429 hay 5xx thì app tự thử lại 1 lần. Lỗi 401 (sai key) thì không thử lại.
+- **Sau khi sửa:** chạy lại cùng câu hỏi thì trả lời trong 29 giây, gồm 7 lần gọi tool và xem 9 khung hình.
+
+## Rủi ro và giới hạn
+
+- **Proxy dùng cookie của trang web Gemini.** Proxy tự nhận là `fp_gemini_web`, tức nó điều khiển trang web bằng cookie đăng nhập chứ không qua API chính thức. Google không cho truy cập tự động kiểu này, nên tài khoản Google có thể bị hạn chế. Cách an toàn hơn là dùng API key chính thức của Google AI Studio:
+  - Google có địa chỉ kiểu OpenAI, nên chỉ cần đổi Địa chỉ và Key, không phải sửa code.
+  - Theo tài liệu của Google, địa chỉ đó là `https://generativelanguage.googleapis.com/v1beta/openai`. Chưa thử trên máy.
+- **Chậm hơn Claude Code.** Mỗi lượt mất vài giây tới vài chục giây, mà một việc dựng cần hàng chục lượt.
+- **Model khác có thể theo quy tắc trong `agent/CLAUDE.md` kém hơn.**
+- **Việc chạy nền vẫn chỉ dùng Claude Code:** trả lời bình luận, kế hoạch tuần, soát phụ đề. Muốn chuyển các việc này sang API thì quyết định riêng, sau khi đã dùng thử khung chat.
+- **Nội dung trò chuyện và ảnh khung hình được gửi tới địa chỉ đã cài.** Trang Hệ thống có ghi rõ điều này.
+
+## Chọn model trong khung chat (2026-12-17)
+
+- `GET /api/agent/llm/models` đọc danh sách `GET {địa chỉ}/models` của API (proxy hiện có 37 model).
+- Khung chat: khi chọn "API", ô "Suy nghĩ" đổi thành "Model API" để chọn model cho từng tin nhắn (`api_model` trong `POST /api/agent/chat`), đổi được giữa cuộc trò chuyện. Model lưu ở trang Hệ thống là mặc định; ô Model ở đó gợi ý theo danh sách của API.

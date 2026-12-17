@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { applyEvent, MAX_ITEMS, sendChat, type ChatItem, type ChatState } from "@/lib/agent-chat";
+import { api } from "@/lib/api";
 
 const SUGGESTIONS = [
   "Bỏ các đoạn nói hỏng, nói lại",
@@ -14,13 +15,14 @@ const SUGGESTIONS = [
 
 const EMPTY: ChatState = { sessionId: null, items: [] };
 
-type Model = "sonnet" | "opus" | "haiku" | "fable";
+type Model = "sonnet" | "opus" | "haiku" | "fable" | "api";
 type Effort = "low" | "medium" | "high";
 const MODELS: { v: Model; label: string; hint: string }[] = [
   { v: "sonnet", label: "Sonnet", hint: "vừa đủ cho việc dựng video, tốn ít hạn mức hơn Opus" },
   { v: "opus", label: "Opus", hint: "mạnh nhất, tốn hạn mức nhất" },
   { v: "haiku", label: "Haiku", hint: "nhanh và nhẹ nhất, cho việc đơn giản" },
   { v: "fable", label: "Fable", hint: "dòng mới nhất; gói Max có hạn mức tuần riêng cho Fable" },
+  { v: "api", label: "API", hint: "model qua API kiểu OpenAI, cài ở trang Hệ thống; không tra web được" },
 ];
 const EFFORTS: { v: Effort; label: string }[] = [
   { v: "low", label: "thấp" },
@@ -29,15 +31,23 @@ const EFFORTS: { v: Effort; label: string }[] = [
 ];
 const PREFS_KEY = "easyvideo.chat.prefs";
 
-function loadPrefs(): { model: Model; effort: Effort } {
+type Prefs = { model: Model; effort: Effort; apiModel: string | null };
+const DEFAULT_PREFS: Prefs = { model: "sonnet", effort: "medium", apiModel: null };
+
+function loadPrefs(): Prefs {
   try {
-    const v = JSON.parse(window.localStorage.getItem(PREFS_KEY) ?? "{}") as { model?: string; effort?: string };
+    const v = JSON.parse(window.localStorage.getItem(PREFS_KEY) ?? "{}") as {
+      model?: string;
+      effort?: string;
+      apiModel?: unknown;
+    };
     return {
       model: MODELS.some((m) => m.v === v.model) ? (v.model as Model) : "sonnet",
       effort: EFFORTS.some((e) => e.v === v.effort) ? (v.effort as Effort) : "medium",
+      apiModel: typeof v.apiModel === "string" ? v.apiModel : null,
     };
   } catch {
-    return { model: "sonnet", effort: "medium" };
+    return DEFAULT_PREFS;
   }
 }
 
@@ -107,8 +117,8 @@ export default function AgentChat({ projectId, compact = false }: { projectId?: 
   const [state, setState] = useState<ChatState>(EMPTY);
   const [text, setText] = useState("");
   const [running, setRunning] = useState(false);
-  const [prefs, setPrefs] = useState<{ model: Model; effort: Effort }>({ model: "sonnet", effort: "medium" });
-  const setPref = (patch: Partial<{ model: Model; effort: Effort }>) =>
+  const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
+  const setPref = (patch: Partial<Prefs>) =>
     setPrefs((p) => {
       const next = { ...p, ...patch };
       try {
@@ -118,6 +128,22 @@ export default function AgentChat({ projectId, compact = false }: { projectId?: 
       }
       return next;
     });
+  // the OpenAI-compatible API (decision 0020): offered only once it is set up on the system page
+  const [apiModel, setApiModel] = useState<string | null>(null);
+  useEffect(() => {
+    void api.GET("/api/agent/llm").then(({ data }) => setApiModel(data?.configured ? (data.model ?? "API") : null));
+  }, []);
+  const model: Model = prefs.model === "api" && !apiModel ? "sonnet" : prefs.model;
+  // the API's own model list, asked for once "API" is picked; the saved model is the default
+  const [apiModels, setApiModels] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (model !== "api" || apiModels) return;
+    void api
+      .GET("/api/agent/llm/models", { headers: { "X-EasyVideo": "chat" } })
+      .then(({ data }) => setApiModels(data?.models ?? []));
+  }, [model, apiModels]);
+  const apiChoices = [...new Set([apiModel ?? "", ...(apiModels ?? [])].filter(Boolean))];
+  const pickedApiModel = prefs.apiModel && apiChoices.includes(prefs.apiModel) ? prefs.apiModel : (apiModel ?? null);
   const abort = useRef<AbortController | null>(null);
   const list = useRef<HTMLDivElement>(null);
 
@@ -143,7 +169,14 @@ export default function AgentChat({ projectId, compact = false }: { projectId?: 
     setState(s);
     try {
       await sendChat(
-        { message: m, session_id: s.sessionId, project_id: projectId ?? null, ...prefs },
+        {
+          message: m,
+          session_id: s.sessionId,
+          project_id: projectId ?? null,
+          model,
+          effort: prefs.effort,
+          api_model: model === "api" ? pickedApiModel : null,
+        },
         (ev) => {
           s = applyEvent(s, ev);
           setState(s);
@@ -197,10 +230,10 @@ export default function AgentChat({ projectId, compact = false }: { projectId?: 
           disabled={running}
         />
         <div className="row chat-prefs">
-          <label className="row" title={MODELS.find((x) => x.v === prefs.model)?.hint}>
+          <label className="row" title={MODELS.find((x) => x.v === model)?.hint}>
             Model
             <select
-              value={prefs.model}
+              value={model}
               onChange={(e) => setPref({ model: e.target.value as Model })}
               disabled={running || !!state.sessionId}
               title={
@@ -209,27 +242,44 @@ export default function AgentChat({ projectId, compact = false }: { projectId?: 
                   : undefined
               }
             >
-              {MODELS.map((x) => (
+              {MODELS.filter((x) => x.v !== "api" || apiModel).map((x) => (
                 <option key={x.v} value={x.v}>
                   {x.label}
                 </option>
               ))}
             </select>
           </label>
-          <label className="row" title="Mức suy nghĩ: thấp cho việc đơn giản (đỡ tốn hạn mức), cao cho việc khó">
-            Suy nghĩ
-            <select
-              value={prefs.effort}
-              onChange={(e) => setPref({ effort: e.target.value as Effort })}
-              disabled={running}
-            >
-              {EFFORTS.map((x) => (
-                <option key={x.v} value={x.v}>
-                  {x.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          {model === "api" ? (
+            <label className="row" title="Model của API (danh sách lấy từ API; mặc định là model lưu ở trang Hệ thống)">
+              Model API
+              <select
+                value={pickedApiModel ?? ""}
+                onChange={(e) => setPref({ apiModel: e.target.value })}
+                disabled={running}
+              >
+                {apiChoices.map((m) => (
+                  <option key={m} value={m}>
+                    {m === apiModel ? `${m} (mặc định)` : m}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <label className="row" title="Mức suy nghĩ: thấp cho việc đơn giản (đỡ tốn hạn mức), cao cho việc khó">
+              Suy nghĩ
+              <select
+                value={prefs.effort}
+                onChange={(e) => setPref({ effort: e.target.value as Effort })}
+                disabled={running}
+              >
+                {EFFORTS.map((x) => (
+                  <option key={x.v} value={x.v}>
+                    {x.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
         <div className="row">
           {running ? (

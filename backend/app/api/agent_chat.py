@@ -1,6 +1,7 @@
 """POST /api/agent/chat: one message to the assistant, answered as Server-Sent Events.
 
-Runs the user's Claude Code (app.agent.chat) for the length of the request: it is a chat, the
+Runs the user's Claude Code (app.agent.chat), or the OpenAI-compatible API the owner set up
+(app.agent.openai_chat, decision 0020), for the length of the request: it is a chat, the
 user waits for the answer, so it is not a queued job. A local page of another site cannot start
 it: the request must come from an allowed origin (CORS_ORIGINS) and carry a custom header, which
 a cross-site form cannot send without a CORS preflight that the API refuses.
@@ -17,11 +18,18 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent import chat
+from app.agent import chat, openai_chat
 from app.config import get_settings
 from app.db import get_session
 from app.models import Project
-from app.schemas.api import AgentChatEvent, AgentChatIn
+from app.schemas.api import (
+    AgentChatEvent,
+    AgentChatIn,
+    AgentLLMIn,
+    AgentLLMModelsOut,
+    AgentLLMOut,
+    AgentLLMTestOut,
+)
 from app.services import profiles
 
 router = APIRouter(prefix="/api/agent", tags=["agent"])
@@ -33,7 +41,7 @@ def _check_origin(request: Request, x_easyvideo: str | None) -> None:
     origin = request.headers.get("origin")
     if origin is not None and origin not in get_settings().cors_origin_list:
         raise HTTPException(403, "origin not allowed")
-    if x_easyvideo not in ("chat", "login"):
+    if x_easyvideo not in ("chat", "login", "settings"):
         raise HTTPException(403, "missing X-EasyVideo header")
 
 
@@ -65,13 +73,14 @@ async def agent_chat(
     `session_id` of the first answer back to continue the same conversation. With
     `project_id`, the assistant is told which project is open in the editor."""
     _check_origin(request, x_easyvideo)
-    auth = await asyncio.to_thread(chat.auth_status)
-    if not auth["installed"]:
-        raise HTTPException(503, auth["error"] or "không tìm thấy Claude Code")
-    if not auth["logged_in"]:
-        raise HTTPException(
-            503, "Claude Code chưa đăng nhập: vào trang Hệ thống, bấm 'Đăng nhập Claude Code'."
-        )
+    if body.model != "api":
+        auth = await asyncio.to_thread(chat.auth_status)
+        if not auth["installed"]:
+            raise HTTPException(503, auth["error"] or "không tìm thấy Claude Code")
+        if not auth["logged_in"]:
+            raise HTTPException(
+                503, "Claude Code chưa đăng nhập: vào trang Hệ thống, bấm 'Đăng nhập Claude Code'."
+            )
     message = body.message.strip()
     if body.project_id is not None:
         p = await session.get(Project, body.project_id)
@@ -79,11 +88,18 @@ async def agent_chat(
             raise HTTPException(404, "project not found")
         message = f'[Editor đang mở project "{p.name}" (id {p.id}).]\n\n{message}'
     profile = await profiles.for_project(session, get_settings(), body.project_id)
+    run: chat.Run | openai_chat.Run
     try:
-        run = await asyncio.to_thread(
-            chat.Run, message, body.session_id, API_URL, body.model, body.effort,
-            profiles.prompt(profile), str(profile.id), True,  # web: the owner watches the chat
-        )  # fmt: skip
+        if body.model == "api":  # no web tools there: the API has none of Claude Code's
+            run = await asyncio.to_thread(
+                openai_chat.Run, message, body.session_id, API_URL, profiles.prompt(profile),
+                body.api_model,
+            )  # fmt: skip
+        else:
+            run = await asyncio.to_thread(
+                chat.Run, message, body.session_id, API_URL, body.model, body.effort,
+                profiles.prompt(profile), str(profile.id), True,  # web: the owner watches
+            )  # fmt: skip
     except (chat.ChatUnavailable, OSError) as e:
         raise HTTPException(503, str(e)) from e
 
@@ -109,3 +125,71 @@ async def agent_chat(
 
     return StreamingResponse(stream(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache"})  # fmt: skip
+
+
+# ---------------------------------------------------------------- OpenAI-compatible API (0020)
+
+
+def _llm_out() -> AgentLLMOut:
+    cfg = openai_chat.load_config()
+    if cfg is None:
+        return AgentLLMOut(configured=False)
+    return AgentLLMOut(configured=True, base_url=cfg.base_url, model=cfg.model,
+                       has_key=openai_chat.api_key() is not None)  # fmt: skip
+
+
+@router.get("/llm")
+async def get_llm() -> AgentLLMOut:
+    """The OpenAI-compatible API the chat may use instead of Claude Code (never the key)."""
+    return await asyncio.to_thread(_llm_out)
+
+
+@router.put("/llm")
+async def put_llm(
+    body: AgentLLMIn, request: Request, x_easyvideo: Annotated[str | None, Header()] = None
+) -> AgentLLMOut:
+    """Save the address, model and key (the key encrypted for this Windows user). The key
+    goes to that address on every message: only the owner's page may set it (header)."""
+    _check_origin(request, x_easyvideo)
+    try:
+        await asyncio.to_thread(openai_chat.save_config, body.base_url, body.model, body.api_key)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    return await asyncio.to_thread(_llm_out)
+
+
+@router.delete("/llm", status_code=204)
+async def delete_llm(request: Request, x_easyvideo: Annotated[str | None, Header()] = None) -> None:
+    _check_origin(request, x_easyvideo)
+    await asyncio.to_thread(openai_chat.delete_config)
+
+
+@router.post("/llm/test")
+async def test_llm(
+    request: Request, x_easyvideo: Annotated[str | None, Header()] = None
+) -> AgentLLMTestOut:
+    """Ask the saved API one tiny question (no tools): does it answer, and how fast."""
+    _check_origin(request, x_easyvideo)
+    cfg = openai_chat.load_config()
+    if cfg is None:
+        raise HTTPException(409, "chưa cài đặt API")
+    try:
+        sec, reply = await openai_chat.test_connection(cfg, openai_chat.api_key())
+    except openai_chat.LLMError as e:
+        return AgentLLMTestOut(ok=False, error=str(e))
+    return AgentLLMTestOut(ok=True, seconds=round(sec, 1), reply=reply)
+
+
+@router.get("/llm/models")
+async def llm_models(
+    request: Request, x_easyvideo: Annotated[str | None, Header()] = None
+) -> AgentLLMModelsOut:
+    """The models the saved API offers, to pick one in the chat (the key goes with the call)."""
+    _check_origin(request, x_easyvideo)
+    cfg = openai_chat.load_config()
+    if cfg is None:
+        raise HTTPException(409, "chưa cài đặt API")
+    try:
+        return AgentLLMModelsOut(models=await openai_chat.list_models(cfg, openai_chat.api_key()))
+    except openai_chat.LLMError as e:
+        return AgentLLMModelsOut(error=str(e))

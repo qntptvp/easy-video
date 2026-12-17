@@ -1,0 +1,333 @@
+"""The assistant through an OpenAI-compatible API (decision 0020): settings, the tool loop,
+conversations, and the endpoints. No real model or MCP server: both are faked."""
+
+import json
+from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+from app.agent import chat, openai_chat
+from app.agent.openai_chat import LLMConfig, LLMError, ToolResult
+from app.main import app
+
+ORIGIN = "http://localhost:3000"
+H = {"X-EasyVideo": "settings", "Origin": ORIGIN}
+CFG = LLMConfig(base_url="http://127.0.0.1:8081/v1", model="gemini-4-flash")
+
+
+@pytest.fixture
+def store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setattr(openai_chat, "_dir", lambda: tmp_path / "assistant")
+    monkeypatch.setattr(openai_chat, "workspace", lambda: tmp_path / "ws")
+    return tmp_path
+
+
+def test_base_url_is_normalized_and_checked() -> None:
+    n = openai_chat.normalize_base_url
+    assert n("http://127.0.0.1:8081/v1/chat/completions") == "http://127.0.0.1:8081/v1"
+    assert n(" https://api.example.com/v1/ ") == "https://api.example.com/v1"
+    for bad in ("ftp://x/v1", "127.0.0.1:8081", "http://user:pw@x/v1", "http://x/v1?key=1"):
+        with pytest.raises(ValueError):
+            n(bad)
+
+
+def test_settings_keep_the_key_apart_and_encrypted(store: Path) -> None:
+    assert openai_chat.load_config() is None
+    openai_chat.save_config("http://127.0.0.1:8081/v1/chat/completions", "gemini-4-flash", "sk-1")
+    assert openai_chat.load_config() == CFG
+    assert openai_chat.api_key() == "sk-1"
+    assert b"sk-1" not in (store / "assistant" / "llm.json").read_bytes()
+    openai_chat.save_config(CFG.base_url, "other", None)  # None keeps the key
+    assert openai_chat.api_key() == "sk-1"
+    openai_chat.save_config(CFG.base_url, "other", "")  # "" removes it
+    assert openai_chat.api_key() is None
+    openai_chat.delete_config()
+    assert openai_chat.load_config() is None
+
+
+async def test_complete_sends_the_key_and_reports_errors() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        if json.loads(req.content)["model"] == "down":
+            return httpx.Response(502, text="bad gateway")
+        msg = {"role": "assistant", "content": "OK"}
+        return httpx.Response(200, json={"choices": [{"message": msg}]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+        msg = await openai_chat.complete(c, CFG, "sk-1", [{"role": "user", "content": "hi"}])
+        assert msg["content"] == "OK"
+        assert str(seen[0].url) == "http://127.0.0.1:8081/v1/chat/completions"
+        assert seen[0].headers["authorization"] == "Bearer sk-1"
+        assert "tools" not in json.loads(seen[0].content)
+        with pytest.raises(LLMError, match="502"):
+            await openai_chat.complete(c, CFG.model_copy(update={"model": "down"}), None, [])
+        assert "authorization" not in seen[1].headers  # no key, no header
+
+
+class FakeTools:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    async def call(self, name: str, args: dict[str, Any]) -> ToolResult:
+        self.calls.append((name, args))
+        if name == "boom":
+            raise RuntimeError("hỏng")
+        if name == "get_render_frames":
+            return ToolResult(ok=True, text="2 khung", images=[("image/jpeg", "QUJD")])
+        return ToolResult(ok=name != "bad", text=f"kết quả {name}")
+
+
+def scripted(*answers: dict[str, Any]) -> tuple[Any, list[list[dict[str, Any]]]]:
+    sent: list[list[dict[str, Any]]] = []
+    it = iter(answers)
+
+    async def complete_fn(msgs: list[dict[str, Any]], tools: list[dict[str, Any]]) -> Any:
+        sent.append(json.loads(json.dumps(msgs)))
+        a = next(it)
+        if isinstance(a, Exception):
+            raise a
+        return a
+
+    return complete_fn, sent
+
+
+def call(cid: str, name: str, args: Any) -> dict[str, Any]:
+    a = args if isinstance(args, str) else json.dumps(args)
+    return {"id": cid, "type": "function", "function": {"name": name, "arguments": a}}
+
+
+async def test_the_loop_runs_tools_until_the_model_answers() -> None:
+    fn, sent = scripted(
+        {
+            "content": "Để mình xem.",
+            "tool_calls": [
+                call("c1", "apply_ops", {"project_id": "p", "ops": [1], "summary": "Cắt 1 đoạn"}),
+                call("c2", "get_render_frames", {"project_id": "p"}),
+                call("c3", "bad", {}),
+                call("c4", "boom", {}),
+                call("c5", "get_timeline", "{not json"),
+            ],
+        },
+        {"content": "Xong rồi."},
+    )
+    tools, events = FakeTools(), []
+    history = [{"role": "user", "content": "cắt giúp"}]
+    msgs, turns, err = await openai_chat.converse(fn, tools, "SYS", history, [], events.append)
+    assert err is None and turns == 2
+    assert [c[0] for c in tools.calls] == ["apply_ops", "get_render_frames", "bad", "boom"]
+    assert sent[0][0] == {"role": "system", "content": "SYS"} and sent[0][1] == history[0]
+    kinds = [(e["type"], e.get("ok")) for e in events]
+    assert kinds == [("text", None),
+                     ("tool", None), ("tool_result", True), ("tool", None), ("tool_result", True),
+                     ("tool", None), ("tool_result", False), ("tool", None), ("tool_result", False),
+                     ("tool", None), ("tool_result", False), ("text", None)]  # fmt: skip
+    assert events[1]["detail"] == "Cắt 1 đoạn"  # the tool's summary is what the chat shows
+    second = sent[1]  # what the model got back
+    tool_msgs = [m for m in second if m["role"] == "tool"]
+    assert [m["tool_call_id"] for m in tool_msgs] == ["c1", "c2", "c3", "c4", "c5"]
+    assert tool_msgs[2]["content"].startswith("LỖI:") and "hỏng" in tool_msgs[3]["content"]
+    assert "JSON" in tool_msgs[4]["content"]
+    pics = second[-1]  # pictures follow the tool results as one user message
+    assert pics["role"] == "user" and pics["content"][1]["image_url"]["url"].startswith(
+        "data:image/jpeg;base64,QUJD"
+    )
+    assert msgs[-1] == {"role": "assistant", "content": "Xong rồi."}
+    kept = openai_chat.drop_pictures(msgs)
+    assert not any(isinstance(m.get("content"), list) for m in kept)
+
+
+async def test_the_loop_stops_on_errors_and_at_the_turn_limit() -> None:
+    fn, _ = scripted(LLMError("API trả lỗi 500"))
+    _, _, err = await openai_chat.converse(fn, FakeTools(), "S", [], [], lambda e: None)
+    assert err == "API trả lỗi 500"
+    forever = {"content": None, "tool_calls": [call("c", "get_timeline", {})]}
+    fn, _ = scripted(forever, forever, forever)
+    _, turns, err = await openai_chat.converse(
+        fn, FakeTools(), "S", [], [], lambda e: None, max_turns=3
+    )
+    assert turns == 3 and err is not None and "3 lượt" in err
+
+
+def test_conversations_are_files_with_safe_names(store: Path) -> None:
+    sid = "18ff543e-7786-454c-b093-5583e0364cb3"
+    openai_chat.save_session(sid, [{"role": "user", "content": "chào"}])
+    assert openai_chat.load_session(sid) == [{"role": "user", "content": "chào"}]
+    assert openai_chat.load_session("../../etc/passwd") is None
+    assert openai_chat.load_session("00000000-0000-0000-0000-000000000000") is None
+
+
+def test_run_needs_settings_and_a_known_conversation(store: Path) -> None:
+    with pytest.raises(chat.ChatUnavailable, match="Hệ thống"):
+        openai_chat.Run("x", None, "http://api")
+    openai_chat.save_config(CFG.base_url, CFG.model, None)
+    with pytest.raises(chat.ChatUnavailable, match="Trò chuyện mới"):
+        openai_chat.Run("x", "00000000-0000-0000-0000-000000000000", "http://api")
+
+
+def test_the_chat_can_pick_another_model_of_the_api(store: Path) -> None:
+    openai_chat.save_config(CFG.base_url, CFG.model, None)
+    assert openai_chat.Run("x", None, "http://api").cfg.model == "gemini-4-flash"
+    run = openai_chat.Run("x", None, "http://api", "", "gemini-4-pro")
+    assert run.cfg.model == "gemini-4-pro" and run.cfg.base_url == CFG.base_url
+    assert openai_chat.load_config() == CFG  # the saved default stays
+
+
+async def test_list_models_reads_the_api_list() -> None:
+    def handler(req: httpx.Request) -> httpx.Response:
+        assert req.url.path == "/v1/models" and req.headers["authorization"] == "Bearer k"
+        data = [{"id": "gemini-4-pro"}, {"id": "gemini-4-flash"}, {"id": "a b"}, {"x": 1}, "y"]
+        return httpx.Response(200, json={"object": "list", "data": data})
+
+    t = httpx.MockTransport(handler)
+    assert await openai_chat.list_models(CFG, "k", t) == ["gemini-4-flash", "gemini-4-pro"]
+    t = httpx.MockTransport(lambda req: httpx.Response(404, text="no"))
+    with pytest.raises(LLMError, match="404"):
+        await openai_chat.list_models(CFG, None, t)
+    t = httpx.MockTransport(lambda req: httpx.Response(200, text="[1]"))
+    with pytest.raises(LLMError, match="không đúng dạng"):
+        await openai_chat.list_models(CFG, None, t)
+
+
+def test_system_prompt_maps_claude_tool_names() -> None:
+    s = openai_chat.system_prompt("Times are in ms.", "## Hồ sơ kênh: X")
+    assert "mcp__easyvideo__X" in s and "WebSearch" in s  # the preface explains both
+    assert "Times are in ms." in s and s.endswith("## Hồ sơ kênh: X")
+
+
+class FakeApiRun:
+    last: "FakeApiRun | None" = None
+
+    def __init__(
+        self, message: str, resume: str | None, api_url: str, role_extra: str = "",
+        model: str | None = None,
+    ) -> None:  # fmt: skip
+        self.message, self.resume, self.role_extra = message, resume, role_extra
+        self.model = model
+        self.stopped = False
+        FakeApiRun.last = self
+
+    def events(self) -> Iterator[dict[str, Any]]:
+        yield {"type": "session", "session_id": "18ff543e-7786-454c-b093-5583e0364cb3"}
+        yield {"type": "done", "session_id": "x", "is_error": False, "result": "ok", "turns": 1}
+
+    def stop(self) -> None:
+        self.stopped = True
+
+
+@pytest.fixture
+async def client(db: None) -> AsyncIterator[httpx.AsyncClient]:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        yield c
+
+
+@pytest.mark.db
+async def test_llm_endpoints_and_chat_with_the_api(
+    client: httpx.AsyncClient, store: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert (await client.get("/api/agent/llm")).json() == {
+        "configured": False, "base_url": None, "model": None, "has_key": False}  # fmt: skip
+    body = {"base_url": "http://127.0.0.1:8081/v1", "model": "gemini-4-flash", "api_key": "sk-1"}
+    assert (await client.put("/api/agent/llm", json=body)).status_code == 403  # no header
+    bad = {**H, "Origin": "https://evil.example"}
+    assert (await client.put("/api/agent/llm", json=body, headers=bad)).status_code == 403
+    r = await client.put("/api/agent/llm", json={**body, "base_url": "ftp://x/v1"}, headers=H)
+    assert r.status_code == 422
+    r = await client.put("/api/agent/llm", json={**body, "model": "a b"}, headers=H)
+    assert r.status_code == 422
+    r = await client.put("/api/agent/llm", json=body, headers=H)
+    assert r.json() == {"configured": True, "base_url": body["base_url"],
+                        "model": "gemini-4-flash", "has_key": True}  # fmt: skip
+    assert "sk-1" not in r.text
+
+    async def fake_test(cfg: LLMConfig, key: str | None) -> tuple[float, str]:
+        assert key == "sk-1"
+        return 1.234, "OK"
+
+    monkeypatch.setattr(openai_chat, "test_connection", fake_test)
+    assert (await client.post("/api/agent/llm/test")).status_code == 403
+    r = await client.post("/api/agent/llm/test", headers=H)
+    assert r.json() == {"ok": True, "seconds": 1.2, "reply": "OK", "error": None}
+
+    async def fake_models(cfg: LLMConfig, key: str | None) -> list[str]:
+        assert key == "sk-1"
+        return ["gemini-4-flash", "gemini-4-pro"]
+
+    monkeypatch.setattr(openai_chat, "list_models", fake_models)
+    assert (await client.get("/api/agent/llm/models")).status_code == 403
+    r = await client.get("/api/agent/llm/models", headers={**H, "X-EasyVideo": "chat"})
+    assert r.json() == {"models": ["gemini-4-flash", "gemini-4-pro"], "error": None}
+
+    # the chat with model "api" does not need Claude Code at all
+    monkeypatch.setattr(openai_chat, "Run", FakeApiRun)
+    monkeypatch.setattr(chat, "auth_status", lambda *a, **k: {"installed": False})
+    msg = {"message": "chào", "model": "api", "api_model": "gemini-4-pro"}
+    r = await client.post("/api/agent/chat", json={**msg, "api_model": "a b"},
+                          headers={**H, "X-EasyVideo": "chat"})  # fmt: skip
+    assert r.status_code == 422
+    r = await client.post("/api/agent/chat", json=msg, headers={**H, "X-EasyVideo": "chat"})
+    assert r.status_code == 200
+    events = [json.loads(ln[6:]) for ln in r.text.splitlines() if ln.startswith("data: ")]
+    assert [e["type"] for e in events] == ["session", "done"]
+    run = FakeApiRun.last
+    assert run is not None and run.stopped and run.message == "chào"
+    assert run.model == "gemini-4-pro"
+    assert "Hồ sơ kênh" in run.role_extra
+
+    assert (await client.delete("/api/agent/llm", headers=H)).status_code == 204
+    assert (await client.get("/api/agent/llm")).json()["configured"] is False
+
+
+async def test_pictures_go_out_once_and_a_timeout_is_tried_again() -> None:
+    fn, sent = scripted(
+        {"content": None, "tool_calls": [call("c1", "get_render_frames", {"project_id": "p"})]},
+        LLMError("API không trả lời sau 180 giây", retryable=True),
+        {"content": None, "tool_calls": [call("c2", "get_timeline", {"project_id": "p"})]},
+        {"content": "Xong."},
+    )
+    msgs, turns, err = await openai_chat.converse(
+        fn, FakeTools(), "S", [{"role": "user", "content": "xem"}], [], lambda e: None,
+        retry_delay_s=0,
+    )  # fmt: skip
+    assert err is None and turns == 3 and len(sent) == 4  # the second call was tried twice
+
+    def pictures(call_msgs: list[dict[str, Any]]) -> int:
+        return sum(
+            p.get("type") == "image_url"
+            for m in call_msgs
+            if isinstance(m.get("content"), list)
+            for p in m["content"]
+        )
+
+    assert [pictures(s) for s in sent] == [0, 1, 1, 0]  # only right after the tool
+    assert "không gửi lại" in json.dumps(sent[3], ensure_ascii=False)
+    assert pictures(msgs) == 1  # the conversation itself keeps it until it is saved
+
+    fn, sent = scripted(LLMError("API trả lỗi 401", retryable=False))
+    _, _, err = await openai_chat.converse(
+        fn, FakeTools(), "S", [], [], lambda e: None, retry_delay_s=0
+    )
+    assert err == "API trả lỗi 401" and len(sent) == 1  # a wrong key is not retried
+    fn, sent = scripted(LLMError("hết giờ", retryable=True), LLMError("hết giờ", retryable=True))
+    _, _, err = await openai_chat.converse(
+        fn, FakeTools(), "S", [], [], lambda e: None, retry_delay_s=0
+    )
+    assert err == "hết giờ (đã thử lại 1 lần)" and len(sent) == 2
+
+
+async def test_complete_marks_what_is_worth_retrying() -> None:
+    def handler(req: httpx.Request) -> httpx.Response:
+        model = json.loads(req.content)["model"]
+        if model == "slow":
+            raise httpx.ReadTimeout("slow", request=req)
+        return httpx.Response(int(model))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+        for model, retry in (("slow", True), ("503", True), ("429", True), ("401", False)):
+            with pytest.raises(LLMError) as e:
+                await openai_chat.complete(c, CFG.model_copy(update={"model": model}), None, [])
+            assert e.value.retryable is retry, model

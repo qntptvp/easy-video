@@ -3520,3 +3520,24 @@ button svg {
   color: var(--danger);
   font-size: 12px;
 }
+
+/* trợ lý qua API kiểu OpenAI (decision 0020), trang Hệ thống */
+.llm-form {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 28rem);
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+
+.llm-form > label {
+  color: var(--muted);
+}
+
+.llm-form input {
+  height: var(--h-control);
+  min-width: 0;
+}
+
+.llm-actions {
+  grid-column: 2;
+}

@@ -432,10 +432,46 @@ class AgentChatIn(BaseModel):
         description="The conversation to continue (from a previous answer); none = new",
     )  # fmt: skip
     project_id: uuid.UUID | None = Field(default=None, description="The project open in the editor")
-    model: Literal["sonnet", "opus", "haiku", "fable"] = Field(
-        default="sonnet", description="Claude Code model alias (smaller = less of the plan's usage)"
+    model: Literal["sonnet", "opus", "haiku", "fable", "api"] = Field(
+        default="sonnet",
+        description="Claude Code model alias (smaller = less of the plan's usage); `api`: the "
+        "OpenAI-compatible API set up under GET/PUT /api/agent/llm (decision 0020)",
     )
     effort: Literal["low", "medium", "high"] = "medium"
+    api_model: str | None = Field(
+        default=None, max_length=100, pattern=r"^[\w.:/@-]+$",
+        description="With model `api`: which of the API's models (GET /api/agent/llm/models); "
+        "none = the saved one",
+    )  # fmt: skip
+
+
+class AgentLLMModelsOut(BaseModel):
+    models: list[str] = []
+    error: str | None = None
+
+
+class AgentLLMOut(BaseModel):
+    """The assistant through an OpenAI-compatible API (decision 0020). Never the key itself."""
+
+    configured: bool
+    base_url: str | None = None
+    model: str | None = None
+    has_key: bool = False
+
+
+class AgentLLMIn(BaseModel):
+    base_url: str = Field(min_length=8, max_length=300, description="e.g. http://127.0.0.1:8081/v1")
+    model: str = Field(min_length=1, max_length=100, pattern=r"^[\w.:/@-]+$")
+    api_key: str | None = Field(
+        default=None, max_length=500, description='None keeps the saved key; "" removes it'
+    )
+
+
+class AgentLLMTestOut(BaseModel):
+    ok: bool
+    seconds: float | None = None
+    reply: str | None = None
+    error: str | None = None
 
 
 class AgentChatEvent(BaseModel):
