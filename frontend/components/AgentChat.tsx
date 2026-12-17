@@ -2,7 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { applyEvent, MAX_ITEMS, sendChat, type ChatItem, type ChatState } from "@/lib/agent-chat";
+import {
+  applyEvent,
+  followChat,
+  MAX_ITEMS,
+  sendChat,
+  stopChat,
+  type ChatEvent,
+  type ChatItem,
+  type ChatState,
+} from "@/lib/agent-chat";
 import { api } from "@/lib/api";
 
 const SUGGESTIONS = [
@@ -63,7 +72,8 @@ function load(key: string): ChatState {
     const raw = window.localStorage.getItem(key);
     if (!raw) return EMPTY;
     const v = JSON.parse(raw) as ChatState;
-    return { sessionId: v.sessionId ?? null, items: Array.isArray(v.items) ? v.items.slice(-MAX_ITEMS) : [] };
+    const run = v.run && typeof v.run.id === "string" && Number.isInteger(v.run.seen) ? v.run : null;
+    return { sessionId: v.sessionId ?? null, items: Array.isArray(v.items) ? v.items.slice(-MAX_ITEMS) : [], run };
   } catch {
     return EMPTY;
   }
@@ -152,53 +162,78 @@ export default function AgentChat({ projectId, compact = false }: { projectId?: 
   const apiChoices = [...new Set([apiModel ?? "", ...(apiModels ?? [])].filter(Boolean))];
   const pickedApiModel = prefs.apiModel && apiChoices.includes(prefs.apiModel) ? prefs.apiModel : (apiModel ?? null);
   const abort = useRef<AbortController | null>(null);
+  const stopping = useRef(false);
   const list = useRef<HTMLDivElement>(null);
+
+  /** Show an answer as it comes in, saving after every event: the page may leave at any moment
+   * (the answer goes on on the server) and follow it again from `run.seen` when it comes back. */
+  async function stream(
+    start: ChatState,
+    go: (onEvent: (ev: ChatEvent) => void, signal: AbortSignal) => Promise<void>,
+  ) {
+    setRunning(true);
+    stopping.current = false;
+    const ctrl = new AbortController();
+    abort.current = ctrl;
+    let s = start;
+    const show = (next: ChatState) => {
+      s = next;
+      setState(s);
+      save(key, s);
+    };
+    show(s);
+    try {
+      await go((ev) => show(applyEvent(s, ev)), ctrl.signal);
+      if (s.run) show({ ...s, run: null, items: [...s.items, { kind: "error", text: "Mất kết nối giữa chừng." }] });
+    } catch (e) {
+      if (ctrl.signal.aborted && !stopping.current) return; // the page left: the answer goes on
+      const text = stopping.current ? "Đã dừng." : `Mất kết nối: ${String(e)}`;
+      show({ ...s, run: null, items: [...s.items, { kind: "error", text }] });
+    } finally {
+      if (abort.current === ctrl) {
+        abort.current = null;
+        setRunning(false);
+      }
+    }
+  }
 
   useEffect(() => {
     // read after mount: localStorage does not exist during server rendering
+    const s = load(key);
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setState(load(key));
+    setState(s);
     setPrefs(loadPrefs());
+    const run = s.run;
+    if (run) void stream(s, (onEvent, signal) => followChat(run, onEvent, signal));
+    // leaving only stops showing the answer; the Stop button stops the assistant
+    return () => abort.current?.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
   }, [state.items.length]);
-  useEffect(() => () => abort.current?.abort(), []);
 
-  async function send(message: string) {
+  async function stop() {
+    stopping.current = true;
+    if (state.run) await stopChat(state.run).catch(() => undefined);
+    abort.current?.abort();
+  }
+
+  function send(message: string) {
     const m = message.trim();
     if (!m || running) return;
     setText("");
-    setRunning(true);
-    const ctrl = new AbortController();
-    abort.current = ctrl;
-    let s: ChatState = { ...state, items: [...state.items, { kind: "user", text: m }] };
-    setState(s);
-    try {
-      await sendChat(
-        {
-          message: m,
-          session_id: s.sessionId,
-          project_id: projectId ?? null,
-          model,
-          effort: prefs.effort,
-          api_model: model === "api" ? pickedApiModel : null,
-        },
-        (ev) => {
-          s = applyEvent(s, ev);
-          setState(s);
-        },
-        ctrl.signal,
-      );
-    } catch (e) {
-      const stopped = ctrl.signal.aborted;
-      s = { ...s, items: [...s.items, { kind: "error", text: stopped ? "Đã dừng." : `Mất kết nối: ${String(e)}` }] };
-      setState(s);
-    } finally {
-      save(key, s);
-      setRunning(false);
-      abort.current = null;
-    }
+    const body = {
+      message: m,
+      session_id: state.sessionId,
+      project_id: projectId ?? null,
+      model,
+      effort: prefs.effort,
+      api_model: model === "api" ? pickedApiModel : null,
+    };
+    void stream({ ...state, run: null, items: [...state.items, { kind: "user", text: m }] }, (onEvent, signal) =>
+      sendChat(body, onEvent, signal),
+    );
   }
 
   return (
@@ -290,7 +325,7 @@ export default function AgentChat({ projectId, compact = false }: { projectId?: 
         </div>
         <div className="row">
           {running ? (
-            <button className="danger" onClick={() => abort.current?.abort()}>
+            <button className="danger" onClick={() => void stop()}>
               Dừng
             </button>
           ) : (

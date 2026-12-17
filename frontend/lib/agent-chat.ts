@@ -9,7 +9,10 @@ export type ChatItem =
   | { kind: "tool"; id: string; name: string; detail: string; ok: boolean | null }
   | { kind: "error"; text: string };
 
-export type ChatState = { sessionId: string | null; items: ChatItem[] };
+/** `run`: the answer still coming in on the server, and how many of its events are shown. The
+ * page may leave and come back: it follows the run again from `seen`. */
+export type ChatRun = { id: string; seen: number };
+export type ChatState = { sessionId: string | null; items: ChatItem[]; run?: ChatRun | null };
 
 export const MAX_ITEMS = 300;
 
@@ -35,7 +38,9 @@ export function parseSse(buffer: string): { events: ChatEvent[]; rest: string } 
 }
 
 /** Apply one event of the answer to the chat. */
-export function applyEvent(s: ChatState, ev: ChatEvent): ChatState {
+export function applyEvent(state: ChatState, ev: ChatEvent): ChatState {
+  if (ev.type === "run") return { ...state, run: ev.run_id ? { id: ev.run_id, seen: 0 } : null };
+  const s = state.run ? { ...state, run: { ...state.run, seen: state.run.seen + 1 } } : state;
   const items = [...s.items];
   switch (ev.type) {
     case "session":
@@ -53,7 +58,7 @@ export function applyEvent(s: ChatState, ev: ChatEvent): ChatState {
     }
     case "done":
       if (ev.is_error) items.push({ kind: "error", text: ev.result || "Trợ lý báo lỗi." });
-      return { sessionId: ev.session_id ?? s.sessionId, items: items.slice(-MAX_ITEMS) };
+      return { sessionId: ev.session_id ?? s.sessionId, items: items.slice(-MAX_ITEMS), run: null };
     case "error":
       items.push({ kind: "error", text: ev.message ?? "Lỗi không rõ." });
       break;
@@ -73,6 +78,27 @@ export async function sendChat(
     body: JSON.stringify(body),
     signal,
   });
+  await readAnswer(res, onEvent, "Không gửi được");
+}
+
+/** Follow an answer again after the page came back: its events after the first `seen`. */
+export async function followChat(run: ChatRun, onEvent: (ev: ChatEvent) => void, signal: AbortSignal): Promise<void> {
+  const res = await fetch(`${API_URL}/api/agent/chat/runs/${encodeURIComponent(run.id)}?after=${run.seen}`, {
+    headers: { "X-EasyVideo": "chat" },
+    signal,
+  });
+  await readAnswer(res, onEvent, "Không xem tiếp được câu trả lời");
+}
+
+/** The Stop button: leaving the page does not stop the assistant, this does. */
+export async function stopChat(run: ChatRun): Promise<void> {
+  await fetch(`${API_URL}/api/agent/chat/runs/${encodeURIComponent(run.id)}/stop`, {
+    method: "POST",
+    headers: { "X-EasyVideo": "chat" },
+  });
+}
+
+async function readAnswer(res: Response, onEvent: (ev: ChatEvent) => void, failed: string): Promise<void> {
   if (!res.ok || !res.body) {
     let msg = `${res.status}`;
     try {
@@ -81,7 +107,8 @@ export async function sendChat(
     } catch {
       // not JSON
     }
-    onEvent({ type: "error", message: `Không gửi được: ${msg}` } as ChatEvent);
+    // the run is gone (unknown, or the app restarted): stop following it
+    onEvent({ type: "done", is_error: true, result: `${failed}: ${msg}` } as ChatEvent);
     return;
   }
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();

@@ -302,9 +302,9 @@ async def test_llm_endpoints_and_chat_with_the_api(
     r = await client.post("/api/agent/chat", json=msg, headers={**H, "X-EasyVideo": "chat"})
     assert r.status_code == 200
     events = [json.loads(ln[6:]) for ln in r.text.splitlines() if ln.startswith("data: ")]
-    assert [e["type"] for e in events] == ["session", "done"]
+    assert [e["type"] for e in events] == ["run", "session", "done"]
     run = FakeApiRun.last
-    assert run is not None and run.stopped and run.message == "chào"
+    assert run is not None and not run.stopped and run.message == "chào"
     assert run.model == "gemini-4-pro"
     assert "Hồ sơ kênh" in run.role_extra
 

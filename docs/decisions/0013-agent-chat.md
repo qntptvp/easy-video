@@ -70,3 +70,12 @@ Bổ sung cho `docs/decisions/0011-agent-via-claude-code.md`: vẫn là Claude C
 Người dùng cần trợ lý tra cứu (tên loài cá, cách gọi ở Việt Nam…). Khung chat và `scripts/agent.ps1` có thêm `WebSearch` và `WebFetch` (chỉ đọc). Các việc chạy nền không có ai theo dõi và đọc chữ của người lạ (trả lời bình luận, soát phụ đề, kế hoạch tuần) vẫn không có, và được chặn thêm bằng `--disallowedTools`.
 
 Rủi ro còn lại: trang web có thể chứa câu dụ trợ lý gọi tool của app hoặc mở một link mang dữ liệu đi. Giảm bằng: vai trò trong `agent/CLAUDE.md` coi nội dung web là dữ liệu, không đưa dữ liệu kênh vào URL hay câu tìm kiếm; mọi sửa timeline vẫn hoàn tác được; trợ lý vẫn không đăng hay xoá được gì trên YouTube.
+
+## Câu trả lời chạy tiếp khi rời trang (2026-12-17)
+
+Người dùng rời tab Trợ lý thì trợ lý dừng giữa chừng, và tin nhắn đang chạy cũng mất, vì câu trả lời gắn với request (dòng 22–23 ở trên). Từ nay:
+- `POST /api/agent/chat` bắt đầu một lượt chạy trong `app/agent/chat_runs.py`. Sự kiện đầu tiên là `run` mang `run_id`. Lượt chạy giữ các sự kiện trong bộ nhớ của API.
+- Trình duyệt đóng hay rời trang chỉ ngắt luồng sự kiện; trợ lý vẫn làm tiếp. **Chỉ nút Dừng** (`POST /api/agent/chat/runs/{id}/stop`) mới tắt trợ lý.
+- Khung chat lưu sau mỗi sự kiện, kèm số sự kiện đã hiện. Quay lại trang thì nó gọi `GET /api/agent/chat/runs/{id}?after=<số đã hiện>` để xem tiếp, hoặc nhận nốt phần cuối nếu trợ lý đã xong.
+- Lượt đã xong được giữ 30 phút. Nếu API khởi động lại thì các lượt đang chạy mất; khung chat báo lỗi thay vì chờ mãi.
+- Áp dụng cho cả Claude Code lẫn API (0020), và cho cả khung chat trong editor lẫn tab Trợ lý. Trợ lý chạy tiếp khi không ai nhìn vẫn chỉ có các thao tác của app; mọi sửa timeline vẫn hoàn tác được.

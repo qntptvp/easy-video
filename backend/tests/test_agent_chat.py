@@ -140,9 +140,19 @@ async def test_chat_endpoint_streams_and_guards(
     r = await client.post(url, headers=H, json=msg)
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
     events = [json.loads(ln[6:]) for ln in r.text.splitlines() if ln.startswith("data: ")]
-    assert [e["type"] for e in events] == ["session", "text", "done"]
+    assert [e["type"] for e in events] == ["run", "session", "text", "done"]
     run = FakeRun.last
-    assert run is not None and run.stopped and run.resume == "abc-1"
+    assert run is not None and not run.stopped and run.resume == "abc-1"
+    # the page came back: the rest of the answer from the events it had already seen
+    rid = events[0]["run_id"]
+    assert (await client.get(f"{url}/runs/{rid}?after=1")).status_code == 403  # no header
+    r = await client.get(f"{url}/runs/{rid}?after=1", headers=H)
+    again = [json.loads(ln[6:]) for ln in r.text.splitlines() if ln.startswith("data: ")]
+    assert again == events[2:]
+    assert (await client.post(f"{url}/runs/{rid}/stop")).status_code == 403
+    assert (await client.post(f"{url}/runs/{rid}/stop", headers=H)).status_code == 204
+    assert run.stopped  # only the Stop button stops it
+    assert (await client.get(f"{url}/runs/nope", headers=H)).status_code == 404
     assert (run.model, run.effort) == ("haiku", "low")
     assert run.web  # the chat may look things up on the web
     assert "Hồ sơ kênh" in run.role_extra and run.role_key  # the project's profile (P2)

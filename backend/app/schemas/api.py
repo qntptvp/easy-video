@@ -477,7 +477,11 @@ class AgentLLMTestOut(BaseModel):
 class AgentChatEvent(BaseModel):
     """One event of the answer stream."""
 
-    type: Literal["session", "text", "tool", "tool_result", "done", "error"]
+    type: Literal["run", "session", "text", "tool", "tool_result", "done", "error"]
+    run_id: str | None = Field(
+        default=None, description="run: first event of POST; follow it again with "
+        "GET /api/agent/chat/runs/{run_id}?after=<events seen after this one>",
+    )  # fmt: skip
     session_id: str | None = None
     text: str | None = None
     id: str | None = None

@@ -29,4 +29,16 @@ describe("agent chat", () => {
     const failed = applyEvent(s, ev({ type: "done", is_error: true, result: "hết hạn mức" }));
     expect(failed.items.at(-1)).toEqual({ kind: "error", text: "hết hạn mức" });
   });
+
+  it("counts the events of a run so a page that comes back can follow it from there", () => {
+    let s: ChatState = { sessionId: null, items: [{ kind: "user", text: "dựng đi" }] };
+    s = applyEvent(s, ev({ type: "run", run_id: "r1" }));
+    expect(s.run).toEqual({ id: "r1", seen: 0 });
+    s = applyEvent(s, ev({ type: "session", session_id: "abc" }));
+    s = applyEvent(s, ev({ type: "text", text: "Đang làm" }));
+    expect(s.run).toEqual({ id: "r1", seen: 2 });
+    s = applyEvent(s, ev({ type: "done", session_id: "abc", is_error: false }));
+    expect(s.run).toBeNull(); // finished: nothing to follow
+    expect(s.items.at(-1)).toEqual({ kind: "assistant", text: "Đang làm" });
+  });
 });

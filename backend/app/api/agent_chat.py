@@ -1,24 +1,25 @@
 """POST /api/agent/chat: one message to the assistant, answered as Server-Sent Events.
 
 Runs the user's Claude Code (app.agent.chat), or the OpenAI-compatible API the owner set up
-(app.agent.openai_chat, decision 0020), for the length of the request: it is a chat, the
-user waits for the answer, so it is not a queued job. A local page of another site cannot start
-it: the request must come from an allowed origin (CORS_ORIGINS) and carry a custom header, which
-a cross-site form cannot send without a CORS preflight that the API refuses.
+(app.agent.openai_chat, decision 0020). It is a chat, not a queued job, but the answer is not
+tied to the request: it runs on in `app.agent.chat_runs` when the page goes away, and the page
+picks it up again with GET /api/agent/chat/runs/{id}; only the Stop button stops it. A local
+page of another site cannot start it: the request must come from an allowed origin
+(CORS_ORIGINS) and carry a custom header, which a cross-site form cannot send without a CORS
+preflight that the API refuses.
 """
 
 import asyncio
-import contextlib
 import json
 import os
 from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent import chat, openai_chat
+from app.agent import chat, chat_runs, openai_chat
 from app.config import get_settings
 from app.db import get_session
 from app.models import Project
@@ -103,28 +104,54 @@ async def agent_chat(
     except (chat.ChatUnavailable, OSError) as e:
         raise HTTPException(503, str(e)) from e
 
-    loop = asyncio.get_running_loop()
-    queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
+    r = chat_runs.start(run)
+    return _sse(r, 0, {"type": "run", "run_id": r.id})
 
-    def pump() -> None:
-        try:
-            for ev in run.events():
-                loop.call_soon_threadsafe(queue.put_nowait, ev)
-        finally:
-            loop.call_soon_threadsafe(queue.put_nowait, None)
 
+def _sse(
+    r: chat_runs.ChatRun, after: int, first: dict[str, Any] | None = None
+) -> StreamingResponse:
     async def stream() -> AsyncIterator[str]:
-        task = loop.run_in_executor(None, pump)
-        try:
-            while (ev := await queue.get()) is not None:
-                yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
-        finally:  # also when the browser goes away: stop Claude Code
-            run.stop()
-            with contextlib.suppress(Exception):
-                await task
+        if first:
+            yield f"data: {json.dumps(first, ensure_ascii=False)}\n\n"
+        # the browser going away ends this stream only, not the run
+        async for ev in r.follow(after):
+            yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(stream(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache"})  # fmt: skip
+
+
+def _run(run_id: str) -> chat_runs.ChatRun:
+    r = chat_runs.get(run_id)
+    if r is None:
+        raise HTTPException(404, "không còn lượt trả lời này (app đã khởi động lại?)")
+    return r
+
+
+@router.get(
+    "/chat/runs/{run_id}",
+    response_class=StreamingResponse,
+    responses={200: {"model": AgentChatEvent, "content": {"text/event-stream": {}}}},
+)
+async def follow_chat(
+    run_id: str,
+    request: Request,
+    after: Annotated[int, Query(ge=0)] = 0,
+    x_easyvideo: Annotated[str | None, Header()] = None,
+) -> StreamingResponse:
+    """The answer of a run from event `after` on (the page came back): same stream as POST."""
+    _check_origin(request, x_easyvideo)
+    return _sse(_run(run_id), after)
+
+
+@router.post("/chat/runs/{run_id}/stop", status_code=204)
+async def stop_chat(
+    run_id: str, request: Request, x_easyvideo: Annotated[str | None, Header()] = None
+) -> None:
+    """The Stop button: end the assistant's answer."""
+    _check_origin(request, x_easyvideo)
+    await asyncio.to_thread(_run(run_id).stop)
 
 
 # ---------------------------------------------------------------- OpenAI-compatible API (0020)

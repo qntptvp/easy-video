@@ -1124,6 +1124,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/chat/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow Chat
+         * @description The answer of a run from event `after` on (the page came back): same stream as POST.
+         */
+        get: operations["follow_chat"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent/chat/runs/{run_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Chat
+         * @description The Stop button: end the assistant's answer.
+         */
+        post: operations["stop_chat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agent/llm": {
         parameters: {
             query?: never;
@@ -2170,7 +2210,12 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "session" | "text" | "tool" | "tool_result" | "done" | "error";
+            type: "run" | "session" | "text" | "tool" | "tool_result" | "done" | "error";
+            /**
+             * Run Id
+             * @description run: first event of POST; follow it again with GET /api/agent/chat/runs/{run_id}?after=<events seen after this one>
+             */
+            run_id?: string | null;
             /** Session Id */
             session_id?: string | null;
             /** Text */
@@ -7519,6 +7564,73 @@ export interface operations {
                     "text/event-stream": unknown;
                     "application/json": components["schemas"]["AgentChatEvent"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    follow_chat: {
+        parameters: {
+            query?: {
+                after?: number;
+            };
+            header?: {
+                "x-easyvideo"?: string | null;
+            };
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                    "application/json": components["schemas"]["AgentChatEvent"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_chat: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-easyvideo"?: string | null;
+            };
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
