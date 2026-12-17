@@ -495,13 +495,16 @@ def trim_clip(tl: Timeline, op: TrimClip, ctx: OpContext) -> Timeline:
             return a
         return Anchor(clip_id=a.clip_id, offset_ms=max(0, a.offset_ms - shift))
 
-    # shortened clip: captions over the removed part get shorter (tail first, then head)
+    # shortened clip: captions over the removed part get shorter (tail first, then head).
+    # Only this clip's own span is cut: a range moved past its old end (or start) must not
+    # reach the captions of the neighbouring clips.
     start = next(p.start_ms for p in tl.placed() if p.index == index)
     caps = tl.captions
     if out_ms < clip.out_ms:
-        caps = _cut_captions(tl, start + out_ms - clip.in_ms, start + clip.duration_ms, caps)
+        cut_from = start + max(out_ms, clip.in_ms) - clip.in_ms
+        caps = _cut_captions(tl, cut_from, start + clip.duration_ms, caps)
     if in_ms > clip.in_ms:
-        caps = _cut_captions(tl, start, start + in_ms - clip.in_ms, caps)
+        caps = _cut_captions(tl, start, start + min(in_ms, clip.out_ms) - clip.in_ms, caps)
     return _rebuild(tl, clips, remap=remap, captions=caps)
 
 

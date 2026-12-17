@@ -268,6 +268,24 @@ def test_trim_clip_shortens_captions_over_removed_part() -> None:
     assert caps(t)[0] == (0, 1000, "các bạn")
 
 
+def test_trim_clip_to_a_far_range_keeps_the_neighbours_captions() -> None:
+    c = seq()
+    tl = apply_operations(empty_timeline(), [
+        InsertClip(asset_id=B, in_ms=0, out_ms=3000),               # clp_00001: 0..3 s
+        InsertClip(asset_id=TALK, in_ms=20_000, out_ms=23_000),     # clp_00002: 3..6 s
+        InsertClip(asset_id=B, in_ms=10_000, out_ms=13_000),        # clp_00003: 6..9 s
+        AddCaption(at_ms=1000, duration_ms=1000, text="trước"),
+        AddCaption(at_ms=4000, duration_ms=1000, text="giữa"),
+        AddCaption(at_ms=7000, duration_ms=1000, text="sau"),
+    ], c)  # fmt: skip
+    # the middle clip's range moved 6 s later (more than its 3 s length): its own words go
+    later = apply_operation(tl, TrimClip(clip_id="clp_00002", in_ms=26_000, out_ms=29_000), c)
+    assert caps(later) == [(1000, 1000, "trước"), (7000, 1000, "sau")]
+    # ...and 6 s earlier
+    earlier = apply_operation(tl, TrimClip(clip_id="clp_00002", in_ms=14_000, out_ms=17_000), c)
+    assert caps(earlier) == [(1000, 1000, "trước"), (7000, 1000, "sau")]
+
+
 def test_split_and_move_clip_carry_captions() -> None:
     c = seq()
     tl = apply_operations(base(c), [SplitClip(at_ms=4500), InsertClip(asset_id=B, in_ms=0,
