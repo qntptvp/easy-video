@@ -103,42 +103,72 @@ def call(cid: str, name: str, args: Any) -> dict[str, Any]:
 
 async def test_the_loop_runs_tools_until_the_model_answers() -> None:
     fn, sent = scripted(
-        {
+        {  # reads run together; a bad call is an error result, not a crash
             "content": "Để mình xem.",
             "tool_calls": [
-                call("c1", "apply_ops", {"project_id": "p", "ops": [1], "summary": "Cắt 1 đoạn"}),
-                call("c2", "get_render_frames", {"project_id": "p"}),
-                call("c3", "bad", {}),
-                call("c4", "boom", {}),
-                call("c5", "get_timeline", "{not json"),
+                call("c1", "get_render_frames", {"project_id": "p"}),
+                call("c2", "get_timeline", "{not json"),
             ],
         },
+        {"content": None, "tool_calls": [
+            call("c3", "apply_ops", {"project_id": "p", "ops": [1], "summary": "Cắt 1 đoạn"})]},
+        {"content": None, "tool_calls": [call("c4", "boom", {})]},
         {"content": "Xong rồi."},
-    )
+    )  # fmt: skip
     tools, events = FakeTools(), []
     history = [{"role": "user", "content": "cắt giúp"}]
     msgs, turns, err = await openai_chat.converse(fn, tools, "SYS", history, [], events.append)
-    assert err is None and turns == 2
-    assert [c[0] for c in tools.calls] == ["apply_ops", "get_render_frames", "bad", "boom"]
+    assert err is None and turns == 4
+    assert [c[0] for c in tools.calls] == ["get_render_frames", "apply_ops", "boom"]
     assert sent[0][0] == {"role": "system", "content": "SYS"} and sent[0][1] == history[0]
     kinds = [(e["type"], e.get("ok")) for e in events]
     assert kinds == [("text", None),
-                     ("tool", None), ("tool_result", True), ("tool", None), ("tool_result", True),
-                     ("tool", None), ("tool_result", False), ("tool", None), ("tool_result", False),
-                     ("tool", None), ("tool_result", False), ("text", None)]  # fmt: skip
-    assert events[1]["detail"] == "Cắt 1 đoạn"  # the tool's summary is what the chat shows
+                     ("tool", None), ("tool_result", True), ("tool", None), ("tool_result", False),
+                     ("tool", None), ("tool_result", True),
+                     ("tool", None), ("tool_result", False),
+                     ("text", None), ("text", None)]  # fmt: skip
+    assert events[5]["detail"] == "Cắt 1 đoạn"  # the tool's summary is what the chat shows
+    assert "2 lệnh gọi tool báo lỗi" in events[-1]["text"]  # errors are never hidden
     second = sent[1]  # what the model got back
     tool_msgs = [m for m in second if m["role"] == "tool"]
-    assert [m["tool_call_id"] for m in tool_msgs] == ["c1", "c2", "c3", "c4", "c5"]
-    assert tool_msgs[2]["content"].startswith("LỖI:") and "hỏng" in tool_msgs[3]["content"]
-    assert "JSON" in tool_msgs[4]["content"]
+    assert [m["tool_call_id"] for m in tool_msgs] == ["c1", "c2"]
+    assert tool_msgs[1]["content"].startswith("LỖI:") and "JSON" in tool_msgs[1]["content"]
     pics = second[-1]  # pictures follow the tool results as one user message
     assert pics["role"] == "user" and pics["content"][1]["image_url"]["url"].startswith(
         "data:image/jpeg;base64,QUJD"
     )
+    assert "hỏng" in [m for m in sent[3] if m["role"] == "tool"][-1]["content"]
     assert msgs[-1] == {"role": "assistant", "content": "Xong rồi."}
     kept = openai_chat.drop_pictures(msgs)
     assert not any(isinstance(m.get("content"), list) for m in kept)
+
+
+async def test_a_batch_stops_after_a_change_or_an_error() -> None:
+    """A model that sends its whole plan at once (create, then edit a project whose id it
+    guessed) gets the real result first; results it wrote itself are dropped."""
+    fn, sent = scripted(
+        {"content": "[Tool result for call_1]: {\"project_id\": \"made-up\"}", "tool_calls": [
+            call("c1", "create_project", {"name": "x"}),
+            call("c2", "apply_ops", {"project_id": "made-up"}),
+            call("c3", "render_video", {"project_id": "made-up"})]},
+        {"content": None, "tool_calls": [
+            call("c4", "bad", {}), call("c5", "get_timeline", {})]},
+        {"content": "Chưa làm được."},
+    )  # fmt: skip
+    tools, events = FakeTools(), []
+    msgs, turns, err = await openai_chat.converse(
+        fn, tools, "S", [{"role": "user", "content": "dựng"}], [], events.append
+    )
+    assert err is None and turns == 3
+    assert [c[0] for c in tools.calls] == ["create_project", "bad"]
+    first = [m for m in sent[1] if m["role"] == "tool"]
+    assert [m["tool_call_id"] for m in first] == ["c1", "c2", "c3"]  # every call answered
+    assert first[1]["content"].startswith("BỎ QUA") and "create_project" in first[1]["content"]
+    assert msgs[1]["content"] is None  # the made-up result is neither kept nor shown
+    assert not any("Tool result" in e.get("text", "") for e in events)
+    skipped = [m for m in sent[2] if m["role"] == "tool"][-1]
+    assert skipped["content"].startswith("BỎ QUA") and "bad vừa báo lỗi" in skipped["content"]
+    assert "1 lệnh gọi tool báo lỗi" in events[-1]["text"]
 
 
 async def test_the_loop_stops_on_errors_and_at_the_turn_limit() -> None:

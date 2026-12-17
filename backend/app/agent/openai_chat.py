@@ -49,8 +49,19 @@ Vai trò bên dưới viết cho Claude Code; áp dụng nguyên như vậy, v�
 - tool `mcp__easyvideo__X` trong tài liệu chính là function `X` của bạn;
 - bạn KHÔNG có WebSearch hay WebFetch: không tra web được; điều chưa chắc thì nói rõ là chưa chắc.
 Muốn làm gì trong app thì gọi function, đừng chỉ mô tả.
+Gọi function theo từng bước: chỉ gọi cùng lúc các function đọc (get_, list_, search_…). Id
+(project, clip, job…) chỉ lấy từ kết quả function đã trả về, không bao giờ tự đặt hay đoán.
+Không tự viết kết quả của function; chờ app trả về. Function báo LỖI thì việc đó CHƯA xong:
+sửa rồi gọi lại, hoặc nói thật với người dùng là chưa làm được.
 Xong việc thì trả lời ngắn gọn bằng tiếng Việt.
 """
+
+
+# tools that only read: several may run in one turn. Any other call ends the turn's batch, so
+# a model that sends a whole plan at once (guessing ids it has not seen yet) gets the real
+# result before its next step (Gemini via a web proxy, 2026-12-17)
+READ_TOOL_RE = re.compile(r"(get_|list_|search_)\w*|operation_help|browse_files")
+FAKE_RESULT_RE = re.compile(r"\[Tool result for", re.IGNORECASE)
 
 
 # ---------------------------------------------------------------- settings
@@ -231,6 +242,7 @@ async def converse(
     Pictures go out once, in the call right after the tool that returned them; later calls
     get a short note instead (sending them again made a web proxy time out, 2026-12-17)."""
     msgs = list(history)
+    failed = 0
     for turn in range(1, max_turns + 1):
         sent = [
             {"role": "system", "content": system},
@@ -251,6 +263,8 @@ async def converse(
         if isinstance(text, list):  # some servers send content parts
             text = "".join(p.get("text", "") for p in text if isinstance(p, dict))
         calls = [c for c in msg.get("tool_calls") or [] if isinstance(c, dict)]
+        if calls and isinstance(text, str) and FAKE_RESULT_RE.search(text):
+            text = None  # results it wrote itself, before any tool ran: never shown or kept
         entry: dict[str, Any] = {"role": "assistant", "content": text or None}
         if calls:
             entry["tool_calls"] = calls
@@ -258,13 +272,22 @@ async def converse(
         if isinstance(text, str) and text.strip():
             emit({"type": "text", "text": text.strip()})
         if not calls:
+            if failed:
+                note = (f"(App: trong lúc làm có {failed} lệnh gọi tool báo lỗi. "
+                        "Kiểm tra lại trong editor trước khi tin là đã xong.)")  # fmt: skip
+                emit({"type": "text", "text": note})
             return msgs, turn, None
         pictures: list[dict[str, Any]] = []
+        stop: str | None = None  # why the rest of this batch does not run
         for c in calls:
             cid = str(c.get("id") or uuid.uuid4().hex[:12])
             c["id"] = cid
             fn = c.get("function") or {}
             name = str(fn.get("name", ""))
+            if stop:
+                msgs.append({"role": "tool", "tool_call_id": cid, "content": "BỎ QUA, chưa chạy: "
+                             f"{stop}. Xem kết quả đó rồi mới gọi lại nếu còn cần."})  # fmt: skip
+                continue
             bad: str | None = None
             try:
                 args = json.loads(fn.get("arguments") or "{}")
@@ -285,6 +308,10 @@ async def converse(
             out = res.text[:MAX_TOOL_TEXT]
             if not res.ok:
                 out = "LỖI: " + out
+                failed += 1
+                stop = f"{name} vừa báo lỗi"
+            elif not READ_TOOL_RE.fullmatch(name):
+                stop = f"{name} vừa thay đổi dữ liệu, các bước sau phải dựa trên kết quả của nó"
             if res.images:
                 out += f"\n[{len(res.images)} ảnh: xem tin nhắn kế tiếp]"
                 pictures += [{"type": "image_url", "image_url": {"url": f"data:{m};base64,{d}"}}

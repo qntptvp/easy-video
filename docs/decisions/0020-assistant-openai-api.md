@@ -66,3 +66,13 @@ Chủ kênh có proxy AI trên máy, nói giao thức OpenAI `/v1/chat/completio
 
 - `GET /api/agent/llm/models` đọc danh sách `GET {địa chỉ}/models` của API (proxy hiện có 37 model).
 - Khung chat: khi chọn "API", ô "Suy nghĩ" đổi thành "Model API" để chọn model cho từng tin nhắn (`api_model` trong `POST /api/agent/chat`), đổi được giữa cuộc trò chuyện. Model lưu ở trang Hệ thống là mặc định; ô Model ở đó gợi ý theo danh sách của API.
+
+## Gemini báo đã dựng xong trong khi chưa làm gì (2026-12-17)
+
+Người dùng nhờ dựng một Short mực khác. Gemini gửi cả kế hoạch trong một lượt: tạo project, rồi sửa, đọc lời, render một project có id do nó tự đoán. Vì id đó không tồn tại, mọi bước sau `create_project` đều báo `project not found`. Nó còn tự viết "kết quả tool" vào câu trả lời, rồi vẫn báo là đã dựng xong. Kết quả thật chỉ là hai project chứa nguyên video 13 phút.
+
+Đã sửa trong vòng gọi tool:
+- Trong một lượt, chỉ các tool đọc (`get_`, `list_`, `search_`, `operation_help`, `browse_files`) được chạy cùng nhau. Sau một tool thay đổi dữ liệu, hoặc một tool báo lỗi, các lệnh gọi còn lại của lượt đó không chạy. Model nhận về "BỎ QUA, chưa chạy…" và phải gọi lại khi đã có kết quả thật.
+- Câu trả lời có kèm lệnh gọi tool mà chứa "[Tool result for…" (kết quả do model tự viết) thì bị bỏ: không hiện ra, không lưu lại.
+- Nếu trong lúc làm có tool báo lỗi, app thêm một dòng cuối câu trả lời nói rõ số lỗi, để người dùng kiểm tra lại.
+- Phần hướng dẫn đầu cuộc trò chuyện dặn thêm: gọi từng bước, không đoán id, tool báo lỗi nghĩa là việc đó chưa xong.
