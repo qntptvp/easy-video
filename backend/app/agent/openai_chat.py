@@ -61,6 +61,8 @@ Xong việc thì trả lời ngắn gọn bằng tiếng Việt.
 # a model that sends a whole plan at once (guessing ids it has not seen yet) gets the real
 # result before its next step (Gemini via a web proxy, 2026-12-17)
 READ_TOOL_RE = re.compile(r"(get_|list_|search_)\w*|operation_help|browse_files")
+POLL_TOOL_RE = re.compile(r"get_(file_status|narration)")
+KEEP_PIC_BATCHES = 2
 FAKE_RESULT_RE = re.compile(r"\[Tool result for", re.IGNORECASE)
 
 
@@ -506,15 +508,15 @@ async def converse(
     """Run the model until it answers without asking for a tool. `history` ends with the new
     user message; returns (history with the answer, model calls, error or None).
 
-    Pictures go out once, in the call right after the tool that returned them; later calls
-    get a short note instead (sending them again made a web proxy time out, 2026-12-17)."""
+    Up to `KEEP_PIC_BATCHES` recent picture batches stay in context during a turn so multi-part
+    frame checks do not lose earlier frames; older ones and saved sessions get a short note."""
     msgs = list(history)
     failed = 0
+    seen_reads: set[tuple[str, str]] = set()
     for turn in range(1, max_turns + 1):
         sent = [
             {"role": "system", "content": system},
-            *drop_pictures(msgs[:-1], keep=0),
-            *msgs[-1:],
+            *drop_pictures(msgs, keep=0, keep_pics=KEEP_PIC_BATCHES),
         ]
         try:
             try:
@@ -569,6 +571,19 @@ async def converse(
             except ValueError as e:
                 args, bad = {}, f"tham số không phải JSON object: {e}"
             what = args.get("summary") or _short({k: v for k, v in args.items() if k != "ops"})
+            is_read = bool(READ_TOOL_RE.fullmatch(name))
+            arg_key = json.dumps(args, sort_keys=True, ensure_ascii=False)
+            if is_read and not POLL_TOOL_RE.fullmatch(name) and (name, arg_key) in seen_reads:
+                emit({"type": "tool", "id": cid, "name": name, "detail": what})
+                msg_dup = (
+                    "ĐÃ ĐỌC RỒI: lệnh này với đúng tham số đó đã chạy và chưa có thay đổi "
+                    "nào từ lúc đó. Dùng kết quả ở trên để trả lời hoặc sang bước tiếp theo."
+                )
+                emit(
+                    {"type": "tool_result", "id": cid, "ok": True, "detail": "đã đọc ở lượt trước"}
+                )
+                msgs.append({"role": "tool", "tool_call_id": cid, "content": msg_dup})
+                continue
             emit({"type": "tool", "id": cid, "name": name, "detail": what})
             if bad:
                 res = ToolResult(ok=False, text=bad)
@@ -583,8 +598,11 @@ async def converse(
                 out = "LỖI: " + out
                 failed += 1
                 stop = f"{name} vừa báo lỗi"
-            elif not READ_TOOL_RE.fullmatch(name):
+            elif not is_read:
+                seen_reads.clear()
                 stop = f"{name} vừa thay đổi dữ liệu, các bước sau phải dựa trên kết quả của nó"
+            elif not POLL_TOOL_RE.fullmatch(name):
+                seen_reads.add((name, arg_key))
             if res.images:
                 out += f"\n[{len(res.images)} ảnh: xem tin nhắn kế tiếp]"
                 pictures += [{"type": "image_url", "image_url": {"url": f"data:{m};base64,{d}"}}
@@ -596,12 +614,25 @@ async def converse(
     return msgs, max_turns, f"dừng sau {max_turns} lượt gọi model: chia việc nhỏ hơn rồi nhắn tiếp"
 
 
-def drop_pictures(msgs: list[dict[str, Any]], keep: int = MAX_HISTORY) -> list[dict[str, Any]]:
-    """Pictures → a short note; with `keep` > 0 also only the newest `keep` messages."""
+def drop_pictures(
+    msgs: list[dict[str, Any]], keep: int = MAX_HISTORY, keep_pics: int = 0
+) -> list[dict[str, Any]]:
+    """Pictures → a short note (except the newest `keep_pics` batches); if `keep` > 0 keep tail."""
+    pic_idx = [
+        i
+        for i, m in enumerate(msgs)
+        if isinstance(m.get("content"), list)
+        and any(p.get("type") == "image_url" for p in m["content"])
+    ]
+    keep_set = set(pic_idx[-keep_pics:]) if keep_pics > 0 else set()
     out = []
-    for m in msgs:
+    for i, m in enumerate(msgs):
         c = m.get("content")
-        if isinstance(c, list) and any(p.get("type") == "image_url" for p in c):
+        if (
+            isinstance(c, list)
+            and i not in keep_set
+            and any(p.get("type") == "image_url" for p in c)
+        ):
             n = sum(p.get("type") == "image_url" for p in c)
             m = {**m, "content": f"[{n} ảnh đã xem ở lượt trước, không gửi lại]"}
         out.append(m)

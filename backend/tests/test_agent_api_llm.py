@@ -334,18 +334,22 @@ async def test_llm_endpoints_and_chat_with_the_api(
     assert (await client.get("/api/agent/llm")).json()["configured"] is False
 
 
-async def test_pictures_go_out_once_and_a_timeout_is_tried_again() -> None:
+async def test_pictures_stay_for_two_batches_and_a_timeout_is_tried_again() -> None:
+    def rf(n: int) -> dict[str, Any]:
+        return {"content": None, "tool_calls": [call(f"c{n}", "get_render_frames", {"n": n})]}
+
     fn, sent = scripted(
-        {"content": None, "tool_calls": [call("c1", "get_render_frames", {"project_id": "p"})]},
+        rf(1),
         LLMError("API không trả lời sau 180 giây", retryable=True),
-        {"content": None, "tool_calls": [call("c2", "get_timeline", {"project_id": "p"})]},
+        rf(2),
+        rf(3),
         {"content": "Xong."},
     )
     msgs, turns, err = await openai_chat.converse(
         fn, FakeTools(), "S", [{"role": "user", "content": "xem"}], [], lambda e: None,
         retry_delay_s=0,
     )  # fmt: skip
-    assert err is None and turns == 3 and len(sent) == 4  # the second call was tried twice
+    assert err is None and turns == 4 and len(sent) == 5  # the second call was tried twice
 
     def pictures(call_msgs: list[dict[str, Any]]) -> int:
         return sum(
@@ -355,9 +359,11 @@ async def test_pictures_go_out_once_and_a_timeout_is_tried_again() -> None:
             for p in m["content"]
         )
 
-    assert [pictures(s) for s in sent] == [0, 1, 1, 0]  # only right after the tool
-    assert "không gửi lại" in json.dumps(sent[3], ensure_ascii=False)
-    assert pictures(msgs) == 1  # the conversation itself keeps it until it is saved
+    # up to 2 recent picture batches stay visible; the 3rd drops the 1st
+    assert [pictures(s) for s in sent] == [0, 1, 1, 2, 2]
+    assert "không gửi lại" in json.dumps(sent[4], ensure_ascii=False)
+    assert pictures(msgs) == 3  # saved copy drops all of them via drop_pictures
+    assert pictures(openai_chat.drop_pictures(msgs)) == 0
 
     fn, sent = scripted(LLMError("API trả lỗi 401", retryable=False))
     _, _, err = await openai_chat.converse(
@@ -369,6 +375,32 @@ async def test_pictures_go_out_once_and_a_timeout_is_tried_again() -> None:
         fn, FakeTools(), "S", [], [], lambda e: None, retry_delay_s=0
     )
     assert err == "hết giờ (đã thử lại 1 lần)" and len(sent) == 2
+
+
+async def test_duplicate_read_is_skipped_until_a_change() -> None:
+    fn, sent = scripted(
+        {"content": None, "tool_calls": [call("c1", "get_render_frames", {"project_id": "p"})]},
+        {"content": None, "tool_calls": [call("c2", "get_render_frames", {"project_id": "p"})]},
+        {"content": None, "tool_calls": [call("c3", "get_file_status", {"asset_id": "a"})]},
+        {"content": None, "tool_calls": [call("c4", "get_file_status", {"asset_id": "a"})]},
+        {"content": None, "tool_calls": [call("c5", "apply_ops", {"project_id": "p"})]},
+        {"content": None, "tool_calls": [call("c6", "get_render_frames", {"project_id": "p"})]},
+        {"content": "Xong."},
+    )  # fmt: skip
+    tools, events = FakeTools(), []
+    _, _, err = await openai_chat.converse(
+        fn, tools, "S", [{"role": "user", "content": "xem"}], [], events.append
+    )
+    assert err is None
+    assert [c[0] for c in tools.calls] == [
+        "get_render_frames",
+        "get_file_status",
+        "get_file_status",
+        "apply_ops",
+        "get_render_frames",
+    ]
+    dup = [m for m in sent[2] if m["role"] == "tool"][-1]
+    assert dup["content"].startswith("ĐÃ ĐỌC RỒI")
 
 
 async def test_complete_marks_what_is_worth_retrying() -> None:

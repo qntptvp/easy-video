@@ -84,3 +84,4 @@ Người dùng nhờ dựng một Short mực khác. Gemini gửi cả kế ho�
 - `complete()` nay gửi `"stream": false` rõ ràng và tự ghép các chunk SSE nếu server vẫn trả luồng.
 - Thêm chọn **Chuẩn API** trong mục Trợ lý qua API (`OpenAI /chat/completions` mặc định, hoặc `Anthropic /v1/messages` gửi `x-api-key`, `anthropic-version`, chuyển đổi `system`, `tool_use`/`tool_result` và ảnh base64). `normalize_base_url` cũng cắt bớt `/messages` nếu dán cả đường dẫn đầy đủ.
 - Nút **Thử kết nối** trên trang Hệ thống lưu luôn giá trị đang nhập trước khi gọi `/test`, tránh thử nhầm địa chỉ cũ trên đĩa.
+- Trong một lượt hỏi, giữ tối đa 2 đợt ảnh gần nhất (`KEEP_PIC_BATCHES = 2`) và chặn gọi lặp lại y hệt một lệnh đọc khi chưa có chỉnh sửa nào ở giữa (trừ các lệnh theo dõi tiến độ `get_file_status`, `get_narration`), tránh vòng lặp 40 lượt khi model xem ảnh theo nhiều phần. Khi lưu lịch sử vẫn bỏ hết ảnh.
