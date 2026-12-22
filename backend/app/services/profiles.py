@@ -161,9 +161,12 @@ def prompt(p: ChannelProfile) -> str:
     lang = LANGUAGES.get(p.language, p.language)
     extra = ", ".join(LANGUAGES.get(x, x) for x in p.extra_languages) or "không"
     lines = [
-        "## Hồ sơ kênh (theo project đang làm)",
+        "## Hồ sơ kênh (của project đang làm, hoặc hồ sơ mặc định khi chưa mở project)",
         "",
         f"- Kênh: **{p.name}**. Chủ đề: {topic}." + (f" {p.description}" if p.description else ""),
+        # tools that need a profile_id (comments, plan, library…): never a guess like "default"
+        f"- `profile_id` của hồ sơ này: `{p.id}`. Tool nào cần `profile_id` thì dùng đúng giá trị "
+        "này.",
         f"- Ngôn ngữ chính: {lang}; hay gặp thêm: {extra}. Trả lời người dùng bằng tiếng Việt.",
         f"- Khi viết lời cho kênh (phụ đề, lời đọc, tiêu đề, mô tả, trả lời bình luận): xưng "
         f'"{p.address_self}", gọi người xem là "{p.address_viewer}".',

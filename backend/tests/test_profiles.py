@@ -80,6 +80,7 @@ async def test_projects_follow_their_profile(client: httpx.AsyncClient) -> None:
 
     prompt = (await client.get(f"/api/profiles/{travel['id']}/prompt")).json()["prompt"]
     assert "Đi đây đi đó" in prompt and 'xưng "tôi"' in prompt and "English" in prompt
+    assert f"`{travel['id']}`" in prompt  # tools that need a profile_id get the real one
 
     # deleting: not the default, not while used
     assert (await client.delete(f"/api/profiles/{default['id']}")).status_code == 409
