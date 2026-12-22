@@ -28,6 +28,7 @@ def store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def test_base_url_is_normalized_and_checked() -> None:
     n = openai_chat.normalize_base_url
     assert n("http://127.0.0.1:8081/v1/chat/completions") == "http://127.0.0.1:8081/v1"
+    assert n("http://localhost:20127/v1/messages") == "http://localhost:20127/v1"
     assert n(" https://api.example.com/v1/ ") == "https://api.example.com/v1"
     for bad in ("ftp://x/v1", "127.0.0.1:8081", "http://user:pw@x/v1", "http://x/v1?key=1"):
         with pytest.raises(ValueError):
@@ -171,6 +172,26 @@ async def test_a_batch_stops_after_a_change_or_an_error() -> None:
     assert "1 lệnh gọi tool báo lỗi" in events[-1]["text"]
 
 
+async def test_a_change_sent_with_the_reads_it_needs_waits_for_them() -> None:
+    fn, sent = scripted(
+        {"content": None, "tool_calls": [
+            call("c1", "search_library", {}),
+            call("c2", "propose_short", {"asset_id": "made-up"}),
+            call("c3", "get_plan", {})]},
+        {"content": None, "tool_calls": [call("c4", "propose_short", {"asset_id": "ast_1"})]},
+        {"content": "Đã đề xuất."},
+    )  # fmt: skip
+    tools, events = FakeTools(), []
+    ask = [{"role": "user", "content": "x"}]
+    await openai_chat.converse(fn, tools, "S", ask, [], events.append)
+    assert [(c[0], c[1].get("asset_id")) for c in tools.calls] == [
+        ("search_library", None), ("propose_short", "ast_1")]  # fmt: skip
+    first = [m for m in sent[1] if m["role"] == "tool"]
+    assert first[1]["content"].startswith("BỎ QUA") and "search_library" in first[1]["content"]
+    assert first[2]["content"].startswith("BỎ QUA")  # what follows waits too
+    assert "báo lỗi" not in events[-1]["text"]  # skipped is not failed
+
+
 async def test_the_loop_stops_on_errors_and_at_the_turn_limit() -> None:
     fn, _ = scripted(LLMError("API trả lỗi 500"))
     _, _, err = await openai_chat.converse(fn, FakeTools(), "S", [], [], lambda e: None)
@@ -260,7 +281,8 @@ async def test_llm_endpoints_and_chat_with_the_api(
     client: httpx.AsyncClient, store: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert (await client.get("/api/agent/llm")).json() == {
-        "configured": False, "base_url": None, "model": None, "has_key": False}  # fmt: skip
+        "configured": False, "base_url": None, "model": None, "format": "openai",
+        "has_key": False}  # fmt: skip
     body = {"base_url": "http://127.0.0.1:8081/v1", "model": "gemini-4-flash", "api_key": "sk-1"}
     assert (await client.put("/api/agent/llm", json=body)).status_code == 403  # no header
     bad = {**H, "Origin": "https://evil.example"}
@@ -271,7 +293,7 @@ async def test_llm_endpoints_and_chat_with_the_api(
     assert r.status_code == 422
     r = await client.put("/api/agent/llm", json=body, headers=H)
     assert r.json() == {"configured": True, "base_url": body["base_url"],
-                        "model": "gemini-4-flash", "has_key": True}  # fmt: skip
+                        "model": "gemini-4-flash", "format": "openai", "has_key": True}  # fmt: skip
     assert "sk-1" not in r.text
 
     async def fake_test(cfg: LLMConfig, key: str | None) -> tuple[float, str]:
@@ -361,3 +383,100 @@ async def test_complete_marks_what_is_worth_retrying() -> None:
             with pytest.raises(LLMError) as e:
                 await openai_chat.complete(c, CFG.model_copy(update={"model": model}), None, [])
             assert e.value.retryable is retry, model
+
+
+async def test_complete_handles_openai_sse_and_anthropic_messages() -> None:
+    def oai_chunk(delta: dict[str, Any]) -> str:
+        body = {"object": "chat.completion.chunk", "choices": [{"delta": delta}]}
+        return "data: " + json.dumps(body)
+
+    sse_oai = "\n\n".join(
+        [
+            oai_chunk({"role": "assistant", "content": "Chào "}),
+            oai_chunk({"content": "bạn", "tool_calls": [
+                {"index": 0, "id": "c1", "function": {"name": "get_tl", "arguments": '{"p":'}}]}),
+            oai_chunk({"tool_calls": [{"index": 0, "function": {"arguments": '"1"}'}}]}),
+            "data: [DONE]",
+        ]
+    )  # fmt: skip
+    seen: list[httpx.Request] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        if req.url.path.endswith("/chat/completions"):
+            assert json.loads(req.content)["stream"] is False
+            return httpx.Response(200, text=sse_oai, headers={"content-type": "text/event-stream"})
+        if req.url.path.endswith("/models"):
+            assert req.headers["x-api-key"] == "sk-a" and "anthropic-version" in req.headers
+            return httpx.Response(200, json={"data": [{"id": "claude-opus-5-5"}]})
+        body = json.loads(req.content)
+        assert req.headers["x-api-key"] == "sk-a" and body["stream"] is False
+        assert body["system"] == "SYS"
+        assert body["tools"] == [
+            {"name": "get_tl", "description": "desc", "input_schema": {"type": "object"}}
+        ]
+        # tool_result + image user message merged into one user turn
+        last = body["messages"][-1]
+        assert last["role"] == "user" and [b["type"] for b in last["content"]] == [
+            "tool_result",
+            "text",
+            "image",
+        ]
+        if body["model"] == "sse":
+
+            def ant_ev(obj: dict[str, Any]) -> str:
+                return "data: " + json.dumps(obj)
+
+            sse_ant = "\n\n".join(
+                [
+                    ant_ev({"type": "message_start"}),
+                    ant_ev({"type": "content_block_start", "index": 0,
+                            "content_block": {"type": "text", "text": ""}}),
+                    ant_ev({"type": "content_block_delta", "index": 0,
+                            "delta": {"type": "text_delta", "text": "Xong"}}),
+                    ant_ev({"type": "content_block_start", "index": 1,
+                            "content_block": {"type": "tool_use", "id": "tu1", "name": "get_tl"}}),
+                    ant_ev({"type": "content_block_delta", "index": 1,
+                            "delta": {"type": "input_json_delta", "partial_json": '{"x":1}'}}),
+                    ant_ev({"type": "message_stop"}),
+                ]
+            )  # fmt: skip
+            return httpx.Response(200, text=sse_ant, headers={"content-type": "text/event-stream"})
+        return httpx.Response(
+            200,
+            json={
+                "content": [
+                    {"type": "text", "text": "OK"},
+                    {"type": "tool_use", "id": "tu2", "name": "get_tl", "input": {"k": 2}},
+                ]
+            },
+        )
+
+    t = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=t) as c:
+        m = await openai_chat.complete(c, CFG, None, [{"role": "user", "content": "hi"}])
+        assert m["content"] == "Chào bạn" and m["tool_calls"][0]["function"] == {
+            "name": "get_tl",
+            "arguments": '{"p":"1"}',
+        }
+        ant_cfg = LLMConfig(base_url="http://localhost:20127/v1", model="claude",
+                            format="anthropic")  # fmt: skip
+        assert await openai_chat.list_models(ant_cfg, "sk-a", t) == ["claude-opus-5-5"]
+        msgs = [
+            {"role": "system", "content": "SYS"},
+            {"role": "user", "content": "xem"},
+            {"role": "assistant", "content": None, "tool_calls": [call("c1", "get_tl", {"a": 1})]},
+            {"role": "tool", "tool_call_id": "c1", "content": "ok"},
+            {"role": "user", "content": [
+                {"type": "text", "text": "Ảnh:"},
+                {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,QUJD"}},
+            ]},
+        ]  # fmt: skip
+        tools = [{"type": "function", "function": {"name": "get_tl", "description": "desc",
+                                                   "parameters": {"type": "object"}}}]  # fmt: skip
+        m2 = await openai_chat.complete(c, ant_cfg, "sk-a", msgs, tools)
+        assert m2["content"] == "OK" and m2["tool_calls"][0]["id"] == "tu2"
+        m3 = await openai_chat.complete(
+            c, ant_cfg.model_copy(update={"model": "sse"}), "sk-a", msgs, tools
+        )
+        assert m3["content"] == "Xong" and m3["tool_calls"][0]["function"]["arguments"] == '{"x":1}'

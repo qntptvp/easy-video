@@ -451,17 +451,19 @@ class AgentLLMModelsOut(BaseModel):
 
 
 class AgentLLMOut(BaseModel):
-    """The assistant through an OpenAI-compatible API (decision 0020). Never the key itself."""
+    """The assistant through an OpenAI/Anthropic-compatible API (decision 0020). Never the key."""
 
     configured: bool
     base_url: str | None = None
     model: str | None = None
+    format: Literal["openai", "anthropic"] = "openai"
     has_key: bool = False
 
 
 class AgentLLMIn(BaseModel):
     base_url: str = Field(min_length=8, max_length=300, description="e.g. http://127.0.0.1:8081/v1")
     model: str = Field(min_length=1, max_length=100, pattern=r"^[\w.:/@-]+$")
+    format: Literal["openai", "anthropic"] = "openai"
     api_key: str | None = Field(
         default=None, max_length=500, description='None keeps the saved key; "" removes it'
     )

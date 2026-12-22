@@ -5,18 +5,20 @@ import { useEffect, useState } from "react";
 import { api, errorMessage, type Schemas } from "@/lib/api";
 
 type Llm = Schemas["AgentLLMOut"];
+type Format = NonNullable<Llm["format"]>;
 
 // the key goes to that address with every message: only this page may change it (decision 0020)
 const H = { "X-EasyVideo": "settings" };
 
 /**
- * The assistant through an OpenAI-compatible API (a local proxy, Gemini, OpenAI…), next to
- * Claude Code. Address and model are shown; the key never comes back from the API.
+ * The assistant through an OpenAI/Anthropic-compatible API (a local proxy, Gemini, OpenAI…),
+ * next to Claude Code. Address, format and model are shown; the key never comes back.
  */
 export default function AssistantApiSettings() {
   const [cfg, setCfg] = useState<Llm | null>(null);
   const [baseUrl, setBaseUrl] = useState("");
   const [model, setModel] = useState("");
+  const [format, setFormat] = useState<Format>("openai");
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -29,6 +31,7 @@ export default function AssistantApiSettings() {
     setCfg(c);
     setBaseUrl(c.base_url ?? "");
     setModel(c.model ?? "");
+    setFormat(c.format ?? "openai");
     setKey("");
   };
 
@@ -40,24 +43,36 @@ export default function AssistantApiSettings() {
     });
   }, []);
 
-  const save = async () => {
-    setBusy(true);
-    setNote(null);
+  const persist = async () => {
     const { data, error } = await api.PUT("/api/agent/llm", {
-      body: { base_url: baseUrl, model, api_key: key ? key : null },
+      body: { base_url: baseUrl, model, format, api_key: key ? key : null },
       headers: H,
     });
-    setBusy(false);
     if (data) {
       show(data);
       loadModels();
-      setNote("Đã lưu. Trong khung chat, chọn model “API” để dùng; model ở đây là mặc định.");
-    } else setNote(errorMessage(error));
+    }
+    return { data, error };
+  };
+
+  const save = async () => {
+    setBusy(true);
+    setNote(null);
+    const { data, error } = await persist();
+    setBusy(false);
+    if (data) setNote("Đã lưu. Trong khung chat, chọn model “API” để dùng; model ở đây là mặc định.");
+    else setNote(errorMessage(error));
   };
 
   const test = async () => {
     setBusy(true);
-    setNote("Đang hỏi thử…");
+    setNote("Đang lưu và hỏi thử…");
+    const { data: saved, error: saveErr } = await persist();
+    if (!saved) {
+      setBusy(false);
+      setNote(errorMessage(saveErr));
+      return;
+    }
     const { data, error } = await api.POST("/api/agent/llm/test", { headers: H });
     setBusy(false);
     if (!data) setNote(errorMessage(error));
@@ -73,7 +88,7 @@ export default function AssistantApiSettings() {
     setBusy(false);
     if (error) setNote(errorMessage(error));
     else {
-      show({ configured: false, has_key: false });
+      show({ configured: false, has_key: false, format: "openai" });
       setModels([]);
       setNote("Đã xoá.");
     }
@@ -83,9 +98,9 @@ export default function AssistantApiSettings() {
     <section className="card llm-card" aria-labelledby="llm-title">
       <h2 id="llm-title">Trợ lý qua API</h2>
       <p className="muted">
-        Dùng một model qua API kiểu OpenAI (proxy trên máy, Gemini, OpenAI…) thay cho Claude Code trong khung chat. Trợ
-        lý vẫn chỉ có các thao tác của app, nhưng không tra web được. Nội dung trò chuyện và ảnh khung hình được gửi tới
-        địa chỉ này.
+        Dùng một model qua API kiểu OpenAI hoặc Anthropic /v1/messages (proxy trên máy, Gemini, OpenAI…) thay cho Claude
+        Code trong khung chat. Trợ lý vẫn chỉ có các thao tác của app, nhưng không tra web được. Nội dung trò chuyện và
+        ảnh khung hình được gửi tới địa chỉ này.
       </p>
       <form
         className="llm-form"
@@ -94,6 +109,11 @@ export default function AssistantApiSettings() {
           void save();
         }}
       >
+        <label htmlFor="llm-format">Chuẩn API</label>
+        <select id="llm-format" name="format" value={format} onChange={(e) => setFormat(e.target.value as Format)}>
+          <option value="openai">OpenAI (/chat/completions)</option>
+          <option value="anthropic">Anthropic (/v1/messages)</option>
+        </select>
         <label htmlFor="llm-url">Địa chỉ</label>
         <input
           id="llm-url"
@@ -102,7 +122,7 @@ export default function AssistantApiSettings() {
           inputMode="url"
           autoComplete="off"
           spellCheck={false}
-          placeholder="http://127.0.0.1:8081/v1…"
+          placeholder="http://localhost:20127/v1…"
           value={baseUrl}
           onChange={(e) => setBaseUrl(e.target.value)}
           required
@@ -138,7 +158,7 @@ export default function AssistantApiSettings() {
           <button type="submit" className="primary" disabled={busy || !baseUrl.trim() || !model.trim()}>
             Lưu
           </button>
-          <button type="button" disabled={busy || !cfg?.configured} onClick={() => void test()}>
+          <button type="button" disabled={busy || !baseUrl.trim() || !model.trim()} onClick={() => void test()}>
             Thử kết nối
           </button>
           {cfg?.configured && (

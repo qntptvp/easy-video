@@ -162,12 +162,12 @@ def _llm_out() -> AgentLLMOut:
     if cfg is None:
         return AgentLLMOut(configured=False)
     return AgentLLMOut(configured=True, base_url=cfg.base_url, model=cfg.model,
-                       has_key=openai_chat.api_key() is not None)  # fmt: skip
+                       format=cfg.format, has_key=openai_chat.api_key() is not None)  # fmt: skip
 
 
 @router.get("/llm")
 async def get_llm() -> AgentLLMOut:
-    """The OpenAI-compatible API the chat may use instead of Claude Code (never the key)."""
+    """The OpenAI or Anthropic-compatible API the chat may use instead of Claude Code."""
     return await asyncio.to_thread(_llm_out)
 
 
@@ -179,7 +179,9 @@ async def put_llm(
     goes to that address on every message: only the owner's page may set it (header)."""
     _check_origin(request, x_easyvideo)
     try:
-        await asyncio.to_thread(openai_chat.save_config, body.base_url, body.model, body.api_key)
+        await asyncio.to_thread(
+            openai_chat.save_config, body.base_url, body.model, body.api_key, body.format
+        )
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
     return await asyncio.to_thread(_llm_out)

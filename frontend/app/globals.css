@@ -3564,7 +3564,8 @@ button svg {
   color: var(--muted);
 }
 
-.llm-form input {
+.llm-form input,
+.llm-form select {
   height: var(--h-control);
   min-width: 0;
 }

@@ -3494,7 +3494,7 @@
           "agent"
         ],
         "summary": "Get Llm",
-        "description": "The OpenAI-compatible API the chat may use instead of Claude Code (never the key).",
+        "description": "The OpenAI or Anthropic-compatible API the chat may use instead of Claude Code.",
         "operationId": "get_llm",
         "responses": {
           "200": {
@@ -6883,6 +6883,15 @@
             "pattern": "^[\\w.:/@-]+$",
             "title": "Model"
           },
+          "format": {
+            "type": "string",
+            "enum": [
+              "openai",
+              "anthropic"
+            ],
+            "title": "Format",
+            "default": "openai"
+          },
           "api_key": {
             "anyOf": [
               {
@@ -6957,6 +6966,15 @@
             ],
             "title": "Model"
           },
+          "format": {
+            "type": "string",
+            "enum": [
+              "openai",
+              "anthropic"
+            ],
+            "title": "Format",
+            "default": "openai"
+          },
           "has_key": {
             "type": "boolean",
             "title": "Has Key",
@@ -6968,7 +6986,7 @@
           "configured"
         ],
         "title": "AgentLLMOut",
-        "description": "The assistant through an OpenAI-compatible API (decision 0020). Never the key itself."
+        "description": "The assistant through an OpenAI/Anthropic-compatible API (decision 0020). Never the key."
       },
       "AgentLLMTestOut": {
         "properties": {

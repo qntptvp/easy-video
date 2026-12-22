@@ -1173,7 +1173,7 @@ export interface paths {
         };
         /**
          * Get Llm
-         * @description The OpenAI-compatible API the chat may use instead of Claude Code (never the key).
+         * @description The OpenAI or Anthropic-compatible API the chat may use instead of Claude Code.
          */
         get: operations["get_llm"];
         /**
@@ -2289,6 +2289,12 @@ export interface components {
             /** Model */
             model: string;
             /**
+             * Format
+             * @default openai
+             * @enum {string}
+             */
+            format: "openai" | "anthropic";
+            /**
              * Api Key
              * @description None keeps the saved key; "" removes it
              */
@@ -2306,7 +2312,7 @@ export interface components {
         };
         /**
          * AgentLLMOut
-         * @description The assistant through an OpenAI-compatible API (decision 0020). Never the key itself.
+         * @description The assistant through an OpenAI/Anthropic-compatible API (decision 0020). Never the key.
          */
         AgentLLMOut: {
             /** Configured */
@@ -2315,6 +2321,12 @@ export interface components {
             base_url?: string | null;
             /** Model */
             model?: string | null;
+            /**
+             * Format
+             * @default openai
+             * @enum {string}
+             */
+            format: "openai" | "anthropic";
             /**
              * Has Key
              * @default false

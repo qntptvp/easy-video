@@ -73,6 +73,14 @@ Người dùng nhờ dựng một Short mực khác. Gemini gửi cả kế ho�
 
 Đã sửa trong vòng gọi tool:
 - Trong một lượt, chỉ các tool đọc (`get_`, `list_`, `search_`, `operation_help`, `browse_files`) được chạy cùng nhau. Sau một tool thay đổi dữ liệu, hoặc một tool báo lỗi, các lệnh gọi còn lại của lượt đó không chạy. Model nhận về "BỎ QUA, chưa chạy…" và phải gọi lại khi đã có kết quả thật.
+- Một tool thay đổi dữ liệu mà được gửi cùng lượt, sau các tool đọc, cũng không chạy. Lý do: tham số của nó được viết trước khi có kết quả của các tool đọc kia. Ví dụ: Gemini gửi `propose_short` kèm `search_library` trong một lượt, với một mã file tự bịa, và app báo "không có file này trong thư viện".
 - Câu trả lời có kèm lệnh gọi tool mà chứa "[Tool result for…" (kết quả do model tự viết) thì bị bỏ: không hiện ra, không lưu lại.
 - Nếu trong lúc làm có tool báo lỗi, app thêm một dòng cuối câu trả lời nói rõ số lỗi, để người dùng kiểm tra lại.
 - Phần hướng dẫn đầu cuộc trò chuyện dặn thêm: gọi từng bước, không đoán id, tool báo lỗi nghĩa là việc đó chưa xong.
+
+## Hỗ trợ SSE và chuẩn Anthropic `/v1/messages` (2026-12-22)
+
+- Một số proxy (như `http://localhost:20127/v1`) mặc định trả luồng SSE (`chat.completion.chunk`) khi không ghi rõ `"stream": false`, khiến app báo lỗi không đúng dạng JSON.
+- `complete()` nay gửi `"stream": false` rõ ràng và tự ghép các chunk SSE nếu server vẫn trả luồng.
+- Thêm chọn **Chuẩn API** trong mục Trợ lý qua API (`OpenAI /chat/completions` mặc định, hoặc `Anthropic /v1/messages` gửi `x-api-key`, `anthropic-version`, chuyển đổi `system`, `tool_use`/`tool_result` và ảnh base64). `normalize_base_url` cũng cắt bớt `/messages` nếu dán cả đường dẫn đầy đủ.
+- Nút **Thử kết nối** trên trang Hệ thống lưu luôn giá trị đang nhập trước khi gọi `/test`, tránh thử nhầm địa chỉ cũ trên đĩa.
