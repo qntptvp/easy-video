@@ -379,7 +379,10 @@ async def test_pictures_stay_for_two_batches_and_a_timeout_is_tried_again() -> N
 
 async def test_duplicate_read_is_skipped_until_a_change() -> None:
     fn, sent = scripted(
-        {"content": None, "tool_calls": [call("c1", "get_render_frames", {"project_id": "p"})]},
+        {"content": None, "tool_calls": [
+            call("c0", "recent_comments", {"profile_id": "p"}),
+            call("c1", "get_render_frames", {"project_id": "p"}),
+        ]},
         {"content": None, "tool_calls": [call("c2", "get_render_frames", {"project_id": "p"})]},
         {"content": None, "tool_calls": [call("c3", "get_file_status", {"asset_id": "a"})]},
         {"content": None, "tool_calls": [call("c4", "get_file_status", {"asset_id": "a"})]},
@@ -393,6 +396,7 @@ async def test_duplicate_read_is_skipped_until_a_change() -> None:
     )
     assert err is None
     assert [c[0] for c in tools.calls] == [
+        "recent_comments",
         "get_render_frames",
         "get_file_status",
         "get_file_status",

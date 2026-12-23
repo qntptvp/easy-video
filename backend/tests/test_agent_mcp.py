@@ -155,3 +155,38 @@ async def test_edits_from_the_editor_stay_user(client: httpx.AsyncClient) -> Non
     bad = await client.post(f"/api/projects/{pid}/timeline/ops", json={**body, "base_version": 2},
                             headers={"X-Actor": "admin"})  # fmt: skip
     assert bad.status_code == 422
+
+
+async def test_get_narration_waits_for_job_completion(monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+
+    import app.agent.mcp_server as mcp_server
+
+    polls = 0
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        nonlocal polls
+        if req.url.path == "/api/agent-actions":
+            return httpx.Response(201, json={"id": "act_1"})
+        if req.url.path == "/api/jobs/job_1":
+            polls += 1
+            st = "running" if polls < 3 else "succeeded"
+            return httpx.Response(
+                200,
+                json={"id": "job_1", "status": st, "progress": 1.0 if polls >= 3 else 0.5,
+                      "message": "done", "error": None, "result": {"placed": 2}},
+            )  # fmt: skip
+        if req.url.path == "/api/projects/p1/narration":
+            return httpx.Response(200, json={"lines": [{"caption_id": "c1", "status": "ok"}]})
+        raise AssertionError(f"unexpected {req.method} {req.url.path}")
+
+    async def fast_sleep(_: float) -> None:
+        return None
+
+    monkeypatch.setattr(asyncio, "sleep", fast_sleep)
+    monkeypatch.setattr(mcp_server, "NARRATE_WAIT_S", 10)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://t") as c:
+        server = build_server(c, session_id="test-narr")
+        out = await _call(server, "get_narration", project_id="p1", job_id="job_1")
+    assert polls == 3
+    assert out["counts"] == {"ok": 1} and out["job"]["status"] == "succeeded"

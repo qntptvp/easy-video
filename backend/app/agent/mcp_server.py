@@ -35,6 +35,7 @@ API_URL = os.environ.get("EASYVIDEO_API_URL", "http://127.0.0.1:8000")
 MAX_OPS = 50  # per apply_ops call: big edits are split, so each step stays reviewable
 MAX_LIST = 400  # lines/captions returned at once
 RENDER_WAIT_S = 240  # render_video waits this long, then says to call again
+NARRATE_WAIT_S = 180  # get_narration(job_id=...) waits this long before returning running status
 MAX_FRAMES = 12  # pictures per get_frames call (each costs the model ~300 tokens at 512 px)
 
 INSTRUCTIONS = """\
@@ -552,6 +553,7 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
     ) -> dict[str, Any]:
         """Read captions aloud (local TTS) onto the "Lời đọc" track, one undoable version when
         done. Starts a background job (about 2 s per line): follow it with get_narration.
+        voice_id None = channel profile's default voice (else model's own), "auto" = model's own;
         caption_ids None = all; only_stale = only those never read or edited since."""
         params = {"project_id": project_id, "voice_id": voice_id, "caption_ids": caption_ids,
                   "only_stale": only_stale}  # fmt: skip
@@ -567,10 +569,18 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
     @server.tool()
     async def get_narration(project_id: str, job_id: str | None = None) -> dict[str, Any]:
         """Which captions have a reading: counts per status (ok / none / stale = text edited
-        since / too_long = did not fit, shorten the text). With job_id: that job's progress and
-        result too."""
+        since / too_long = did not fit, shorten the text). With job_id: waits up to 3 minutes
+        for the narration job to finish and returns its result too."""
 
         async def run() -> dict[str, Any]:
+            j: dict[str, Any] | None = None
+            if job_id:
+                j = await api.call("GET", f"/api/jobs/{job_id}")
+                for _ in range(NARRATE_WAIT_S // 2):
+                    if j["status"] in ("succeeded", "failed", "cancelled"):
+                        break
+                    await asyncio.sleep(2)
+                    j = await api.call("GET", f"/api/jobs/{job_id}")
             n = await api.call("GET", f"/api/projects/{project_id}/narration")
             counts: dict[str, int] = {}
             for ln in n["lines"]:
@@ -578,9 +588,10 @@ def build_server(client: httpx.AsyncClient, session_id: str | None = None) -> MC
             out: dict[str, Any] = {"counts": counts, "too_long": [
                 {"caption_id": ln["caption_id"], "over_ms": ln["over_ms"]}
                 for ln in n["lines"] if ln["status"] == "too_long"]}  # fmt: skip
-            if job_id:
-                j = await api.call("GET", f"/api/jobs/{job_id}")
+            if j is not None:
                 out["job"] = {k: j[k] for k in ("status", "progress", "message", "error", "result")}
+                if j["status"] not in ("succeeded", "failed", "cancelled"):
+                    out["note"] = "chưa xong: gọi lại get_narration sau ít phút để đợi tiếp"
             return out
 
         return await logged("get_narration", {"project_id": project_id, "job_id": job_id}, run,

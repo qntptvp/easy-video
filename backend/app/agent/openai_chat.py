@@ -35,7 +35,7 @@ from app.agent.chat import ChatUnavailable, _short, workspace
 from app.config import REPO_ROOT, get_settings
 from app.youtube import secure
 
-MAX_TURNS = 40  # model calls per message; a Short takes ~15-25
+MAX_TURNS = 60  # model calls per message; a full Short build + review + re-render takes ~25-45
 TIMEOUT_S = 180.0  # one model call (7 pictures through the web proxy: 12-35 s; it can hang)
 RETRY_DELAY_S = 3.0  # one more try after a timeout or a server error
 MAX_TOOL_TEXT = 60_000  # characters of one tool result sent back to the model
@@ -60,7 +60,7 @@ Xong việc thì trả lời ngắn gọn bằng tiếng Việt.
 # tools that only read: several may run in one turn. Any other call ends the turn's batch, so
 # a model that sends a whole plan at once (guessing ids it has not seen yet) gets the real
 # result before its next step (Gemini via a web proxy, 2026-12-17)
-READ_TOOL_RE = re.compile(r"(get_|list_|search_)\w*|operation_help|browse_files")
+READ_TOOL_RE = re.compile(r"(get_|list_|search_)\w*|operation_help|browse_files|recent_comments")
 POLL_TOOL_RE = re.compile(r"get_(file_status|narration)")
 KEEP_PIC_BATCHES = 2
 FAKE_RESULT_RE = re.compile(r"\[Tool result for", re.IGNORECASE)
